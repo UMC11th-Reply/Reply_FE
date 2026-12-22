@@ -1,0 +1,45 @@
+name: Reply 개발 이슈
+description: 기능, 버그, 개발 환경 작업을 등록합니다.
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 작업 유형
+      options:
+        - 기능
+        - 버그
+        - 개발 환경
+    validations:
+      required: true
+  - type: input
+    id: feature
+    attributes:
+      label: 기능 ID
+      description: "회의록의 기능 ID를 입력하세요. 공통 작업은 공통이라고 적으세요."
+      placeholder: C104
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 작업 범위 또는 재현 방법
+      description: 구현 범위 또는 버그의 재현 단계와 실제 결과를 적으세요.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 조건
+      description: 리뷰어가 확인할 수 있는 동작과 필요한 QA를 적으세요.
+    validations:
+      required: true
+  - type: input
+    id: design
+    attributes:
+      label: Figma 또는 참고 링크
+      description: 화면이 있는 작업은 해당 프레임을 연결하고, 링크가 없으면 해당 없음을 적으세요.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: 이슈를 등록한 뒤 오른쪽 Assignees에서 팀원 한 명을 지정하세요.

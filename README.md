@@ -29,3 +29,13 @@ Pretendard Variable 1.3.9는 [SIL Open Font License](assets/fonts/Pretendard-OFL
 `dev`에서 `feat/<기능ID>-<작업명>` 브랜치를 만들고, PR 대상은 `dev`로 지정합니다. 작성자가 관련 기능 개발자 한 명에게 리뷰를 요청하며, 팀원 1인 승인·CodeRabbit 리뷰·CI를 확인한 뒤 머지합니다. CI는 `.fvmrc`와 같은 Flutter 버전에서 Dart 포맷과 정적 분석을 실행합니다.
 
 `.coderabbit.yaml`은 CodeRabbit GitHub App이 저장소에 설치된 경우 한국어 자동 리뷰를 설정합니다. 실제 승인과 머지 차단은 GitHub Branch protection에서 구성합니다.
+
+### 이슈와 Notion backlog
+
+1. **Reply 개발 이슈** 양식으로 등록하고 Assignees에서 담당자 1명을 지정합니다. 필수 정보가 빠진 이슈에는 `needs-info`가 붙고, 처음 backlog에 등록되기 전에는 정보 보완을 기다립니다.
+2. 열려 있는 이슈는 `status:todo` → `status:in-progress` → `status:review` 중 하나를 사용합니다. 새 상태 라벨을 붙이면 자동으로 이전 상태 라벨을 제거합니다.
+3. PR 본문에 `Closes #12`처럼 실제 이슈 번호를 한 줄로 적습니다. 머지 뒤에도 QA가 남으면 `Refs #12`를 쓰고 QA 완료 후 이슈를 닫습니다. 연결한 이슈에 필수 항목이나 담당자가 빠지면 PR 검사 `issue-link`가 실패합니다. 머지를 막으려면 GitHub에서 이 검사를 필수 체크로 지정해야 합니다.
+
+GitHub Actions가 기존 팀 Notion `backlog` DB에 `[Reply_FE#12]`로 시작하는 항목을 찾아 제목과 상태를 업데이트합니다. 시작 전 라벨은 `시작 전`, 작업·리뷰 중 라벨은 `진행 중`, 닫힌 이슈는 `완료`로 표시합니다. 업무 기록의 식별에 사용되는 제목 접두어는 수정하지 마세요.
+
+처음 연결할 때 Notion 워크스페이스 관리자가 내부 연결에 `backlog` 조회·추가·수정 권한을 부여하고, 토큰을 이 레포의 Actions Secret `NOTION_TOKEN`으로 등록합니다. 연결 후 **Actions → Issue backlog → Run workflow**에서 기존 이슈 번호를 입력하거나, 정상 양식으로 이슈를 만들어 상태 변경을 확인합니다.
