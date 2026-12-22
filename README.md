@@ -24,6 +24,16 @@ fvm flutter run
 
 Pretendard Variable 1.3.9는 [SIL Open Font License](assets/fonts/Pretendard-OFL.txt)에 따라 배포합니다.
 
+## 키보드 PoC
+
+Xcode의 `Runner` 타깃이 `ReplyKeyboard` 확장을 포함합니다. 실제 iPhone에 앱을 설치하려면 Xcode에서 `Runner`와 `ReplyKeyboard`에 같은 Apple Developer 팀을 설정합니다.
+
+1. iPhone의 설정 → 일반 → 키보드 → 키보드 → 새로운 키보드 추가에서 **Reply 키보드**를 켭니다.
+2. 메모 앱에서 지구본 버튼으로 Reply 키보드로 전환해 한글 입력·지우기·키보드 전환을 확인합니다.
+3. 리뷰 예시를 복사합니다. Reply 키보드의 **전체 접근 허용**을 켠 상태에서 **리뷰 붙여넣기**를 누릅니다. **예시 답글 넣기**는 고정 응답을 커서 위치에 삽입합니다.
+
+붙여넣기 버튼은 클립보드에 리뷰 텍스트가 있는지 확인합니다. PoC의 한글·숫자 키와 샘플 답글은 오프라인으로 동작하도록 구현했습니다. 실 AI 연동, App Group과 공유 인증은 후속 작업입니다.
+
 ## GitHub 작업
 
 `dev`에서 `feat/<기능ID>-<작업명>` 브랜치를 만들고, PR 대상은 `dev`로 지정합니다. 작성자가 관련 기능 개발자 한 명에게 리뷰를 요청하며, 팀원 1인 승인·CodeRabbit 리뷰·CI를 확인한 뒤 머지합니다. CI는 `.fvmrc`와 같은 Flutter 버전에서 Dart 포맷과 정적 분석을 실행합니다.
