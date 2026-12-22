@@ -40,6 +40,11 @@ body:
       description: 화면이 있는 작업은 해당 프레임을 연결하고, 링크가 없으면 해당 없음을 적으세요.
     validations:
       required: true
-  - type: markdown
+  - type: input
+    id: owner
     attributes:
-      value: 이슈를 등록한 뒤 오른쪽 Assignees에서 팀원 한 명을 지정하세요.
+      label: 담당자 GitHub ID
+      description: 담당할 팀원 한 명의 GitHub 사용자명을 입력하세요. GitHub Actions가 생성 직후 Assignees에 추가합니다.
+      placeholder: github-username
+    validations:
+      required: true

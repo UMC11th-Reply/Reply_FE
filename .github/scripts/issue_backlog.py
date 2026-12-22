@@ -11,10 +11,17 @@ from urllib.request import Request, urlopen
 
 
 STATUS_LABELS = ("status:todo", "status:in-progress", "status:review")
-NEEDS_INFO = "needs-info"
+INTAKE_COMMENT = "<!-- reply-issue-intake -->"
+OWNER_SECTION = "담당자 GitHub ID"
 REQUIRED_SECTIONS = (
-    "작업 유형", "기능 ID", "작업 범위 또는 재현 방법", "완료 조건", "Figma 또는 참고 링크"
+    "작업 유형", "기능 ID", "작업 범위 또는 재현 방법", "완료 조건", "Figma 또는 참고 링크", OWNER_SECTION
 )
+
+
+class ApiError(RuntimeError):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
 
 
 def request(base, headers, method, path, payload=None):
@@ -30,25 +37,73 @@ def request(base, headers, method, path, payload=None):
     except HTTPError as error:
         if method == "DELETE" and error.code == 404:
             return None  # The label could have been removed since we read the issue.
-        raise RuntimeError(f"{method} {base}{path}: HTTP {error.code}") from None
+        raise ApiError(error.code, f"{method} {base}{path}: HTTP {error.code}") from None
+
+
+def issue_sections(issue):
+    body = issue.get("body") or ""
+    headings = re.split(r"(?m)^### (.+?)[ \t]*$", body)
+    return {name: value.strip() for name, value in zip(headings[1::2], headings[2::2])}
+
+
+def requested_owner(issue):
+    owner = issue_sections(issue).get(OWNER_SECTION, "").removeprefix("@")
+    return owner if re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", owner) else None
 
 
 def missing_requirements(issue):
-    body = issue.get("body") or ""
-    headings = re.split(r"(?m)^### (.+?)\s*$", body)
-    sections = dict(zip(headings[1::2], headings[2::2]))
+    sections = issue_sections(issue)
     missing = [
         name for name in REQUIRED_SECTIONS
-        if sections.get(name, "").strip() in {"", "_No response_"}
+        if sections.get(name, "") in {"", "_No response_"}
     ]
+    if OWNER_SECTION not in missing and not requested_owner(issue):
+        missing.append("담당자 GitHub ID에 사용자명 한 개 입력")
     if len(issue.get("assignees", [])) != 1:
-        missing.append("담당자 1명")
+        missing.append("오른쪽 Assignees에서 팀원 1명 지정")
     return missing
+
+
+def assign_requested_owner(github, path, issue):
+    owner = requested_owner(issue)
+    if not owner or issue.get("assignees"):
+        return issue
+    try:
+        return github("POST", f"{path}/assignees", {"assignees": [owner]})
+    except ApiError as error:
+        if error.status not in {403, 404, 422}:
+            raise
+        return issue  # Leave the issue open and explain how to choose an eligible assignee.
+
+
+def update_intake_guide(github, path, repository, missing):
+    if missing:
+        instructions = "\n".join(f"- {item}" for item in missing)
+        body = (
+            f"{INTAKE_COMMENT}\n이슈를 검토할 수 있도록 아래 항목을 보완해 주세요.\n\n"
+            f"{instructions}\n\n새 이슈는 [Reply 개발 이슈 양식]"
+            f"(https://github.com/{repository}/issues/new/choose)에서 등록할 수 있습니다."
+        )
+    else:
+        body = f"{INTAKE_COMMENT}\n필수 정보와 담당자 1명을 확인했습니다."
+
+    page = 1
+    while True:
+        comments = github("GET", f"{path}/comments?per_page=100&page={page}")
+        for comment in comments:
+            if comment["user"]["login"] == "github-actions[bot]" and comment["body"].startswith(INTAKE_COMMENT):
+                if comment["body"] != body:
+                    github("PATCH", f"/repos/{repository}/issues/comments/{comment['id']}", {"body": body})
+                return
+        if len(comments) < 100:
+            break
+        page += 1
+    if missing:
+        github("POST", f"{path}/comments", {"body": body})
 
 
 def update_github_labels(github, path, issue, event):
     current = {label["name"] for label in issue["labels"]}
-    missing = missing_requirements(issue)
     event_label = event.get("label", {}).get("name")
     phases = current.intersection(STATUS_LABELS)
     # When switching states, the newly added label takes priority.
@@ -56,18 +111,14 @@ def update_github_labels(github, path, issue, event):
         event_label if event.get("action") == "labeled" and event_label in phases
         else next((label for label in reversed(STATUS_LABELS) if label in phases), STATUS_LABELS[0])
     )
-    desired = {phase}
-    if missing:
-        desired.add(NEEDS_INFO)
-    managed = current.intersection((*STATUS_LABELS, NEEDS_INFO))
-    if desired - current:
-        github("POST", f"{path}/labels", {"labels": sorted(desired - current)})
-    for name in sorted(managed - desired):
+    if phase not in current:
+        github("POST", f"{path}/labels", {"labels": [phase]})
+    for name in sorted(phases - {phase}):
         github("DELETE", f"{path}/labels/{quote(name, safe='')}")
-    return phase, missing
+    return phase
 
 
-def update_backlog(notion, database_id, issue, phase, missing):
+def update_backlog(notion, database_id, issue, phase):
     database = notion("GET", f"/databases/{database_id}")
     sources = database["data_sources"]
     if len(sources) != 1:
@@ -80,10 +131,6 @@ def update_backlog(notion, database_id, issue, phase, missing):
     })["results"]
     if len(pages) > 1:
         raise RuntimeError(f"Multiple backlog entries match {key.strip()}.")
-
-    if not pages and missing:
-        print("Backlog entry is pending the required issue information.")
-        return
 
     if issue["state"] == "closed":
         status = "완료"
@@ -138,9 +185,12 @@ def main():
     issue = github("GET", path)
     if "pull_request" in issue:
         raise ValueError("Select a GitHub issue number, not a pull request number.")
-    phase, missing = update_github_labels(github, path, issue, event)
-    if missing:
-        print(f"::warning::필수 항목 누락: {', '.join(missing)}")
+    phase = update_github_labels(github, path, issue, event)
+    action = event.get("action")
+    if issue["state"] == "open" and action not in {"labeled", "unlabeled"}:
+        if action in {"opened", "edited", None}:
+            issue = assign_requested_owner(github, path, issue)
+        update_intake_guide(github, path, repository, missing_requirements(issue))
 
     token = os.environ.get("NOTION_TOKEN")
     if not token:
@@ -151,7 +201,7 @@ def main():
     def notion(method, path, payload=None):
         return request("https://api.notion.com/v1", notion_headers, method, path, payload)
 
-    update_backlog(notion, os.environ["NOTION_BACKLOG_DATABASE_ID"], issue, phase, missing)
+    update_backlog(notion, os.environ["NOTION_BACKLOG_DATABASE_ID"], issue, phase)
 
 
 if __name__ == "__main__":
