@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check linked GitHub issue
+      - name: Validate PR template and linked issue
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/issue_backlog.py check-pr

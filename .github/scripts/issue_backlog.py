@@ -15,6 +15,8 @@ PART_SECTION = "담당 파트"
 PART_LABELS = {"FE": "part:fe", "KBD": "part:kbd"}
 INTAKE_COMMENT = "<!-- reply-issue-intake -->"
 OWNER_SECTION = "담당자 GitHub ID"
+ISSUE_KINDS = {"기능", "버그", "개발 환경"}
+PR_SECTIONS = ("변경 내용", "관련 이슈", "Figma", "검증")
 REQUIRED_SECTIONS = (
     PART_SECTION, "작업 유형", "기능 ID", "작업 범위 또는 재현 방법", "완료 조건", "Figma 또는 참고 링크", OWNER_SECTION
 )
@@ -45,7 +47,7 @@ def request(base, headers, method, path, payload=None):
 def issue_sections(issue):
     body = issue.get("body") or ""
     headings = re.split(r"(?m)^### (.+?)[ \t]*$", body)
-    return {name: value.strip() for name, value in zip(headings[1::2], headings[2::2])}
+    return {name.strip(): value.strip() for name, value in zip(headings[1::2], headings[2::2])}
 
 
 def requested_owner(issue):
@@ -68,9 +70,24 @@ def missing_requirements(issue):
         missing.append("담당자 GitHub ID에 사용자명 한 개 입력")
     if PART_SECTION not in missing and not issue_part(issue):
         missing.append("담당 파트에 FE 또는 KBD 입력")
+    if "작업 유형" not in missing and sections.get("작업 유형") not in ISSUE_KINDS:
+        missing.append("작업 유형에 기능, 버그, 개발 환경 중 하나를 입력")
     if len(issue.get("assignees", [])) != 1:
         missing.append("오른쪽 Assignees에서 팀원 1명 지정")
     return missing
+
+
+def pr_issue_numbers(body):
+    body = re.sub(r"<!--.*?-->", "", body.replace("\r\n", "\n"), flags=re.S)
+    headings = re.split(r"(?m)^## (.+?)[ \t]*$", body)
+    sections = {name: value.strip() for name, value in zip(headings[1::2], headings[2::2])}
+    missing = [name for name in PR_SECTIONS if not sections.get(name)]
+    if missing:
+        raise ValueError(f"PR 템플릿 필수 항목 누락: {', '.join(missing)}")
+    numbers = set(re.findall(r"(?im)^[ \t]*(?:Closes|Refs)[ \t]+#([1-9]\d*)[ \t]*$", sections["관련 이슈"]))
+    if not numbers:
+        raise ValueError("관련 이슈에 Closes #이슈번호 또는 Refs #이슈번호를 한 줄로 적으세요.")
+    return numbers
 
 
 def assign_requested_owner(github, path, issue):
@@ -181,10 +198,7 @@ def main():
         return request("https://api.github.com", gh_headers, method, path, payload)
 
     if sys.argv[1:] == ["check-pr"]:
-        body = event["pull_request"].get("body") or ""
-        numbers = set(re.findall(r"(?im)^\s*(?:Closes|Refs)\s+#([1-9]\d*)\b", body))
-        if not numbers:
-            raise ValueError("PR 본문에 Closes #이슈번호 또는 Refs #이슈번호를 한 줄에 적으세요.")
+        numbers = pr_issue_numbers(event["pull_request"].get("body") or "")
         for number in sorted(numbers):
             issue = github("GET", f"/repos/{repository}/issues/{number}")
             if "pull_request" in issue:
