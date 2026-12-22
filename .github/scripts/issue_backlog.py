@@ -11,10 +11,12 @@ from urllib.request import Request, urlopen
 
 
 STATUS_LABELS = ("status:todo", "status:in-progress", "status:review")
+PART_SECTION = "담당 파트"
+PART_LABELS = {"FE": "part:fe", "KBD": "part:kbd"}
 INTAKE_COMMENT = "<!-- reply-issue-intake -->"
 OWNER_SECTION = "담당자 GitHub ID"
 REQUIRED_SECTIONS = (
-    "작업 유형", "기능 ID", "작업 범위 또는 재현 방법", "완료 조건", "Figma 또는 참고 링크", OWNER_SECTION
+    PART_SECTION, "작업 유형", "기능 ID", "작업 범위 또는 재현 방법", "완료 조건", "Figma 또는 참고 링크", OWNER_SECTION
 )
 
 
@@ -51,6 +53,11 @@ def requested_owner(issue):
     return owner if re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", owner) else None
 
 
+def issue_part(issue):
+    part = issue_sections(issue).get(PART_SECTION)
+    return part if part in PART_LABELS else None
+
+
 def missing_requirements(issue):
     sections = issue_sections(issue)
     missing = [
@@ -59,6 +66,8 @@ def missing_requirements(issue):
     ]
     if OWNER_SECTION not in missing and not requested_owner(issue):
         missing.append("담당자 GitHub ID에 사용자명 한 개 입력")
+    if PART_SECTION not in missing and not issue_part(issue):
+        missing.append("담당 파트에 FE 또는 KBD 입력")
     if len(issue.get("assignees", [])) != 1:
         missing.append("오른쪽 Assignees에서 팀원 1명 지정")
     return missing
@@ -111,9 +120,15 @@ def update_github_labels(github, path, issue, event):
         event_label if event.get("action") == "labeled" and event_label in phases
         else next((label for label in reversed(STATUS_LABELS) if label in phases), STATUS_LABELS[0])
     )
-    if phase not in current:
-        github("POST", f"{path}/labels", {"labels": [phase]})
-    for name in sorted(phases - {phase}):
+    desired = {phase}
+    obsolete = phases - desired
+    part = issue_part(issue)
+    if part:
+        desired.add(PART_LABELS[part])
+        obsolete.update(current.intersection(PART_LABELS.values()) - desired)
+    if desired - current:
+        github("POST", f"{path}/labels", {"labels": sorted(desired - current)})
+    for name in sorted(obsolete):
         github("DELETE", f"{path}/labels/{quote(name, safe='')}")
     return phase
 
@@ -145,6 +160,8 @@ def update_backlog(notion, database_id, issue, phase):
         }}]},
         "상태": {"status": {"name": status}},
     }
+    if part := issue_part(issue):
+        properties["담당파트"] = {"select": {"name": part}}
     if pages:
         notion("PATCH", f"/pages/{pages[0]['id']}", {"properties": properties})
     else:
