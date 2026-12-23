@@ -10,12 +10,16 @@ import '../ui/history/reply_detail_screen.dart';
 import '../ui/history/reply_history_screen.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
+import '../ui/onboarding/views/onboarding_store_screen.dart';
 import '../ui/settings/account_confirmation.dart';
 import '../ui/settings/legal_document_preview.dart';
 import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/store/views/banned_words_screen.dart';
+import '../ui/store/views/reward_policy_screen.dart';
+import '../ui/store/views/store_menu_screen.dart';
+import '../ui/store/views/store_profile_screen.dart';
 
 final _router = GoRouter(
   routes: [
@@ -48,6 +52,10 @@ final _router = GoRouter(
           builder: (context, state) => MyScreen(
             onSettings: () => context.push('/my/settings'),
             destinations: {
+              MyDestination.storeProfile: () =>
+                  context.push('/my/store-profile'),
+              MyDestination.menu: () => context.push('/my/store-menus'),
+              MyDestination.rewards: () => context.push('/my/reward-policy'),
               MyDestination.history: () => context.push('/replies'),
               MyDestination.blockedWords: () =>
                   context.push('/my/banned-words'),
@@ -60,6 +68,23 @@ final _router = GoRouter(
           ),
         ),
       ],
+    ),
+    GoRoute(
+      path: '/onboarding/store',
+      builder: (context, state) =>
+          OnboardingStoreScreen(onFinished: () => context.go('/')),
+    ),
+    GoRoute(
+      path: '/my/store-profile',
+      builder: (context, state) => const StoreProfileScreen(),
+    ),
+    GoRoute(
+      path: '/my/store-menus',
+      builder: (context, state) => const StoreMenuScreen(),
+    ),
+    GoRoute(
+      path: '/my/reward-policy',
+      builder: (context, state) => const RewardPolicyScreen(),
     ),
     GoRoute(
       path: '/my/banned-words',

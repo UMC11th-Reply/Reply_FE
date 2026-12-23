@@ -1,0 +1,44 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../data/repositories/store_repository.dart';
+import 'store_draft_view_model.dart';
+
+const menuNameMaxLength = 20;
+
+enum MenuAddResult { added, empty, tooLong, duplicated }
+
+class StoreMenuViewModel extends StoreDraftViewModel<List<String>> {
+  @override
+  Future<List<String>> load() =>
+      ref.watch(storeRepositoryProvider).fetchMenus();
+
+  @override
+  Future<void> persist(List<String> value) =>
+      ref.read(storeRepositoryProvider).saveMenus(value);
+
+  @override
+  bool isSame(List<String> a, List<String> b) => listEquals(a, b);
+
+  MenuAddResult add(String input) {
+    final name = input.trim();
+    final menus = state.value?.value ?? const <String>[];
+    if (name.isEmpty) return MenuAddResult.empty;
+    if (name.characters.length > menuNameMaxLength) {
+      return MenuAddResult.tooLong;
+    }
+    if (menus.contains(name)) return MenuAddResult.duplicated;
+    edit((value) => [...value, name]);
+    return MenuAddResult.added;
+  }
+
+  void remove(String name) =>
+      edit((value) => [...value.where((menu) => menu != name)]);
+}
+
+final storeMenuViewModelProvider =
+    AsyncNotifierProvider.autoDispose<
+      StoreMenuViewModel,
+      StoreDraft<List<String>>
+    >(StoreMenuViewModel.new, retry: (_, _) => null);
