@@ -32,5 +32,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
           NOTION_BACKLOG_DATABASE_ID: '41a7b85b-35ce-8122-94cc-d2f671f02952'
+          NOTION_MILESTONE_SOURCE_ID: '41a7b85b-35ce-8181-845b-000b3cdc6128'
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
         run: python3 .github/scripts/issue_backlog.py
