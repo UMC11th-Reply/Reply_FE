@@ -179,6 +179,11 @@ def update_backlog(notion, database_id, issue, phase):
     }
     if part := issue_part(issue):
         properties["담당파트"] = {"select": {"name": part}}
+    assignees = ", ".join(user["login"] for user in issue.get("assignees", []))
+    for name, value in (("작성자(GitHub)", issue["user"]["login"]), ("담당자(GitHub)", assignees)):
+        properties[name] = {"rich_text": [{"type": "text", "text": {"content": value}}] if value else []}
+    if (kind := issue_sections(issue).get("작업 유형")) in ISSUE_KINDS:
+        properties["유형"] = {"select": {"name": kind}}
     if pages:
         notion("PATCH", f"/pages/{pages[0]['id']}", {"properties": properties})
     else:
