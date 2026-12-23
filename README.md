@@ -38,7 +38,7 @@ Pretendard Variable 1.3.9는 [SIL Open Font License](assets/fonts/Pretendard-OFL
 
 ## GitHub 작업
 
-`dev`에서 `feat/<기능ID>-<작업명>` 브랜치를 만들고, PR 대상은 `dev`로 지정합니다. 작성자가 관련 기능 개발자 한 명에게 리뷰를 요청하며, 팀원 1인 승인·CodeRabbit 리뷰·CI를 확인한 뒤 머지합니다. CI는 `.fvmrc`와 같은 Flutter 버전에서 Dart 포맷과 정적 분석을 실행합니다.
+이슈를 먼저 만든 뒤 `dev`에서 `<유형>/<이슈번호>-<작업명>` 형식으로 브랜치를 만듭니다. 유형은 `feat`, `fix`, `docs`, `chore`를 사용합니다. PR 대상은 `dev`로 지정합니다. 작성자가 관련 기능 개발자 한 명에게 리뷰를 요청하며, 팀원 1인 승인·CodeRabbit 리뷰·CI를 확인한 뒤 머지합니다. CI는 `.fvmrc`와 같은 Flutter 버전에서 Dart 포맷과 정적 분석을 실행합니다.
 
 `.coderabbit.yaml`은 CodeRabbit GitHub App이 저장소에 설치된 경우 한국어 자동 리뷰를 설정합니다. 실제 승인과 머지 차단은 GitHub Branch protection에서 구성합니다.
 
