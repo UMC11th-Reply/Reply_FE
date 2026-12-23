@@ -1,0 +1,80 @@
+name: "♻️ Refactor"
+description: "기능 변경 없는 코드 개선"
+title: "[Refactor] "
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: 담당 파트
+      description: "Flutter 앱은 FE, Swift 키보드 확장은 KBD"
+      options:
+        - FE
+        - KBD
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 작업 유형
+      description: "양식에 맞게 채워져 있어요. 바꾸지 않아도 돼요."
+      options:
+        - 리팩터링
+      default: 0
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 개발 단계
+      description: "Notion 개발 마일스톤에 자동으로 연결돼요."
+      options:
+        - 환경 준비
+        - 앱 화면 개발
+        - 서버 개발·연동
+        - 화면 통합
+        - 전체 통합·교차 QA
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: 개선 배경
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 개선 내용
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: 세부 작업
+      value: |
+        - [ ] 작업 1
+        - [ ] 작업 2
+    validations:
+      required: true
+  - type: input
+    id: origin
+    attributes:
+      label: 원본 이슈
+      description: "다른 이슈에서 파생됐을 때만 적어요. 예: #5, BE#5, FE#2"
+    validations:
+      required: false
+  - type: input
+    id: design
+    attributes:
+      label: Figma 또는 참고 링크
+      description: "Figma 프레임, 기능명세 등. 없으면 해당 없음"
+    validations:
+      required: true
+  - type: input
+    id: owner
+    attributes:
+      label: 담당자 GitHub ID
+      description: "담당할 팀원 한 명의 GitHub 사용자명. 생성 직후 Assignees에 추가돼요."
+      placeholder: "github-username"
+    validations:
+      required: true

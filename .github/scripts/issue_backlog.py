@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -16,11 +17,11 @@ FEATURE_SECTION = "기능 ID"
 PART_LABELS = {"FE": "part:fe", "KBD": "part:kbd"}
 INTAKE_COMMENT = "<!-- reply-issue-intake -->"
 OWNER_SECTION = "담당자 GitHub ID"
-ISSUE_KINDS = {"기능", "버그", "개발 환경"}
+# "개발 환경" is what issues made with the old single form contain.
+ISSUE_KINDS = {"기능", "버그", "리팩터링", "작업", "문서", "개발 환경"}
+PR_TITLE = re.compile(r"\[(?:Feature|Bug|Refactor|Task|Document)\] \S")
 PR_SECTIONS = ("변경 내용", "관련 이슈", "Figma", "검증")
-REQUIRED_SECTIONS = (
-    PART_SECTION, "작업 유형", FEATURE_SECTION, "작업 범위 또는 재현 방법", "완료 조건", "Figma 또는 참고 링크", OWNER_SECTION
-)
+REQUIRED_SECTIONS = (PART_SECTION, "작업 유형", OWNER_SECTION)  # the forms require the rest
 
 
 class ApiError(RuntimeError):
@@ -72,7 +73,7 @@ def missing_requirements(issue):
     if PART_SECTION not in missing and not issue_part(issue):
         missing.append("담당 파트에 FE 또는 KBD 입력")
     if "작업 유형" not in missing and sections.get("작업 유형") not in ISSUE_KINDS:
-        missing.append("작업 유형에 기능, 버그, 개발 환경 중 하나를 입력")
+        missing.append("작업 유형에 기능, 버그, 리팩터링, 작업, 문서 중 하나를 입력")
     if len(issue.get("assignees", [])) != 1:
         missing.append("오른쪽 Assignees에서 팀원 1명 지정")
     return missing
@@ -82,7 +83,9 @@ def pr_issue_numbers(body):
     body = re.sub(r"<!--.*?-->", "", body.replace("\r\n", "\n"), flags=re.S)
     headings = re.split(r"(?m)^## (.+?)[ \t]*$", body)
     sections = {name: value.strip() for name, value in zip(headings[1::2], headings[2::2])}
-    missing = [name for name in PR_SECTIONS if not sections.get(name)]
+    # An untouched template bullet or unchecked box does not count as content.
+    blank = r"(?m)^[ \t]*-(?:[ \t]+\[ \].*|[ \t]+`파일 경로`: 변경 내용)?[ \t]*$"
+    missing = [name for name in PR_SECTIONS if not re.sub(blank, "", sections.get(name, "")).strip()]
     if missing:
         raise ValueError(f"PR 템플릿 필수 항목 누락: {', '.join(missing)}")
     numbers = set(re.findall(r"(?im)^[ \t]*(?:Closes|Refs)[ \t]+#([1-9]\d*)[ \t]*$", sections["관련 이슈"]))
@@ -108,7 +111,7 @@ def update_intake_guide(github, path, repository, missing):
         instructions = "\n".join(f"- {item}" for item in missing)
         body = (
             f"{INTAKE_COMMENT}\n이슈를 검토할 수 있도록 아래 항목을 보완해 주세요.\n\n"
-            f"{instructions}\n\n새 이슈는 [Reply 개발 이슈 양식]"
+            f"{instructions}\n\n새 이슈는 [이슈 양식]"
             f"(https://github.com/{repository}/issues/new/choose)에서 등록할 수 있습니다."
         )
     else:
@@ -151,7 +154,40 @@ def update_github_labels(github, path, issue, event):
     return phase
 
 
-def update_backlog(notion, database_id, issue, phase):
+def kst_date(timestamp):
+    utc = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    return utc.astimezone(timezone(timedelta(hours=9))).date().isoformat()
+
+
+def find_page(notion, source_id, prop, condition):
+    pages = notion("POST", f"/data_sources/{source_id}/query", {
+        "filter": {"property": prop, "title": condition}, "page_size": 2,
+    })["results"]
+    return pages[0]["id"] if len(pages) == 1 else None
+
+
+def link_properties(notion, source_id, milestone_source_id, sections):
+    """Relations picked in the issue form. A miss is reported, not fatal."""
+    links = {}
+    stage = sections.get("개발 단계", "")
+    if milestone_source_id and stage not in {"", "_No response_"}:
+        try:
+            if page := find_page(notion, milestone_source_id, "이름", {"equals": stage}):
+                links["관련 마일스톤"] = {"relation": [{"id": page}]}
+            else:
+                print(f"No single milestone named {stage}.")
+        except ApiError as error:
+            print(f"Milestone link skipped (is the connection added to that database?): {error}")
+    if match := re.fullmatch(r"(?:(BE|FE)[ \t]*)?#?([1-9]\d*)", sections.get("원본 이슈", ""), re.I):
+        key = f"[Reply_{(match[1] or 'FE').upper()}#{match[2]}] "
+        if page := find_page(notion, source_id, "title", {"starts_with": key}):
+            links["원본 이슈"] = {"relation": [{"id": page}]}
+        else:
+            print(f"Original issue {key.strip()} is not on the board.")
+    return links
+
+
+def update_backlog(notion, database_id, issue, phase, milestone_source_id=None):
     database = notion("GET", f"/databases/{database_id}")
     sources = database["data_sources"]
     if len(sources) != 1:
@@ -180,6 +216,15 @@ def update_backlog(notion, database_id, issue, phase):
     }
     if part := issue_part(issue):
         properties["담당파트"] = {"select": {"name": part}}
+    assignees = ", ".join(user["login"] for user in issue.get("assignees", []))
+    for name, value in (("작성자(GitHub)", issue["user"]["login"]), ("담당자(GitHub)", assignees)):
+        properties[name] = {"rich_text": [{"type": "text", "text": {"content": value}}] if value else []}
+    if (kind := issue_sections(issue).get("작업 유형")) in ISSUE_KINDS:
+        properties["유형"] = {"select": {"name": kind}}
+    if created := issue.get("created_at"):
+        closed = issue.get("closed_at") if issue["state"] == "closed" else None
+        properties["작업 일정"] = {"date": {"start": kst_date(created), "end": kst_date(closed) if closed else None}}
+    properties.update(link_properties(notion, source_id, milestone_source_id, issue_sections(issue)))
     if pages:
         notion("PATCH", f"/pages/{pages[0]['id']}", {"properties": properties})
     else:
@@ -200,8 +245,10 @@ def main():
 
     if sys.argv[1:] == ["check-pr"]:
         pull_request = event["pull_request"]
+        if not PR_TITLE.match(pull_request.get("title") or ""):
+            raise ValueError("PR 제목은 [Feature], [Bug], [Refactor], [Task], [Document] 중 하나로 시작하세요. 예: [Feature] 말투 선택 추가")
         branch = pull_request["head"]["ref"]
-        match = re.fullmatch(r"(?:feat|fix|docs|chore)/([1-9][0-9]*)-([^/]+)", branch)
+        match = re.fullmatch(r"(?:feat|fix|docs|chore|refactor)/([1-9][0-9]*)-([^/]+)", branch)
         if not match:
             raise ValueError("작업 브랜치는 유형/이슈번호-기능ID-작업명 형식을 사용하세요. 예: fix/12-C104-reply-insert")
 
@@ -221,13 +268,17 @@ def main():
             if missing:
                 raise ValueError(f"이슈 #{number} 필수 항목 누락: {', '.join(missing)}")
             if number == branch_issue:
-                feature_id = issue_sections(issue)[FEATURE_SECTION]
+                sections = issue_sections(issue)
+                feature_id = sections.get(FEATURE_SECTION, "")
+                if feature_id in {"", "_No response_"}:
+                    if sections["작업 유형"] in {"기능", "버그"}:
+                        raise ValueError(f"이슈 #{number}의 기능 ID를 입력하세요. 공통 기능이라면 공통을 입력하세요.")
+                    feature_id = "공통"
                 prefix = f"{feature_id}-"
                 feature_and_name = match.group(2)
                 if not feature_and_name.startswith(prefix) or feature_and_name == prefix:
                     raise ValueError(
-                        f"브랜치에 이슈 #{number}의 기능 ID '{feature_id}'와 작업명을 적으세요. "
-                        f"형식: 유형/{number}-{feature_id}-작업명"
+                        f"이슈 #{number} 작업 브랜치는 유형/{number}-{feature_id}-작업명 형식을 사용하세요."
                     )
         return
 
@@ -255,7 +306,10 @@ def main():
     def notion(method, path, payload=None):
         return request("https://api.notion.com/v1", notion_headers, method, path, payload)
 
-    update_backlog(notion, os.environ["NOTION_BACKLOG_DATABASE_ID"], issue, phase)
+    update_backlog(
+        notion, os.environ["NOTION_BACKLOG_DATABASE_ID"], issue, phase,
+        os.environ.get("NOTION_MILESTONE_SOURCE_ID"),
+    )
 
 
 if __name__ == "__main__":
