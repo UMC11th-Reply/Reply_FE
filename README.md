@@ -38,7 +38,9 @@ Pretendard Variable 1.3.9는 [SIL Open Font License](assets/fonts/Pretendard-OFL
 
 ## GitHub 작업
 
-`dev`에서 `feat/<기능ID>-<작업명>` 브랜치를 만들고, PR 대상은 `dev`로 지정합니다. 작성자가 관련 기능 개발자 한 명에게 리뷰를 요청하며, 팀원 1인 승인·CodeRabbit 리뷰·CI를 확인한 뒤 머지합니다. CI는 `.fvmrc`와 같은 Flutter 버전에서 Dart 포맷과 정적 분석을 실행합니다.
+GitHub 이슈를 먼저 만들고, `dev`에서 `<유형>/<이슈번호>-<작업명>` 브랜치를 분기합니다. 유형은 `feat`, `fix`, `docs`, `chore`를 사용합니다. 예를 들어 이슈 `#12`의 버그 수정은 `fix/12-reply-insert`에서 작업합니다. PR 대상은 `dev`로 지정합니다.
+
+작성자가 관련 기능 개발자 한 명에게 리뷰를 요청하며, 팀원 1인 승인·CodeRabbit 리뷰·CI를 확인한 뒤 머지합니다. CI는 `.fvmrc`와 같은 Flutter 버전에서 Dart 포맷과 정적 분석을 실행합니다.
 
 `.coderabbit.yaml`은 CodeRabbit GitHub App이 저장소에 설치된 경우 한국어 자동 리뷰를 설정합니다. 실제 승인과 머지 차단은 GitHub Branch protection에서 구성합니다.
 
@@ -59,7 +61,7 @@ Pretendard Variable 1.3.9는 [SIL Open Font License](assets/fonts/Pretendard-OFL
 
 1. **Reply 개발 이슈** 양식에서 담당 파트에 **FE**(Flutter 앱) 또는 **KBD**(Swift 키보드 확장)를 선택합니다. 생성 후에는 이슈 본문의 `담당 파트`를 편집하면 `part:fe` 또는 `part:kbd` 라벨과 Notion 분류에 반영됩니다. 담당자 GitHub ID는 한 사람의 사용자명을 입력하면 생성 직후 Assignees를 자동으로 지정합니다. GitHub의 우회 경로로 만든 이슈나 지정에 실패한 이슈에는 보완 항목을 댓글로 안내합니다.
 2. 열려 있는 이슈는 `status:todo` → `status:in-progress` → `status:review` 중 하나를 사용합니다. 새 상태 라벨을 붙이면 자동으로 이전 상태 라벨을 제거합니다.
-3. PR 템플릿의 **변경 내용**, **관련 이슈**, **Figma**, **검증**을 모두 작성합니다. 관련 이슈에는 `Closes #12`처럼 번호를 한 줄로 적습니다. 머지 뒤에도 QA가 남으면 `Refs #12`를 쓰고 QA 완료 후 이슈를 닫습니다. 화면 변경이 없으면 Figma에 `해당 없음`, 실행하지 못한 검증에는 사유를 적습니다. `issue-link` 검사는 PR 필수 항목과 연결한 이슈의 필수 정보·담당자 1명을 확인합니다.
+3. PR 템플릿의 **변경 내용**, **관련 이슈**, **Figma**, **검증**을 모두 작성합니다. 관련 이슈에는 브랜치에 사용한 번호를 `Closes #12`처럼 한 줄로 적습니다. 머지 뒤에도 QA가 남으면 `Refs #12`를 쓰고 QA 완료 후 이슈를 닫습니다. 화면 변경이 없으면 Figma에 `해당 없음`, 실행하지 못한 검증에는 사유를 적습니다. `issue-link` 검사는 브랜치 형식과 이슈 번호 일치 여부, PR 필수 항목, 연결한 이슈의 필수 정보·담당자 1명을 확인합니다.
 
 GitHub Actions가 생성된 이슈를 기존 팀 Notion `backlog` DB에 등록하고, `[Reply_FE#12]`로 시작하는 항목의 제목·상태·담당파트를 갱신합니다. Notion의 **FE**, **KBD** 보기에서 파트별로 확인합니다. 시작 전 라벨은 `시작 전`, 작업·리뷰 중 라벨은 `진행 중`, 닫힌 이슈는 `완료`로 표시합니다. 업무 기록의 식별에 사용되는 제목 접두어는 수정하지 마세요.
 
