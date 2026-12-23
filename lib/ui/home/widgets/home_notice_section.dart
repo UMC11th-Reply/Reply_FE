@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/reply_buttons.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
+import '../../store/view_models/notice_board_view_model.dart';
+import '../../store/views/notice_empty_card.dart';
+import '../../store/views/notice_scaffold.dart';
 
 import '../home_view_model.dart';
 
@@ -11,12 +15,17 @@ class HomeNoticeSection extends StatelessWidget {
     super.key,
     required this.notices,
     required this.onEdit,
+    required this.onAdd,
   });
-  final List<HomeNotice> notices;
+
+  /// 불러오는 중이거나 실패하면 null이다.
+  final List<HomeNotice>? notices;
   final VoidCallback onEdit;
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
+    final notices = this.notices ?? const <HomeNotice>[];
     final visible = [
       ...notices.where((n) => n.pinned),
       ...notices.where((n) => !n.pinned),
@@ -29,82 +38,105 @@ class HomeNoticeSection extends StatelessWidget {
           action: ReplyButton.link(label: '편집', onPressed: onEdit),
         ),
         const SizedBox(height: 1),
-        Container(
-          decoration: BoxDecoration(
-            color: ReplyColors.white,
-            borderRadius: ReplyRadius.r16,
-            border: Border.all(color: ReplyColors.gray100, width: 1.5),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-          child: Column(
-            children: [
-              for (final (index, notice) in visible.indexed)
-                Container(
-                  foregroundDecoration: index == visible.length - 1
-                      ? null
-                      : const BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(color: ReplyColors.gray100),
-                          ),
-                        ),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 10,
-                    children: [
-                      if (notice.pinned)
-                        Semantics(
-                          label: '고정',
-                          child: const CustomPaint(
-                            size: Size(20, 22),
-                            painter: _PinPainter(),
-                          ),
-                        )
-                      else
-                        const SizedBox(
-                          width: 20,
-                          height: 14,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: ReplyColors.main500,
-                                shape: BoxShape.circle,
-                              ),
-                              child: SizedBox.square(dimension: 5),
+        if (this.notices == null)
+          const _NoticeUnavailable()
+        else if (visible.isEmpty)
+          NoticeEmptyCard(
+            title: '아직 등록한 공지가 없어요',
+            description: '휴무나 이벤트처럼 답글에 함께 넣을 내용을 적어 두세요',
+            actionLabel: '+ 공지 추가하기',
+            onAction: onAdd,
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: ReplyColors.white,
+              borderRadius: ReplyRadius.r16,
+              border: Border.all(color: ReplyColors.gray100, width: 1.5),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: Column(
+              children: [
+                for (final (index, notice) in visible.indexed)
+                  Container(
+                    foregroundDecoration: index == visible.length - 1
+                        ? null
+                        : const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: ReplyColors.gray100),
                             ),
                           ),
-                        ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 2,
-                          children: [
-                            Text(
-                              notice.text,
-                              style: ReplyTextStyles.bodyMMedium.copyWith(
-                                color: ReplyColors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 10,
+                      children: [
+                        if (notice.pinned)
+                          Semantics(
+                            label: '고정',
+                            child: const CustomPaint(
+                              size: Size(20, 22),
+                              painter: _PinPainter(),
+                            ),
+                          )
+                        else
+                          const SizedBox(
+                            width: 20,
+                            height: 14,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: ReplyColors.main500,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: SizedBox.square(dimension: 5),
                               ),
                             ),
-                            if (!notice.pinned && notice.period != null)
+                          ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 2,
+                            children: [
                               Text(
-                                notice.period!,
-                                style: ReplyTextStyles.caption.copyWith(
-                                  color: ReplyColors.gray600,
+                                notice.text,
+                                style: ReplyTextStyles.bodyMMedium.copyWith(
+                                  color: ReplyColors.black,
                                 ),
                               ),
-                          ],
+                              if (!notice.pinned && notice.period != null)
+                                Text(
+                                  notice.period!,
+                                  style: ReplyTextStyles.caption.copyWith(
+                                    color: ReplyColors.gray600,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
       ],
     );
   }
+}
+
+class _NoticeUnavailable extends ConsumerWidget {
+  const _NoticeUnavailable();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(noticeBoardViewModelProvider).hasError
+      ? NoticeMessage(
+          message: '공지를 불러오지 못했어요',
+          onRetry: () => ref.invalidate(noticeBoardViewModelProvider),
+        )
+      : const NoticeLoading();
 }
 
 // Figma Icon/Pin의 24×24 벡터를 20×20 공지 아이콘에 맞춘다.
