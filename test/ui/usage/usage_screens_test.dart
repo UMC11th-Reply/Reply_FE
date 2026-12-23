@@ -1,0 +1,231 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:reply/data/repositories/usage_repository.dart';
+import 'package:reply/data/services/reward_ad_service.dart';
+import 'package:reply/domain/models/reply_usage.dart';
+import 'package:reply/ui/core/reply_theme.dart';
+import 'package:reply/ui/core/reply_tokens.dart';
+import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/usage/views/ad_reward_dialog.dart';
+import 'package:reply/ui/usage/views/usage_calendar.dart';
+import 'package:reply/ui/usage/views/usage_screen.dart';
+
+import '../core/widget_support.dart';
+
+class _FakeUsageRepository implements UsageRepository {
+  _FakeUsageRepository(this.usage);
+  ReplyUsage usage;
+  bool failFetch = false;
+  bool failReward = false;
+
+  @override
+  Future<ReplyUsage> fetch() async {
+    if (failFetch) throw Exception('불러오기 실패');
+    return usage;
+  }
+
+  @override
+  Future<ReplyUsage> receiveAdReward() async {
+    if (failReward) throw Exception('지급 실패');
+    return usage = usage.copyWith(adCount: usage.adCount + adRewardCount);
+  }
+}
+
+class _FakeAd implements RewardAdService {
+  int showCount = 0;
+  late Completer<RewardAdResult> closed;
+
+  @override
+  Future<RewardAdResult> show() {
+    showCount++;
+    closed = Completer();
+    return closed.future;
+  }
+}
+
+ReplyUsage _usage(int remaining) => ReplyUsage(
+  today: DateTime(2026, 11, 22),
+  dailyCounts: remaining == 30 ? const {} : {22: 30 - remaining},
+);
+
+void main() {
+  setUpAll(loadFont);
+
+  late _FakeUsageRepository repository;
+  late _FakeAd ad;
+  setUp(() {
+    repository = _FakeUsageRepository(_usage(21));
+    ad = _FakeAd();
+  });
+
+  Future<void> open(WidgetTester tester, {String location = '/'}) async {
+    final router = GoRouter(
+      initialLocation: location,
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, _) => Scaffold(
+            body: HomeScreen(
+              onTicket: () => openAdReward(context),
+              onUsage: () => context.push('/usage'),
+            ),
+          ),
+        ),
+        GoRoute(path: '/usage', builder: (_, _) => const UsageScreen()),
+        GoRoute(path: '/replies', builder: (_, _) => const Text('답글 목록')),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          usageRepositoryProvider.overrideWithValue(repository),
+          rewardAdServiceProvider.overrideWithValue(ad),
+        ],
+        child: MaterialApp.router(
+          theme: buildReplyTheme(),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  for (final (remaining, isLow) in [(0, true), (3, true), (4, false)]) {
+    testWidgets('남은 답글이 $remaining회면 부족 카드가 ${isLow ? '보인다' : '안 보인다'}', (
+      tester,
+    ) async {
+      repository.usage = _usage(remaining);
+      await open(tester);
+      final label = tester.widget<Text>(find.text('$remaining회'));
+      expect(label.style?.color, isLow ? ReplyColors.error : ReplyColors.white);
+      await tap(tester, find.text('$remaining회'));
+      expect(find.byType(UsageScreen), findsOneWidget);
+    });
+  }
+
+  testWidgets('광고를 끝까지 보면 5회를 받고 토스트로 알린다', (tester) async {
+    await open(tester);
+    await tap(tester, find.byTooltip('크레딧'));
+    expect(find.text('26회'), findsOneWidget);
+    await tester.tap(find.text('광고 보기'));
+    await tester.pump();
+    await tester.tap(find.text('광고 불러오는 중'));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump();
+    expect(ad.showCount, 1);
+    expect(find.byType(AdRewardDialog), findsOneWidget);
+    ad.closed.complete(RewardAdResult.completed);
+    await tester.pumpAndSettle();
+    expect(find.byType(AdRewardDialog), findsNothing);
+    expect(find.text('AI 답글 5회를 받았어요'), findsOneWidget);
+    expect(find.text('26회'), findsOneWidget);
+  });
+
+  for (final (result, message) in [
+    (RewardAdResult.dismissed, '광고를 끝까지 보지 않아'),
+    (RewardAdResult.failed, '광고를 불러오지 못했어요'),
+  ]) {
+    testWidgets('광고 결과가 ${result.name}이면 답글을 주지 않는다', (tester) async {
+      await open(tester, location: '/usage');
+      await tap(tester, find.text('광고 보고 5회 받기'));
+      await tester.tap(find.text('광고 보기'));
+      await tester.pump();
+      ad.closed.complete(result);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(message), findsOneWidget);
+      await tap(tester, find.text('다음에 볼게요'));
+      expect(find.text('21회'), findsOneWidget);
+      expect(find.text('+0회'), findsOneWidget);
+    });
+  }
+
+  testWidgets('광고는 봤는데 답글을 못 받으면 광고 없이 다시 받는다', (tester) async {
+    repository.failReward = true;
+    await open(tester);
+    await tap(tester, find.byTooltip('크레딧'));
+    await tester.tap(find.text('광고 보기'));
+    await tester.pump();
+    ad.closed.complete(RewardAdResult.completed);
+    await tester.pumpAndSettle();
+    repository.failReward = false;
+    await tap(tester, find.text('답글 다시 받기'));
+    expect(ad.showCount, 1);
+    expect(repository.usage.adCount, adRewardCount);
+    expect(find.text('AI 답글 5회를 받았어요'), findsOneWidget);
+  });
+
+  testWidgets('상세의 네 숫자가 서로 맞고, 불러오지 못하면 다시 시도한다', (tester) async {
+    repository
+      ..usage = await MockUsageRepository(DateTime(2026, 11, 22)).fetch()
+      ..failFetch = true;
+    await open(tester, location: '/usage');
+    repository.failFetch = false;
+    await tap(tester, find.text('다시 시도'));
+    expect(find.text('11월에 Reply로\n답글 14개를 썼어요'), findsOneWidget);
+    for (final value in ['21회', '30회', '+5회', '-14회']) {
+      expect(find.text(value), findsOneWidget);
+    }
+  });
+
+  testWidgets('홈에서 사용량을 불러오지 못하면 숫자 대신 줄표를 보여 준다', (tester) async {
+    repository.failFetch = true;
+    await open(tester);
+    expect(find.text('—'), findsOneWidget);
+    repository.failFetch = false;
+    await tap(tester, find.text('남은 AI 답글'));
+    await tap(tester, find.text('다시 시도'));
+    expect(find.text('21회'), findsOneWidget);
+  });
+
+  testWidgets('상세에서 만든 답글 목록으로 이동한다', (tester) async {
+    await open(tester, location: '/usage');
+    await tester.ensureVisible(find.text('만든 답글 모두 보기'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('만든 답글 모두 보기'));
+    expect(find.text('답글 목록'), findsOneWidget);
+  });
+
+  testWidgets('이번 달에 쓴 답글이 없으면 빈 문구를 보여 준다', (tester) async {
+    repository.usage = _usage(30);
+    await open(tester, location: '/usage');
+    expect(find.textContaining('아직'), findsOneWidget);
+  });
+
+  for (final (today, days, firstColumn) in [
+    (DateTime(2026, 2, 28), 28, 0),
+    (DateTime(2028, 2, 1), 29, 2),
+    (DateTime(2026, 11, 22), 30, 0),
+    (DateTime(2026, 8, 31), 31, 6),
+  ]) {
+    testWidgets('${today.year}년 ${today.month}월 달력은 $days일까지 맞는 요일에 그린다', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        SingleChildScrollView(
+          child: UsageCalendar(
+            usage: ReplyUsage(today: today),
+            onShowReplies: noop,
+          ),
+        ),
+      );
+      expect(find.text('$days'), findsOneWidget);
+      expect(find.text('${days + 1}'), findsNothing);
+      const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+      expect(
+        tester.getCenter(find.bySemanticsLabel(RegExp('월 1일'))).dx,
+        closeTo(tester.getCenter(find.text(weekdays[firstColumn])).dx, 0.5),
+      );
+    });
+  }
+}

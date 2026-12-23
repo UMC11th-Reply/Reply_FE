@@ -16,6 +16,8 @@ import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/store/views/banned_words_screen.dart';
+import '../ui/usage/views/ad_reward_dialog.dart';
+import '../ui/usage/views/usage_screen.dart';
 
 final _router = GoRouter(
   routes: [
@@ -25,6 +27,7 @@ final _router = GoRouter(
       builder: (_, state) =>
           ReplyDetailScreen(replyId: state.pathParameters['replyId']!),
     ),
+    GoRoute(path: '/usage', builder: (context, state) => const UsageScreen()),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         // 하단 탭이 내용 위에 떠 있도록 본문을 화면 끝까지 넓힌다.
@@ -42,7 +45,13 @@ final _router = GoRouter(
         ),
       ),
       routes: [
-        GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
+        GoRoute(
+          path: '/',
+          builder: (context, state) => HomeScreen(
+            onTicket: () => openAdReward(context),
+            onUsage: () => context.push('/usage'),
+          ),
+        ),
         GoRoute(
           path: '/my',
           builder: (context, state) => MyScreen(
