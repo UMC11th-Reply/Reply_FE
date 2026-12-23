@@ -242,7 +242,20 @@ def main():
         return request("https://api.github.com", gh_headers, method, path, payload)
 
     if sys.argv[1:] == ["check-pr"]:
-        numbers = pr_issue_numbers(event["pull_request"].get("body") or "")
+        pull_request = event["pull_request"]
+        branch = pull_request["head"]["ref"]
+        match = re.fullmatch(r"(?:feat|fix|docs|chore|refactor)/([1-9][0-9]*)-[^/]+", branch)
+        if not match:
+            raise ValueError("작업 브랜치는 feat|fix|docs|chore|refactor/이슈번호-작업명 형식을 사용하세요. 예: fix/12-reply-insert")
+
+        numbers = pr_issue_numbers(pull_request.get("body") or "")
+        branch_issue = match.group(1)
+        if branch_issue not in numbers:
+            raise ValueError(
+                f"브랜치의 이슈 #{branch_issue}를 PR 관련 이슈에 "
+                f"Closes #{branch_issue} 또는 Refs #{branch_issue}로 적으세요."
+            )
+
         for number in sorted(numbers):
             issue = github("GET", f"/repos/{repository}/issues/{number}")
             if "pull_request" in issue:
