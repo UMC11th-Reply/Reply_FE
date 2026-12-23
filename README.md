@@ -38,7 +38,7 @@ Pretendard Variable 1.3.9는 [SIL Open Font License](assets/fonts/Pretendard-OFL
 
 ## GitHub 작업
 
-GitHub 이슈를 먼저 만들고, `dev`에서 `<유형>/<이슈번호>-<작업명>` 브랜치를 분기합니다. 유형은 `feat`, `fix`, `docs`, `chore`, `refactor`를 사용합니다. 예를 들어 이슈 `#12`의 버그 수정은 `fix/12-reply-insert`에서 작업합니다. PR 대상은 `dev`로 지정합니다.
+GitHub 이슈를 먼저 만들고, `dev`에서 `<유형>/<이슈번호>-<작업명>` 브랜치를 분기합니다. 유형은 `feat`, `fix`, `docs`, `chore`, `refactor`를 사용합니다. 예를 들어 이슈 `#12`의 버그 수정은 `fix/12-reply-insert`에서 작업합니다. PR 대상은 `dev`로 지정합니다. PR 제목은 `[Feature]`, `[Bug]`, `[Refactor]`, `[Task]`, `[Document]` 중 하나로 시작합니다.
 
 작성자가 관련 기능 개발자 한 명에게 리뷰를 요청하며, 팀원 1인 승인·CodeRabbit 리뷰·CI를 확인한 뒤 머지합니다. CI는 `.fvmrc`와 같은 Flutter 버전에서 Dart 포맷과 정적 분석을 실행합니다.
 
