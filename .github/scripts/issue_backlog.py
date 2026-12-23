@@ -12,13 +12,14 @@ from urllib.request import Request, urlopen
 
 STATUS_LABELS = ("status:todo", "status:in-progress", "status:review")
 PART_SECTION = "담당 파트"
+FEATURE_SECTION = "기능 ID"
 PART_LABELS = {"FE": "part:fe", "KBD": "part:kbd"}
 INTAKE_COMMENT = "<!-- reply-issue-intake -->"
 OWNER_SECTION = "담당자 GitHub ID"
 ISSUE_KINDS = {"기능", "버그", "개발 환경"}
 PR_SECTIONS = ("변경 내용", "관련 이슈", "Figma", "검증")
 REQUIRED_SECTIONS = (
-    PART_SECTION, "작업 유형", "기능 ID", "작업 범위 또는 재현 방법", "완료 조건", "Figma 또는 참고 링크", OWNER_SECTION
+    PART_SECTION, "작업 유형", FEATURE_SECTION, "작업 범위 또는 재현 방법", "완료 조건", "Figma 또는 참고 링크", OWNER_SECTION
 )
 
 
@@ -200,9 +201,9 @@ def main():
     if sys.argv[1:] == ["check-pr"]:
         pull_request = event["pull_request"]
         branch = pull_request["head"]["ref"]
-        match = re.fullmatch(r"(?:feat|fix|docs|chore)/([1-9][0-9]*)-[^/]+", branch)
+        match = re.fullmatch(r"(?:feat|fix|docs|chore)/([1-9][0-9]*)-([^/]+)", branch)
         if not match:
-            raise ValueError("작업 브랜치는 feat|fix|docs|chore/이슈번호-작업명 형식을 사용하세요. 예: fix/12-reply-insert")
+            raise ValueError("작업 브랜치는 유형/이슈번호-기능ID-작업명 형식을 사용하세요. 예: fix/12-C104-reply-insert")
 
         numbers = pr_issue_numbers(pull_request.get("body") or "")
         branch_issue = match.group(1)
@@ -219,6 +220,15 @@ def main():
             missing = missing_requirements(issue)
             if missing:
                 raise ValueError(f"이슈 #{number} 필수 항목 누락: {', '.join(missing)}")
+            if number == branch_issue:
+                feature_id = issue_sections(issue)[FEATURE_SECTION]
+                prefix = f"{feature_id}-"
+                feature_and_name = match.group(2)
+                if not feature_and_name.startswith(prefix) or feature_and_name == prefix:
+                    raise ValueError(
+                        f"브랜치에 이슈 #{number}의 기능 ID '{feature_id}'와 작업명을 적으세요. "
+                        f"형식: 유형/{number}-{feature_id}-작업명"
+                    )
         return
 
     issue_number = int(os.environ["ISSUE_NUMBER"])
