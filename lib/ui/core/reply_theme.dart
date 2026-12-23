@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
 
-const replyPrimary = Color(0xFF4A2FE8);
-const replyBackground = Color(0xFFF7F7F7);
+import 'reply_tokens.dart';
+
+const replyPrimary = ReplyColors.main500;
+const replyBackground = ReplyColors.background;
 const replyCardRadius = 16.0;
 
 ThemeData buildReplyTheme() {
   final colors = ColorScheme.fromSeed(seedColor: replyPrimary).copyWith(
     primary: replyPrimary,
-    onPrimary: Colors.white,
-    surface: Colors.white,
+    onPrimary: ReplyColors.white,
+    surface: ReplyColors.white,
+    error: ReplyColors.error,
+    errorContainer: ReplyColors.errorLight,
+    outline: ReplyColors.gray200,
   );
   return ThemeData(
     colorScheme: colors,
     scaffoldBackgroundColor: replyBackground,
-    fontFamily: 'Pretendard',
+    fontFamily: ReplyTextStyles.family,
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: ReplyColors.white,
       indicatorColor: replyPrimary.withValues(alpha: 0.10),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -26,9 +31,15 @@ ThemeData buildReplyTheme() {
         ),
       ),
     ),
-    inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(replyCardRadius),
+    inputDecorationTheme: const InputDecorationTheme(
+      border: OutlineInputBorder(borderRadius: ReplyRadius.r14),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: ReplyRadius.r14,
+        borderSide: BorderSide(color: ReplyColors.gray200),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: ReplyRadius.r14,
+        borderSide: BorderSide(color: replyPrimary, width: 1.5),
       ),
     ),
   );
