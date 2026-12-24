@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_icon.dart';
 import 'package:reply/ui/core/reply_inputs.dart';
@@ -10,7 +9,9 @@ import 'package:reply/ui/core/reply_tokens.dart';
 import '../view_models/banned_words_view_model.dart';
 
 class BannedWordsScreen extends ConsumerStatefulWidget {
-  const BannedWordsScreen({super.key});
+  const BannedWordsScreen({super.key, required this.onBack});
+
+  final VoidCallback onBack;
 
   @override
   ConsumerState<BannedWordsScreen> createState() => _BannedWordsScreenState();
@@ -34,7 +35,7 @@ class _BannedWordsScreenState extends ConsumerState<BannedWordsScreen> {
     final model = ref.read(bannedWordsProvider.notifier);
     model.add(_controller.text);
     model.save();
-    context.pop();
+    widget.onBack();
   }
 
   @override
@@ -46,7 +47,7 @@ class _BannedWordsScreenState extends ConsumerState<BannedWordsScreen> {
         children: [
           SafeArea(
             bottom: false,
-            child: ReplyTopBar(title: '금지어 설정', onBack: () => context.pop()),
+            child: ReplyTopBar(title: '금지어 설정', onBack: widget.onBack),
           ),
           Expanded(
             child: ListView(

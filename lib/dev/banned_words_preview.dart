@@ -29,7 +29,8 @@ void main() {
         routes: [
           GoRoute(
             path: 'banned-words',
-            builder: (context, state) => const BannedWordsScreen(),
+            builder: (context, state) =>
+                BannedWordsScreen(onBack: () => context.pop()),
           ),
         ],
       ),
