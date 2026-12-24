@@ -5,6 +5,9 @@ import 'reply_buttons.dart';
 import 'reply_icon.dart';
 import 'reply_tokens.dart';
 
+bool _exceedsLimit(int count, int? limit) =>
+    limit != null && limit != TextField.noMaxLength && count > limit;
+
 enum _FieldKind { standard, add, search }
 
 /// controller와 외부에서 전달한 focusNode는 호출자가 관리한다.
@@ -76,6 +79,7 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
   }
 
   void _submit(String value) {
+    if (_exceedsLimit(value.characters.length, widget.maxLength)) return;
     if (widget._kind != _FieldKind.standard && value.isEmpty) return;
     widget.onSubmitted?.call(value);
   }
@@ -170,7 +174,7 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
             Expanded(child: field),
             if (focused)
               TextButton(
-                onPressed: value.isEmpty
+                onPressed: value.isEmpty || _exceedsLimit(count, limit)
                     ? null
                     : () => _submit(widget.controller.text),
                 style: TextButton.styleFrom(
@@ -241,6 +245,14 @@ class ReplyPhraseRow extends StatelessWidget {
   final ValueChanged<String>? _submit;
   final bool _editing;
 
+  bool _canSubmit(String value) =>
+      value.isNotEmpty && !_exceedsLimit(value.characters.length, _limit);
+
+  void _submitPhrase() {
+    final text = _controller!.text;
+    if (_canSubmit(text)) _submit!(text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -308,9 +320,7 @@ class ReplyPhraseRow extends StatelessWidget {
                 builder: (context, value, _) => ReplyButton.pill(
                   label: _editing ? '저장' : '추가',
                   type: ReplyPillType.dark,
-                  onPressed: value.text.isEmpty
-                      ? null
-                      : () => _submit!(controller.text),
+                  onPressed: _canSubmit(value.text) ? _submitPhrase : null,
                 ),
               ),
             ],
