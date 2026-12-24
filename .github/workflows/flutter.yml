@@ -38,3 +38,11 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib
       - run: flutter analyze
+      - run: flutter test --no-pub
+      - name: Lint Swift keyboard
+        if: ${{ hashFiles('ios/ReplyKeyboard/**/*.swift') != '' }}
+        run: |
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/workspace:ro" \
+            --workdir /workspace \
+            ghcr.io/realm/swiftlint:0.65.1 lint --config .swiftlint.yml --strict --no-cache
