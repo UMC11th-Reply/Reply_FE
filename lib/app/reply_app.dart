@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
@@ -42,6 +43,7 @@ final _router = GoRouter(
                   showAccountConfirmation(context, AccountAction.logout),
               MyDestination.withdrawal: () =>
                   showAccountConfirmation(context, AccountAction.withdrawal),
+              MyDestination.tone: () => context.push('/my/tone'),
             },
           ),
         ),
@@ -86,6 +88,11 @@ final _router = GoRouter(
           ),
         ),
       ],
+    ),
+    GoRoute(
+      path: '/my/tone',
+      builder: (context, state) =>
+          ToneManagementScreen(onBack: () => _popOrGo(context, '/my')),
     ),
   ],
 );

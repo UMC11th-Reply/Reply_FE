@@ -254,6 +254,28 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('말투 선택 후 마이 요약과 탭 재진입 시 선택값이 일치한다', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('생성 말투 관리'));
+    await tester.pumpAndSettle();
+    expect(find.text('말투 관리'), findsOneWidget);
+    await tester.tap(find.text('정중함'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
+    expect(find.text('정중함'), findsOneWidget);
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    expect(find.text('정중함'), findsOneWidget);
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('작은 마이 화면에서 기능 담당자의 진입 동작을 실행한다', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
@@ -263,15 +285,17 @@ void main() {
 
     final opened = <MyDestination>[];
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MyScreen(
-            onSettings: () {},
-            historySummary: '8건',
-            destinations: {
-              MyDestination.report: () => opened.add(MyDestination.report),
-              MyDestination.history: () => opened.add(MyDestination.history),
-            },
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: MyScreen(
+              onSettings: () {},
+              historySummary: '8건',
+              destinations: {
+                MyDestination.report: () => opened.add(MyDestination.report),
+                MyDestination.history: () => opened.add(MyDestination.history),
+              },
+            ),
           ),
         ),
       ),
