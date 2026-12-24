@@ -15,6 +15,18 @@ fvm flutter run
 
 현재 iOS 최소 버전은 Flutter 템플릿의 15.0이며, 로컬 번들 ID는 `com.umc11th.reply.reply`입니다. 실기기 서명과 배포용 식별자는 Apple Developer 팀에서 따로 설정합니다.
 
+### 디자인 시스템 미리보기
+
+[디자인 시스템](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=53-32616)과 [공통 컴포넌트](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=53-32617)를 비교할 때는 시뮬레이터에서 별도 진입점을 실행합니다.
+
+```sh
+fvm flutter run --debug -t lib/dev/design_system_screen.dart
+```
+
+상단 메뉴나 세로 스크롤로 항목을 찾습니다. 버튼을 길게 눌러 색을 비교하고 입력·선택, 다이얼로그와 토스트를 직접 조작할 수 있습니다. 데이터 섹션에서 긴 문자열을 켜면 작은 화면의 줄바꿈과 말줄임을 확인할 수 있습니다.
+
+`DesignSystemScreen`은 일반 앱 라우트에 등록하지 않습니다. Profile·Release에서는 위 진입점을 지정해도 일반 앱을 실행합니다. 미리보기를 종료하고 `fvm flutter run -t lib/main.dart`로 일반 앱을 다시 실행합니다.
+
 ## 앱 구조
 
 - `lib/app` — go_router로 홈·마이 탭 구성
