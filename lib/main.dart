@@ -5,12 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/reply_app.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     final license = await rootBundle.loadString(
       'assets/fonts/Pretendard-OFL.txt',
     );
     yield LicenseEntryWithLineBreaks(['Pretendard'], license);
   });
-  runApp(const ProviderScope(child: ReplyApp()));
+  final startLocation = await findStartLocation();
+  runApp(ProviderScope(child: ReplyApp(initialLocation: startLocation)));
 }
