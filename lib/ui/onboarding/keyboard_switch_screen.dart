@@ -62,7 +62,7 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
       _shown = true;
     } else if (_shown) {
       // 짧게 누르면 목록 없이 다음 키보드로 넘어간다.
-      showOnboardingToast(context, '조금 더 길게 눌러 주세요');
+      showOnboardingToast(context, '조금 더 길게 눌러 주세요', bottom: 64);
     }
   }
 

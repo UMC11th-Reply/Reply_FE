@@ -139,7 +139,11 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
 }
 
 /// 키보드와 하단 버튼에 가리지 않도록 Scaffold의 SnackBar 위치를 쓴다.
-void showOnboardingToast(BuildContext context, String message) {
+void showOnboardingToast(
+  BuildContext context,
+  String message, {
+  double bottom = 120,
+}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -147,7 +151,7 @@ void showOnboardingToast(BuildContext context, String message) {
         backgroundColor: Colors.transparent,
         elevation: 0,
         behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+        margin: EdgeInsets.fromLTRB(16, 0, 16, bottom),
         duration: const Duration(seconds: 2),
         content: Center(heightFactor: 1, child: ReplyToast(message: message)),
       ),

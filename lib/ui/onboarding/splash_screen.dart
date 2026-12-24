@@ -565,7 +565,7 @@ class _StoreBuilding extends StatelessWidget {
             for (var i = 0; i < 5; i++)
               Expanded(
                 child: ColoredBox(
-                  color: i.isOdd ? ReplyColors.white : ReplyColors.main500,
+                  color: i.isOdd ? ReplyColors.white : Colors.transparent,
                 ),
               ),
           ],

@@ -137,6 +137,10 @@ void main() {
     await open(tester, '/onboarding/welcome-back');
     await tap(tester, 'Apple로 계속하기');
     expect(startButton(tester), isNull);
+    expect(
+      tester.getSemantics(find.text('전체 동의')),
+      isSemantics(isEnabled: true, hasCheckedState: true, isChecked: false),
+    );
     await tester.tap(find.textContaining('서비스 이용약관 동의'));
     await tester.pumpAndSettle();
     expect(startButton(tester), isNull);

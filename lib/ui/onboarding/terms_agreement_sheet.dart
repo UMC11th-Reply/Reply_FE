@@ -178,6 +178,7 @@ class _CheckRow extends StatelessWidget {
   Widget build(BuildContext context) => MergeSemantics(
     child: Semantics(
       checked: checked,
+      enabled: true,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
