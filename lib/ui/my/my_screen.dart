@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/reply_buttons.dart';
-import '../core/reply_icon.dart';
+import '../core/reply_menu.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 import '../tone/view_models/tone_view_model.dart';
@@ -52,12 +52,12 @@ class MyScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   ReplySpacing.s20,
-                  ReplySpacing.s24,
+                  ReplySpacing.s16,
                   ReplySpacing.s20,
                   ReplySpacing.s24,
                 ),
                 child: Column(
-                  spacing: ReplySpacing.s10,
+                  spacing: ReplySpacing.s12,
                   children: [
                     Image.asset(
                       'assets/ui/my_profile_avatar.png',
@@ -68,7 +68,9 @@ class MyScreen extends ConsumerWidget {
                     Text(
                       storeName,
                       textAlign: TextAlign.center,
-                      style: ReplyTextStyles.bodyMLBold,
+                      style: ReplyTextStyles.bodyLBold.copyWith(
+                        color: ReplyColors.black,
+                      ),
                     ),
                     ReplyButton.pill(
                       type: ReplyPillType.gray,
@@ -76,7 +78,7 @@ class MyScreen extends ConsumerWidget {
                       label: '가게 프로필 수정',
                       onPressed: destinations[MyDestination.storeProfile],
                     ),
-                    const SizedBox(height: ReplySpacing.s8),
+                    const SizedBox.shrink(), // 간격 12를 한 번 더 둔다.
                     Material(
                       color: ReplyColors.main500,
                       borderRadius: ReplyRadius.r18,
@@ -120,73 +122,72 @@ class MyScreen extends ConsumerWidget {
                 ),
               ),
               const Divider(
-                height: 12,
-                thickness: 12,
+                height: 13,
+                thickness: 13,
                 color: ReplyColors.gray100,
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: ReplySpacing.s20,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              ReplyMenuSection(
+                title: '답글',
+                divider: true,
+                children: [
+                  ReplyMenuRow(
+                    title: '생성 말투 관리',
+                    detail:
+                        toneSummary ??
+                        ref.watch(
+                          toneViewModelProvider.select(
+                            (state) => state.selected.title,
+                          ),
+                        ),
+                    onTap: destinations[MyDestination.tone],
+                  ),
+                  ReplyMenuRow(
+                    title: '기본 문구 관리',
+                    detail: templateSummary,
+                    onTap: destinations[MyDestination.templates],
+                  ),
+                ],
+              ),
+              ReplyMenuSection(
+                title: '기록',
+                children: [
+                  ReplyMenuRow(
+                    title: '월별 리포트',
+                    detail: reportSummary,
+                    onTap: destinations[MyDestination.report],
+                  ),
+                  ReplyMenuRow(
+                    title: '답글 내역',
+                    detail: historySummary,
+                    onTap: destinations[MyDestination.history],
+                  ),
+                ],
+              ),
+              const SizedBox(height: ReplySpacing.s6),
+              Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const _SectionLabel('답글'),
-                    _MyRow(
-                      title: '생성 말투 관리',
-                      detail:
-                          toneSummary ??
-                          ref.watch(
-                            toneViewModelProvider.select(
-                              (state) => state.selected.title,
-                            ),
-                          ),
-                      onTap: destinations[MyDestination.tone],
+                    Flexible(
+                      child: _AccountLink(
+                        label: '로그아웃',
+                        color: ReplyColors.gray600,
+                        onPressed: destinations[MyDestination.logout],
+                      ),
                     ),
-                    _MyRow(
-                      title: '기본 문구 관리',
-                      detail: templateSummary,
-                      onTap: destinations[MyDestination.templates],
+                    const SizedBox(
+                      height: 12,
+                      child: VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: ReplyColors.gray200,
+                      ),
                     ),
-                    const Divider(height: 24, color: ReplyColors.gray100),
-                    const _SectionLabel('기록'),
-                    _MyRow(
-                      title: '월별 리포트',
-                      detail: reportSummary,
-                      onTap: destinations[MyDestination.report],
-                    ),
-                    _MyRow(
-                      title: '답글 내역',
-                      detail: historySummary,
-                      onTap: destinations[MyDestination.history],
-                    ),
-                    Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: _AccountLink(
-                              label: '로그아웃',
-                              color: ReplyColors.gray600,
-                              onPressed: destinations[MyDestination.logout],
-                            ),
-                          ),
-                          const SizedBox(
-                            height: 12,
-                            child: VerticalDivider(
-                              width: 1,
-                              thickness: 1,
-                              color: ReplyColors.gray200,
-                            ),
-                          ),
-                          Flexible(
-                            child: _AccountLink(
-                              label: '회원 탈퇴',
-                              color: ReplyColors.gray400,
-                              onPressed: destinations[MyDestination.withdrawal],
-                            ),
-                          ),
-                        ],
+                    Flexible(
+                      child: _AccountLink(
+                        label: '회원 탈퇴',
+                        color: ReplyColors.gray400,
+                        onPressed: destinations[MyDestination.withdrawal],
                       ),
                     ),
                   ],
@@ -222,24 +223,6 @@ class _AccountLink extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s14),
     ),
     child: Text(label, textAlign: TextAlign.center),
-  );
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(
-      top: ReplySpacing.s12,
-      bottom: ReplySpacing.s4,
-    ),
-    child: Text(
-      label,
-      style: ReplyTextStyles.caption.copyWith(color: ReplyColors.gray600),
-    ),
   );
 }
 
@@ -295,45 +278,5 @@ class _ShortcutDivider extends StatelessWidget {
     width: 1,
     height: 56,
     child: ColoredBox(color: Color(0x4DFFFFFF)),
-  );
-}
-
-class _MyRow extends StatelessWidget {
-  const _MyRow({
-    required this.title,
-    required this.detail,
-    required this.onTap,
-  });
-
-  final String title;
-  final String detail;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(title, style: ReplyTextStyles.bodyMBold),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: ReplySpacing.s8,
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 104),
-          child: Text(
-            detail,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.end,
-            style: ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600),
-          ),
-        ),
-        const ReplyIcon(
-          ReplyGlyph.chevron,
-          size: 20,
-          color: ReplyColors.gray400,
-        ),
-      ],
-    ),
-    onTap: onTap,
   );
 }
