@@ -38,9 +38,11 @@ final class KeyboardTests: XCTestCase {
     }
   }
 
-  @available(iOS 16, *)
   @MainActor
   func testStaticPreview() throws {
+    guard #available(iOS 16, *) else {
+      throw XCTSkip("이미지 렌더링 테스트는 iOS 16 이상에서 실행합니다.")
+    }
     let renderer = ImageRenderer(
       content: VStack(spacing: 12) {
         HostNavigation {}

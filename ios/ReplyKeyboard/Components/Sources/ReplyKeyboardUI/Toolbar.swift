@@ -98,6 +98,6 @@ public struct ReviewPasteField: View {
           .frame(maxWidth: .infinity, alignment: .leading)
       }.padding(.leading, 10).padding(.trailing, 12).frame(height: 36).panel()
     }.buttonStyle(KeyPressStyle()).accessibilityLabel("리뷰 붙여넣기")
-      .accessibilityValue(review.isEmpty ? "비어 있음" : "리뷰 붙여넣음")
+      .accessibilityValue(review.isEmpty ? "비어 있음" : review)
   }
 }
