@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 import 'keyboard_switch_screen.dart';
+import 'onboarding_check.dart';
 import 'reply_logo_tile.dart';
 import 'terms_agreement_sheet.dart';
 
@@ -61,11 +62,13 @@ class LoginScreen extends StatelessWidget {
                   ),
                   _SocialButton(
                     label: '카카오로 계속하기',
-                    icon: const CustomPaint(
-                      size: Size(20, 18),
-                      painter: _KakaoPainter(),
+                    icon: Image.asset(
+                      'assets/ui/kakao.png',
+                      width: 20,
+                      height: 20,
+                      excludeFromSemantics: true,
                     ),
-                    background: const Color(0xFFFAE54D),
+                    background: const Color(0xFFFEE500),
                     foreground: Colors.black,
                     onPressed: () => _signIn(context),
                   ),
@@ -109,38 +112,41 @@ class _Checklist extends StatelessWidget {
     child: Row(
       spacing: ReplySpacing.s12,
       children: [
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            color: done ? ReplyColors.main100 : null,
-            shape: BoxShape.circle,
-            border: done
-                ? null
-                : Border.all(
+        if (done)
+          const OnboardingCheck.done()
+        else
+          SizedBox.square(
+            dimension: 24,
+            child: Center(
+              child: Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
                     color: current ? ReplyColors.main500 : ReplyColors.gray200,
                     width: 1.5,
                   ),
+                ),
+                child: current
+                    ? const DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: ReplyColors.main500,
+                          shape: BoxShape.circle,
+                        ),
+                        child: SizedBox.square(dimension: 8),
+                      )
+                    : null,
+              ),
+            ),
           ),
-          child: done
-              ? const Icon(
-                  Icons.check_rounded,
-                  size: 16,
-                  color: ReplyColors.main500,
-                )
-              : current
-              ? const Icon(Icons.circle, size: 10, color: ReplyColors.main500)
-              : null,
-        ),
         Expanded(
           child: Text(
             label,
             style: current
                 ? ReplyTextStyles.bodyMBold.copyWith(color: ReplyColors.black)
-                : ReplyTextStyles.bodyMS.copyWith(
-                    color: ReplyColors.gray400,
-                    fontWeight: FontWeight.w400,
-                  ),
+                : ReplyTextStyles.bodyM.copyWith(color: ReplyColors.gray400),
           ),
         ),
         if (done || current)
@@ -217,26 +223,4 @@ class _SocialButton extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// 카카오 로그인 버튼의 말풍선.
-class _KakaoPainter extends CustomPainter {
-  const _KakaoPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Size(:width, :height) = size;
-    canvas.drawPath(
-      Path()
-        ..addOval(Rect.fromLTWH(0, 0, width, height * .84))
-        ..moveTo(width * .22, height * .66)
-        ..lineTo(width * .2, height)
-        ..lineTo(width * .5, height * .8)
-        ..close(),
-      Paint()..color = Colors.black,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_KakaoPainter oldDelegate) => false;
 }

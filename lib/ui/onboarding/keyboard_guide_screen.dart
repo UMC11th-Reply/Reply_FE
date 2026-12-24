@@ -78,7 +78,12 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
               child: LayoutBuilder(
                 builder: (context, constraints) => SingleChildScrollView(
                   key: ValueKey(_page),
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    _page == 2 ? 31 : 28,
+                    24,
+                    24,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -90,13 +95,13 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
                       ),
                       const SizedBox(height: ReplySpacing.s8),
                       Text(subtitle, style: onboardingSubtitleStyle),
-                      const SizedBox(height: 28),
+                      SizedBox(height: _page == 2 ? 31 : 28),
                       if (_page == 2)
                         const _Summary()
                       else
                         SizedBox(
                           // 작은 화면에서는 예시를 줄여 버튼과 함께 보이게 한다.
-                          height: (constraints.maxHeight - 180).clamp(240, 450),
+                          height: (constraints.maxHeight - 180).clamp(240, 452),
                           child: FittedBox(
                             child: _page == 0
                                 ? const _AppSettingsMock()
@@ -174,7 +179,7 @@ class _Progress extends StatelessWidget {
           for (var i = 0; i < 3; i++)
             Expanded(
               child: Container(
-                height: 4,
+                height: 5,
                 decoration: BoxDecoration(
                   color: i < step ? ReplyColors.main500 : ReplyColors.gray200,
                   borderRadius: ReplyRadius.r100,
@@ -195,12 +200,12 @@ class _Summary extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _step(1, "'Reply'에서 키보드 항목에 들어가주세요", const [
-        _SettingRow('키보드', icon: _RowIcon.keyboard, chevron: true),
+        _SettingRow('키보드', icon: _RowIcon.keyboard, chevron: true, large: true),
       ]),
-      const SizedBox(height: ReplySpacing.s28),
+      const SizedBox(height: 31),
       _step(2, '아래 두가지 접근을 모두 활성화 시켜주세요', const [
-        _SettingRow('Reply 키보드', toggle: true),
-        _SettingRow('전체 접근 허용', toggle: true),
+        _SettingRow('Reply 키보드', toggle: true, large: true),
+        _SettingRow('전체 접근 허용', toggle: true, large: true),
       ]),
     ],
   );
@@ -220,7 +225,10 @@ class _Summary extends StatelessWidget {
         child: Text(
           '$number',
           textScaler: TextScaler.noScaling,
-          style: ReplyTextStyles.captionBold.copyWith(color: ReplyColors.white),
+          style: ReplyTextStyles.bodyMSBold.copyWith(
+            color: ReplyColors.white,
+            height: 1,
+          ),
         ),
       ),
       Expanded(
@@ -236,19 +244,21 @@ class _Summary extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: ReplySpacing.s4),
+            const SizedBox(height: ReplySpacing.s8),
             for (final row in rows)
               Container(
-                margin: const EdgeInsets.only(top: ReplySpacing.s6),
+                margin: const EdgeInsets.only(top: ReplySpacing.s4),
                 padding: const EdgeInsets.symmetric(vertical: 3),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: ReplyColors.white,
                   borderRadius: ReplyRadius.r14,
-                  boxShadow: [
+                  border: Border.all(color: ReplyColors.gray100),
+                  boxShadow: const [
+                    // Figma blur 18과 같은 퍼짐(표준편차 9)이 되는 값.
                     BoxShadow(
-                      color: Color(0x0F000000),
-                      offset: Offset(0, 4),
-                      blurRadius: 12,
+                      color: Color(0x122A168F),
+                      offset: Offset(0, 6),
+                      blurRadius: 14.7,
                     ),
                   ],
                 ),
@@ -269,8 +279,8 @@ class _AppSettingsMock extends StatelessWidget {
   Widget build(BuildContext context) => const _PhoneMock(
     title: 'Reply 키보드',
     semanticLabel: 'iPhone 설정의 Reply 화면 예시. 목록에서 키보드를 누르세요.',
-    tip: OnboardingTip(message: '키보드를 클릭해주세요!', arrow: 38),
-    tipOffset: Offset(4, 222),
+    tip: OnboardingTip(message: '키보드를 클릭해주세요!', arrow: 37),
+    tipOffset: Offset(5, 224),
     children: [
       _MockHeading('Reply 키보드 접근 허용'),
       _MockGroup([
@@ -297,7 +307,7 @@ class _KeyboardSettingsMock extends StatelessWidget {
     title: '키보드',
     semanticLabel: 'iPhone 설정의 키보드 화면 예시. Reply 키보드와 전체 접근 허용 스위치를 모두 켜세요.',
     tip: const OnboardingTip(message: '스위치를 모두 켜주세요!', arrow: 116),
-    tipOffset: const Offset(180, 60),
+    tipOffset: const Offset(180, 61),
     children: [
       const _MockGroup([
         _SettingRow('Reply 키보드', toggle: true),
@@ -340,37 +350,42 @@ class _PhoneMock extends StatelessWidget {
     child: MediaQuery.withNoTextScaling(
       child: Container(
         width: 342,
-        height: 450,
+        height: 452,
         decoration: BoxDecoration(
-          color: const Color(0xFFF2F1F7),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: ReplyColors.gray200),
+          color: const Color(0xFFF2F2F7),
+          borderRadius: BorderRadius.circular(31),
           boxShadow: const [
+            // Figma blur 31과 같은 퍼짐(표준편차 15.5)이 되는 값.
             BoxShadow(
-              color: Color(0x14000000),
-              offset: Offset(0, 8),
-              blurRadius: 20,
+              color: Color(0x1F261A66),
+              offset: Offset(0, 10.3),
+              blurRadius: 26,
             ),
           ],
+        ),
+        // 테두리가 안쪽 배치를 밀지 않도록 위에 그린다.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(31),
+          border: Border.all(color: ReplyColors.gray200, width: 1.3),
         ),
         child: Stack(
           children: [
             Align(
               alignment: Alignment.topCenter,
               child: Container(
-                width: 142,
-                height: 27,
+                width: 140,
+                height: 28,
                 decoration: const BoxDecoration(
                   color: Colors.black,
                   borderRadius: BorderRadius.vertical(
-                    bottom: Radius.circular(16),
+                    bottom: Radius.circular(20),
                   ),
                 ),
               ),
             ),
             Positioned(
-              left: 32,
-              top: 11,
+              left: 33,
+              top: 12,
               child: Text(
                 '9:41',
                 style: ReplyTextStyles.bodySBold.copyWith(
@@ -379,27 +394,21 @@ class _PhoneMock extends StatelessWidget {
                 ),
               ),
             ),
-            const Positioned(
-              right: 14,
-              top: 13,
-              child: Row(
-                spacing: 3,
-                children: [
-                  Icon(Icons.signal_cellular_alt_rounded, size: 16),
-                  Icon(Icons.wifi_rounded, size: 16),
-                  RotatedBox(
-                    quarterTurns: 1,
-                    child: Icon(Icons.battery_full_rounded, size: 16),
-                  ),
-                ],
+            Positioned(
+              left: 249,
+              top: 16,
+              child: Image.asset(
+                'assets/ui/setting_status.png',
+                width: 71,
+                height: 13,
               ),
             ),
             Positioned(
               left: 14,
-              top: 50,
+              top: 51,
               child: Container(
-                width: 38,
-                height: 38,
+                width: 38.6,
+                height: 38.6,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
                   color: ReplyColors.white,
@@ -416,7 +425,7 @@ class _PhoneMock extends StatelessWidget {
               child: Text(
                 title,
                 textAlign: TextAlign.center,
-                style: ReplyTextStyles.bodyMSBold.copyWith(
+                style: ReplyTextStyles.bodyMBold.copyWith(
                   color: ReplyColors.black,
                 ),
               ),
@@ -424,7 +433,7 @@ class _PhoneMock extends StatelessWidget {
             Positioned(
               left: 0,
               right: 0,
-              top: 104,
+              top: 105.3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: children,
@@ -491,11 +500,15 @@ class _MockHeading extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(28, 2, 28, 8),
+  Widget build(BuildContext context) => Container(
+    height: 27,
+    padding: const EdgeInsets.symmetric(horizontal: 28),
     child: Text(
       label,
-      style: ReplyTextStyles.captionBold.copyWith(color: ReplyColors.gray800),
+      style: ReplyTextStyles.captionBold.copyWith(
+        color: ReplyColors.gray800,
+        fontSize: 13,
+      ),
     ),
   );
 }
@@ -503,30 +516,37 @@ class _MockHeading extends StatelessWidget {
 class _MockGroup extends StatelessWidget {
   const _MockGroup(this.rows);
 
-  final List<Widget> rows;
+  final List<_SettingRow> rows;
 
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.symmetric(horizontal: 14),
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       color: ReplyColors.white,
-      borderRadius: ReplyRadius.r20,
+      borderRadius: BorderRadius.circular(21),
     ),
-    child: Column(children: rows),
+    child: Column(
+      children: [
+        for (final (index, row) in rows.indexed)
+          Stack(
+            children: [
+              row,
+              if (index < rows.length - 1)
+                Positioned(
+                  left: row.icon == null ? 14 : 48,
+                  right: 13,
+                  bottom: 0,
+                  height: .5,
+                  child: const ColoredBox(color: Color(0xFFDCDCE0)),
+                ),
+            ],
+          ),
+      ],
+    ),
   );
 }
 
-enum _RowIcon {
-  siri(Icons.blur_on_rounded, Color(0xFF1B1B3A)),
-  search(Icons.search_rounded, Color(0xFF8E8E93)),
-  cellular(Icons.cell_tower_rounded, Color(0xFF34C759)),
-  keyboard(Icons.keyboard_alt_outlined, Color(0xFF8E8E93)),
-  language(Icons.language_rounded, Color(0xFF2F7CF6));
-
-  const _RowIcon(this.glyph, this.color);
-  final IconData glyph;
-  final Color color;
-}
+enum _RowIcon { siri, search, cellular, keyboard, language }
 
 class _SettingRow extends StatelessWidget {
   const _SettingRow(
@@ -535,6 +555,7 @@ class _SettingRow extends StatelessWidget {
     this.value,
     this.toggle,
     this.chevron = false,
+    this.large = false,
   });
 
   final String label;
@@ -543,29 +564,33 @@ class _SettingRow extends StatelessWidget {
   final bool? toggle;
   final bool chevron;
 
+  /// 폰 예시 안에서는 줄인 크기, 튜토리얼 3에서는 원래 크기로 쓴다.
+  final bool large;
+
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 45),
-    padding: const EdgeInsets.symmetric(horizontal: 14),
+    constraints: const BoxConstraints(minHeight: 44.75),
+    padding: large
+        ? EdgeInsets.only(left: icon == null ? 16 : 13, right: 17)
+        : EdgeInsets.only(left: icon == null ? 14 : 11.5, right: 15),
     child: Row(
-      spacing: ReplySpacing.s10,
+      spacing: large ? 13 : 11.5,
       children: [
         if (icon case final icon?)
-          Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(
-              color: icon.color,
-              borderRadius: ReplyRadius.r6,
-            ),
-            child: Icon(icon.glyph, size: 17, color: ReplyColors.white),
+          Image.asset(
+            'assets/ui/setting_${icon.name}.png',
+            width: large ? 29 : 25.5,
+            height: large ? 29 : 25.5,
+            excludeFromSemantics: true,
           ),
         Expanded(
           child: Text(
             label,
-            style: ReplyTextStyles.bodySMedium.copyWith(
-              color: ReplyColors.black,
-            ),
+            style:
+                (large
+                        ? ReplyTextStyles.bodyMMedium
+                        : ReplyTextStyles.bodySMedium)
+                    .copyWith(color: ReplyColors.black),
           ),
         ),
         if (value case final value?)
@@ -574,27 +599,27 @@ class _SettingRow extends StatelessWidget {
             style: ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600),
           ),
         if (chevron)
-          const ReplyIcon(
+          ReplyIcon(
             ReplyGlyph.chevron,
-            size: 18,
-            color: ReplyColors.gray400,
+            size: large ? 24 : 21,
+            color: const Color(0xFFC4C4C7),
           ),
         if (toggle case final on?)
           Container(
-            width: 44,
-            height: 25,
+            width: large ? 48 : 42,
+            height: large ? 28 : 25,
             padding: const EdgeInsets.all(2),
             alignment: on ? Alignment.centerRight : Alignment.centerLeft,
             decoration: BoxDecoration(
-              color: on ? const Color(0xFF65C466) : ReplyColors.gray200,
+              color: on ? const Color(0xFF34C759) : ReplyColors.gray200,
               borderRadius: ReplyRadius.r100,
             ),
-            child: const DecoratedBox(
-              decoration: BoxDecoration(
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
                 color: ReplyColors.white,
                 shape: BoxShape.circle,
               ),
-              child: SizedBox.square(dimension: 21),
+              child: SizedBox.square(dimension: large ? 24 : 21),
             ),
           ),
       ],

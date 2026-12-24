@@ -6,6 +6,7 @@ import '../core/reply_icon.dart';
 import '../core/reply_tokens.dart';
 import '../settings/legal_document_preview.dart';
 import '../settings/legal_document_screen.dart';
+import 'onboarding_check.dart';
 
 /// 필수 약관에 동의하면 true, 닫으면 false를 돌려준다.
 Future<bool> showTermsAgreement(BuildContext context) async =>
@@ -14,6 +15,10 @@ Future<bool> showTermsAgreement(BuildContext context) async =>
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: ReplyColors.white,
+      barrierColor: const Color(0x73000000),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (_) => const _TermsSheet(),
     ) ??
     false;
@@ -90,7 +95,7 @@ class _TermsSheetState extends State<_TermsSheet> {
             child: Container(
               width: 36,
               height: 4,
-              margin: const EdgeInsets.only(top: 12, bottom: 26),
+              margin: const EdgeInsets.only(top: 12, bottom: 24),
               decoration: const BoxDecoration(
                 color: ReplyColors.gray200,
                 borderRadius: ReplyRadius.r100,
@@ -101,9 +106,11 @@ class _TermsSheetState extends State<_TermsSheet> {
             '서비스 이용에 동의해 주세요',
             style: ReplyTextStyles.bodyLBold.copyWith(color: ReplyColors.black),
           ),
-          const SizedBox(height: ReplySpacing.s16),
+          const SizedBox(height: ReplySpacing.s12),
           _CheckRow(
             checked: _allAgreed,
+            size: 24,
+            minHeight: 62,
             onTap: _toggleAll,
             child: Text(
               '전체 동의',
@@ -112,7 +119,8 @@ class _TermsSheetState extends State<_TermsSheet> {
               ),
             ),
           ),
-          const Divider(height: 9, color: ReplyColors.gray100),
+          const Divider(height: 1, color: ReplyColors.gray100),
+          const SizedBox(height: ReplySpacing.s4),
           for (final term in _Term.values)
             Row(
               children: [
@@ -120,28 +128,36 @@ class _TermsSheetState extends State<_TermsSheet> {
                   child: _CheckRow(
                     checked: _agreed.contains(term),
                     onTap: () => _toggle(term),
-                    child: Text.rich(
-                      TextSpan(
-                        text: term.required ? '[필수]  ' : '[선택]  ',
-                        style: TextStyle(
-                          color: term.required
-                              ? ReplyColors.main500
-                              : ReplyColors.gray400,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: term.label,
-                            style: const TextStyle(color: ReplyColors.black),
+                    child: Row(
+                      spacing: ReplySpacing.s12,
+                      children: [
+                        Text(
+                          term.required ? '[필수]' : '[선택]',
+                          style: ReplyTextStyles.bodySMedium.copyWith(
+                            color: term.required
+                                ? ReplyColors.main500
+                                : ReplyColors.gray400,
                           ),
-                        ],
-                      ),
-                      style: ReplyTextStyles.bodyMS,
+                        ),
+                        Expanded(
+                          child: Text(
+                            term.label,
+                            style: ReplyTextStyles.bodyM.copyWith(
+                              color: ReplyColors.black,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
                 IconButton(
                   alignment: Alignment.centerRight,
                   padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 48,
+                    height: 48,
+                  ),
                   tooltip: '${term.documentTitle} 보기',
                   onPressed: () => _openDocument(term),
                   icon: const ReplyIcon(
@@ -152,7 +168,7 @@ class _TermsSheetState extends State<_TermsSheet> {
                 ),
               ],
             ),
-          const SizedBox(height: ReplySpacing.s18),
+          const SizedBox(height: ReplySpacing.s20),
           ReplyButton.purple(
             label: '동의하고 시작하기',
             onPressed: _canStart ? () => Navigator.of(context).pop(true) : null,
@@ -168,11 +184,15 @@ class _CheckRow extends StatelessWidget {
     required this.checked,
     required this.onTap,
     required this.child,
+    this.size = 22,
+    this.minHeight = 48,
   });
 
   final bool checked;
   final VoidCallback onTap;
   final Widget child;
+  final double size;
+  final double minHeight;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
@@ -182,26 +202,11 @@ class _CheckRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: minHeight),
           child: Row(
             spacing: ReplySpacing.s10,
             children: [
-              Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: checked ? ReplyColors.main500 : ReplyColors.white,
-                  shape: BoxShape.circle,
-                  border: checked
-                      ? null
-                      : Border.all(color: ReplyColors.gray200),
-                ),
-                child: Icon(
-                  Icons.check_rounded,
-                  size: 14,
-                  color: checked ? ReplyColors.white : ReplyColors.gray200,
-                ),
-              ),
+              OnboardingCheck(checked: checked, size: size),
               Expanded(child: child),
             ],
           ),
