@@ -5,7 +5,7 @@ import 'reply_tokens.dart';
 
 enum ReplyPillType { light, dark, gray }
 
-enum _ButtonKind { primary, purple, text, simple, pill, link }
+enum _ButtonKind { primary, destructive, purple, text, simple, pill, link }
 
 WidgetStateProperty<Color> _colors(
   Color normal,
@@ -23,34 +23,40 @@ class ReplyButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.showArrow = false,
-  }) : _kind = _ButtonKind.primary,
-       type = null;
+    bool destructive = false,
+  }) : _kind = destructive ? _ButtonKind.destructive : _ButtonKind.primary,
+       type = null,
+       disabledLabelColor = null;
   const ReplyButton.purple({
     super.key,
     required this.label,
     required this.onPressed,
   }) : _kind = _ButtonKind.purple,
        showArrow = false,
-       type = null;
+       type = null,
+       disabledLabelColor = null;
   const ReplyButton.text({
     super.key,
     required this.label,
     required this.onPressed,
   }) : _kind = _ButtonKind.text,
        showArrow = false,
-       type = null;
+       type = null,
+       disabledLabelColor = null;
   const ReplyButton.simple({
     super.key,
     required this.label,
     required this.onPressed,
   }) : _kind = _ButtonKind.simple,
        showArrow = false,
-       type = null;
+       type = null,
+       disabledLabelColor = null;
   const ReplyButton.pill({
     super.key,
     required this.label,
     required this.onPressed,
     ReplyPillType this.type = ReplyPillType.light,
+    this.disabledLabelColor,
   }) : _kind = _ButtonKind.pill,
        showArrow = false;
   const ReplyButton.link({
@@ -59,18 +65,25 @@ class ReplyButton extends StatelessWidget {
     required this.onPressed,
   }) : _kind = _ButtonKind.link,
        showArrow = true,
-       type = null;
+       type = null,
+       disabledLabelColor = null;
 
   final _ButtonKind _kind;
   final String label;
   final VoidCallback? onPressed;
   final bool showArrow;
   final ReplyPillType? type;
+  final Color? disabledLabelColor;
 
   WidgetStateProperty<Color> get _background => switch (_kind) {
     _ButtonKind.primary => _colors(
       ReplyColors.black,
       ReplyColors.gray800,
+      ReplyColors.gray100,
+    ),
+    _ButtonKind.destructive => _colors(
+      ReplyColors.error,
+      ReplyColors.error,
       ReplyColors.gray100,
     ),
     _ButtonKind.purple => _colors(
@@ -108,7 +121,7 @@ class ReplyButton extends StatelessWidget {
     _ButtonKind.pill when type != ReplyPillType.dark => _colors(
       ReplyColors.black,
       ReplyColors.black,
-      ReplyColors.gray400,
+      disabledLabelColor ?? ReplyColors.gray400,
     ),
     _ => _colors(ReplyColors.white, ReplyColors.white, ReplyColors.gray400),
   };
@@ -116,7 +129,11 @@ class ReplyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (height, radius, style) = switch (_kind) {
-      _ButtonKind.primary => (52.0, ReplyRadius.r14, ReplyTextStyles.bodyMBold),
+      _ButtonKind.primary || _ButtonKind.destructive => (
+        52.0,
+        ReplyRadius.r14,
+        ReplyTextStyles.bodyMBold,
+      ),
       _ButtonKind.purple => (56.0, ReplyRadius.r16, ReplyTextStyles.bodyMLBold),
       _ButtonKind.text => (40.0, ReplyRadius.r14, ReplyTextStyles.bodySMedium),
       _ButtonKind.simple => (39.0, BorderRadius.zero, ReplyTextStyles.bodyMS),
