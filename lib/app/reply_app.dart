@@ -8,6 +8,10 @@ import '../ui/core/reply_theme.dart';
 import '../ui/core/reply_tokens.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
+import '../ui/onboarding/keyboard_guide_screen.dart';
+import '../ui/onboarding/keyboard_switch_screen.dart';
+import '../ui/onboarding/login_screen.dart';
+import '../ui/onboarding/splash_screen.dart';
 import '../ui/settings/account_confirmation.dart';
 import '../ui/settings/legal_document_preview.dart';
 import '../ui/settings/legal_document_screen.dart';
@@ -15,8 +19,10 @@ import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/store/views/banned_words_screen.dart';
 
-final _router = GoRouter(
+GoRouter _createRouter(String initialLocation) => GoRouter(
+  initialLocation: initialLocation,
   routes: [
+    ..._onboardingRoutes,
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         body: SafeArea(bottom: false, child: child),
@@ -39,10 +45,16 @@ final _router = GoRouter(
             destinations: {
               MyDestination.blockedWords: () =>
                   context.push('/my/banned-words'),
-              MyDestination.logout: () =>
-                  showAccountConfirmation(context, AccountAction.logout),
-              MyDestination.withdrawal: () =>
-                  showAccountConfirmation(context, AccountAction.withdrawal),
+              MyDestination.logout: () => showAccountConfirmation(
+                context,
+                AccountAction.logout,
+                onConfirmed: () => context.go('/onboarding'),
+              ),
+              MyDestination.withdrawal: () => showAccountConfirmation(
+                context,
+                AccountAction.withdrawal,
+                onConfirmed: () => context.go('/onboarding'),
+              ),
               MyDestination.tone: () => context.push('/my/tone'),
             },
           ),
@@ -59,6 +71,7 @@ final _router = GoRouter(
       builder: (context, state) => SettingsScreen(
         onBack: () => _popOrGo(context, '/my'),
         onNotifications: () => context.push('/my/settings/notifications'),
+        onKeyboardGuide: () => context.push('/my/settings/keyboard-guide'),
         onPrivacyPolicy: () => context.push('/my/settings/privacy-policy'),
         onTerms: () => context.push('/my/settings/terms'),
       ),
@@ -67,6 +80,13 @@ final _router = GoRouter(
           path: 'notifications',
           builder: (context, state) => NotificationSettingsScreen(
             onBack: () => _popOrGo(context, '/my/settings'),
+          ),
+        ),
+        GoRoute(
+          path: 'keyboard-guide',
+          builder: (context, state) => KeyboardGuideScreen(
+            onSkip: () => _popOrGo(context, '/my/settings'),
+            onEnabled: () => _popOrGo(context, '/my/settings'),
           ),
         ),
         GoRoute(
@@ -97,6 +117,50 @@ final _router = GoRouter(
   ],
 );
 
+/// 로그인 상태 저장과 실제 Apple·카카오 로그인은 서버 연동 때 연결한다.
+/// 그 전까지는 앱을 켤 때마다 온보딩부터 시작한다.
+final _onboardingRoutes = [
+  GoRoute(
+    path: '/onboarding',
+    builder: (context, state) => SplashScreen(
+      onStart: () => context.push('/onboarding/keyboard'),
+      onLogin: () => context.push('/onboarding/welcome-back'),
+    ),
+    routes: [
+      GoRoute(
+        path: 'keyboard',
+        builder: (context, state) => KeyboardGuideScreen(
+          onSkip: () => context.push('/onboarding/login'),
+          onEnabled: () => context.push('/onboarding/keyboard-switch'),
+        ),
+      ),
+      GoRoute(
+        path: 'keyboard-switch',
+        builder: (context, state) => KeyboardSwitchScreen(
+          onBack: () => _popOrGo(context, '/onboarding/keyboard'),
+          onSkip: () => context.push('/onboarding/login?done=1'),
+          onDone: () => context.push('/onboarding/login?done=2'),
+        ),
+      ),
+      GoRoute(
+        path: 'login',
+        builder: (context, state) => LoginScreen(
+          completedSteps:
+              int.tryParse(state.uri.queryParameters['done'] ?? '') ?? 0,
+          onBack: () => _popOrGo(context, '/onboarding'),
+          // 가게 정보 입력(B101)이 완성되면 홈 대신 그 화면으로 보낸다.
+          onSignedIn: () => context.go('/'),
+        ),
+      ),
+      GoRoute(
+        path: 'welcome-back',
+        builder: (context, state) =>
+            LoginScreen.returning(onSignedIn: () => context.go('/')),
+      ),
+    ],
+  ),
+];
+
 void _popOrGo(BuildContext context, String fallback) {
   if (context.canPop()) {
     context.pop();
@@ -105,16 +169,29 @@ void _popOrGo(BuildContext context, String fallback) {
   }
 }
 
-class ReplyApp extends StatelessWidget {
-  const ReplyApp({super.key});
+class ReplyApp extends StatefulWidget {
+  const ReplyApp({super.key, this.initialLocation = '/onboarding'});
+
+  final String initialLocation;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'Reply',
-      theme: buildReplyTheme(),
-      routerConfig: _router,
-      debugShowCheckedModeBanner: false,
-    );
+  State<ReplyApp> createState() => _ReplyAppState();
+}
+
+class _ReplyAppState extends State<ReplyApp> {
+  late final _router = _createRouter(widget.initialLocation);
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
+    title: 'Reply',
+    theme: buildReplyTheme(),
+    routerConfig: _router,
+    debugShowCheckedModeBanner: false,
+  );
 }

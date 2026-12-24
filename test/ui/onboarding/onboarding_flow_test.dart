@@ -1,0 +1,182 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/services/keyboard_service.dart';
+import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/onboarding/keyboard_guide_screen.dart';
+import 'package:reply/ui/onboarding/keyboard_switch_screen.dart';
+import 'package:reply/ui/onboarding/login_screen.dart';
+import 'package:reply/ui/settings/legal_document_screen.dart';
+import 'package:reply/ui/settings/settings_screen.dart';
+
+import '../core/widget_support.dart';
+
+void main() {
+  setUpAll(loadFont);
+
+  var enabled = false;
+  final calls = <String>[];
+
+  setUp(() {
+    enabled = false;
+    calls.clear();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(KeyboardService.channel, (call) async {
+          calls.add(call.method);
+          return call.method == 'isReplyEnabled' ? enabled : null;
+        });
+  });
+
+  Future<void> open(
+    WidgetTester tester,
+    String location, {
+    Size size = const Size(390, 844),
+    double textScale = 1,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      ProviderScope(child: ReplyApp(initialLocation: location)),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> returnFromSettings(WidgetTester tester) async {
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+  }
+
+  /// 네이티브가 보내는 키보드 알림을 흉내 낸다.
+  Future<void> keyboard(WidgetTester tester, String event, bool isReply) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      KeyboardService.channel.name,
+      const StandardMethodCodec().encodeMethodCall(MethodCall(event, isReply)),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+  }
+
+  VoidCallback? startButton(WidgetTester tester) => tester
+      .widget<TextButton>(find.widgetWithText(TextButton, '동의하고 시작하기'))
+      .onPressed;
+
+  testWidgets('키보드를 켜고 전환한 뒤 로그인해 홈으로 간다', (tester) async {
+    await open(tester, '/onboarding');
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    await tap(tester, '시작하기');
+    await tap(tester, '다음');
+    await tap(tester, '다음');
+    await tap(tester, '설정 열기');
+    expect(calls, ['openSettings']);
+
+    enabled = true;
+    await returnFromSettings(tester);
+    expect(find.byType(KeyboardSwitchScreen), findsOneWidget);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    await keyboard(tester, 'keyboardShown', false);
+    expect(find.text('조금 더 길게 눌러 주세요'), findsNothing);
+    await keyboard(tester, 'keyboardChanged', false);
+    expect(find.text('조금 더 길게 눌러 주세요'), findsOneWidget);
+    await keyboard(tester, 'keyboardChanged', true);
+    expect(find.text('모든 준비가 끝났어요!'), findsOneWidget);
+    await tap(tester, '로그인하고 시작하기');
+    expect(find.text('완료'), findsNWidgets(2));
+
+    await tap(tester, '카카오로 계속하기');
+    await tap(tester, '전체 동의');
+    await tap(tester, '동의하고 시작하기');
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('키보드가 꺼져 있으면 알리고 건너뛰어 로그인할 수 있다', (tester) async {
+    await open(tester, '/onboarding/keyboard');
+    await tap(tester, '다음');
+    await tap(tester, '다음');
+    await tap(tester, '설정 열기');
+    await returnFromSettings(tester);
+    expect(find.text('Reply 키보드가 꺼져 있어요'), findsOneWidget);
+    expect(find.text('설정 다시 열기'), findsOneWidget);
+
+    await tap(tester, '다시 보기');
+    await tap(tester, '건너뛰기');
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('완료'), findsNothing);
+  });
+
+  testWidgets('설정을 열지 않고 앱을 전환하면 키보드를 확인하지 않는다', (tester) async {
+    enabled = true;
+    await open(tester, '/onboarding/keyboard');
+    await returnFromSettings(tester);
+    expect(calls, isEmpty);
+    expect(find.byType(KeyboardGuideScreen), findsOneWidget);
+  });
+
+  testWidgets('필수 약관 두 개를 골라야 시작할 수 있다', (tester) async {
+    await open(tester, '/onboarding/welcome-back');
+    await tap(tester, 'Apple로 계속하기');
+    expect(startButton(tester), isNull);
+    await tester.tap(find.textContaining('서비스 이용약관 동의'));
+    await tester.pumpAndSettle();
+    expect(startButton(tester), isNull);
+
+    await tester.tap(find.byTooltip('개인정보 처리방침 보기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LegalDocumentScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('개인정보 수집 및 이용 동의'));
+    await tester.pumpAndSettle();
+    expect(startButton(tester), isNotNull);
+    await tap(tester, '전체 동의');
+    await tap(tester, '전체 동의');
+    expect(startButton(tester), isNull);
+  });
+
+  testWidgets('설정의 키보드 가이드는 끝나면 설정으로 돌아간다', (tester) async {
+    await open(tester, '/my/settings');
+    await tap(tester, '키보드 설정 가이드');
+    expect(find.byType(KeyboardGuideScreen), findsOneWidget);
+    await tap(tester, '건너뛰기');
+    expect(find.byType(SettingsScreen), findsOneWidget);
+  });
+
+  testWidgets('작은 화면과 큰 글자에서도 주요 버튼을 누를 수 있다', (tester) async {
+    for (final (location, button) in [
+      ('/onboarding/keyboard', '다음'),
+      ('/onboarding/keyboard-switch', '건너뛰기'),
+      ('/onboarding/login?done=2', '카카오로 계속하기'),
+      ('/onboarding/welcome-back', '카카오로 계속하기'),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, location, size: const Size(320, 568), textScale: 2);
+      expect(find.text(button).hitTestable(), findsOneWidget, reason: location);
+      expect(tester.takeException(), isNull, reason: location);
+    }
+    await tap(tester, '카카오로 계속하기');
+    await tester.ensureVisible(find.text('동의하고 시작하기'));
+    expect(tester.takeException(), isNull);
+  });
+}
