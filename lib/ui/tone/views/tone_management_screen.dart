@@ -2,43 +2,30 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoSwitch;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:reply/domain/models/reply_tone.dart';
 
-import '../core/reply_buttons.dart';
-import '../core/reply_feedback.dart';
-import '../core/reply_inputs.dart';
-import '../core/reply_navigation.dart';
-import '../core/reply_tokens.dart';
+import '../../core/reply_buttons.dart';
+import '../../core/reply_feedback.dart';
+import '../../core/reply_inputs.dart';
+import '../../core/reply_navigation.dart';
+import '../../core/reply_tokens.dart';
+import '../view_models/tone_view_model.dart';
 
-enum _Tone {
-  friendly('친근함', '편안한 존댓말에 이모티콘 살짝', '맛있게 드셔 주셔서 감사해요 :) 다음에도 바삭하게 준비해 둘게요!'),
-  polite('정중함', '격식 있는 존댓말, 이모티콘 없이', '소중한 리뷰 남겨 주셔서 감사합니다. 앞으로도 정성껏 준비하겠습니다.'),
-  simple('담백함', '짧고 군더더기 없이', '맛있게 드셨다니 다행이에요. 또 찾아 주세요.'),
-  cheerful('유쾌함', '밝은 말투에 이모지 한두 개', '바삭함 알아봐 주셨군요! 다음에도 바삭바삭 준비해 둘게요 ><'),
-  personal('내 말투', '과거 답글로 학습한 말투', '크로플 맛있게 드셔 주셔서 감사해요 :) 또 들러 주세요!');
-
-  const _Tone(this.title, this.description, this.example);
-  final String title, description, example;
-}
-
-class ToneManagementScreen extends StatefulWidget {
-  const ToneManagementScreen({super.key, required this.acceptedReplies});
-  final List<String> acceptedReplies;
+class ToneManagementScreen extends ConsumerStatefulWidget {
+  const ToneManagementScreen({super.key});
 
   @override
-  State<ToneManagementScreen> createState() => _ToneManagementScreenState();
+  ConsumerState<ToneManagementScreen> createState() =>
+      _ToneManagementScreenState();
 }
 
-class _ToneManagementScreenState extends State<ToneManagementScreen> {
+class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
   final _draft = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
-  final _manualReplies = <String>[];
-  bool _reflect = true;
-  bool _manualLearning = false;
-  _Tone _selected = _Tone.friendly;
   bool _adding = false;
   Timer? _notice;
-  bool get _available => _reflect || _manualLearning;
 
   @override
   void dispose() {
@@ -52,11 +39,9 @@ class _ToneManagementScreenState extends State<ToneManagementScreen> {
   void _toggle(bool value) {
     _notice?.cancel();
     setState(() {
-      _reflect = value;
-      _manualLearning = false;
+      ref.read(toneViewModelProvider.notifier).toggle(value);
       _notice = null;
       if (!value) {
-        if (_selected == _Tone.personal) _selected = _Tone.friendly;
         _notice = Timer(const Duration(milliseconds: 2300), () {
           if (mounted) setState(() => _notice = null);
         });
@@ -86,8 +71,7 @@ class _ToneManagementScreenState extends State<ToneManagementScreen> {
     _focus.unfocus();
     setState(() {
       if (text != null) {
-        _manualReplies.add(text);
-        _manualLearning = true;
+        ref.read(toneViewModelProvider.notifier).addReply(text);
       }
       _adding = false;
     });
@@ -96,6 +80,8 @@ class _ToneManagementScreenState extends State<ToneManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final state = ref.watch(toneViewModelProvider);
+    final replies = ref.watch(toneRepliesProvider);
     final hint = ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600);
     return Scaffold(
       backgroundColor: ReplyColors.background,
@@ -128,12 +114,16 @@ class _ToneManagementScreenState extends State<ToneManagementScreen> {
                             const ReplySectionTitle(title: '기본 말투'),
                             Text('AI가 답글을 만들 때 이 말투로 써요.', style: hint),
                             const SizedBox.shrink(),
-                            for (final tone in _Tone.values)
+                            for (final tone in ReplyTone.values)
                               _ToneOption(
                                 tone: tone,
-                                selected: _selected == tone,
-                                available: tone != _Tone.personal || _available,
-                                onTap: () => setState(() => _selected = tone),
+                                selected: state.selected == tone,
+                                available:
+                                    tone != ReplyTone.personal ||
+                                    state.personalAvailable,
+                                onTap: () => ref
+                                    .read(toneViewModelProvider.notifier)
+                                    .select(tone),
                               ),
                           ],
                         ),
@@ -207,7 +197,7 @@ class _ToneManagementScreenState extends State<ToneManagementScreen> {
                                       ),
                                     ),
                                     CupertinoSwitch(
-                                      value: _reflect,
+                                      value: state.reflect,
                                       activeTrackColor: ReplyColors.main500,
                                       inactiveTrackColor: ReplyColors.gray200,
                                       onChanged: _toggle,
@@ -224,10 +214,7 @@ class _ToneManagementScreenState extends State<ToneManagementScreen> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            for (final reply in [
-                              if (_reflect) ...widget.acceptedReplies,
-                              ..._manualReplies,
-                            ])
+                            for (final reply in replies)
                               Container(
                                 width: double.infinity,
                                 margin: const EdgeInsets.only(bottom: 8),
@@ -313,7 +300,7 @@ class _ToneOption extends StatelessWidget {
     required this.available,
     required this.onTap,
   });
-  final _Tone tone;
+  final ReplyTone tone;
   final bool selected, available;
   final VoidCallback onTap;
 
