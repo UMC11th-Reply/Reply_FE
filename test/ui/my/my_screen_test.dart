@@ -11,6 +11,31 @@ import 'package:reply/ui/settings/notification_settings_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 
 void main() {
+  testWidgets('마이에서 금지어를 저장하고 다시 열면 변경한 목록이 보인다', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('금지어 설정'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MyScreen), findsNothing);
+    await tester.enterText(find.byType(TextField), '최저가');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MyScreen), findsOneWidget);
+    await tester.tap(find.text('금지어 설정'));
+    await tester.pumpAndSettle();
+    expect(find.text('최저가'), findsOneWidget);
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MyScreen), findsOneWidget);
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('마이에서 설정과 알림 설정을 열고 설정값을 유지한다', (tester) async {
     await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
     await tester.pumpAndSettle();

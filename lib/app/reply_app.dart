@@ -12,6 +12,7 @@ import '../ui/settings/legal_document_preview.dart';
 import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
+import '../ui/store/views/banned_words_screen.dart';
 
 final _router = GoRouter(
   routes: [
@@ -35,6 +36,8 @@ final _router = GoRouter(
           builder: (context, state) => MyScreen(
             onSettings: () => context.push('/my/settings'),
             destinations: {
+              MyDestination.blockedWords: () =>
+                  context.push('/my/banned-words'),
               MyDestination.logout: () =>
                   showAccountConfirmation(context, AccountAction.logout),
               MyDestination.withdrawal: () =>
@@ -43,6 +46,11 @@ final _router = GoRouter(
           ),
         ),
       ],
+    ),
+    GoRoute(
+      path: '/my/banned-words',
+      builder: (context, state) =>
+          BannedWordsScreen(onBack: () => _popOrGo(context, '/my')),
     ),
     GoRoute(
       path: '/my/settings',
