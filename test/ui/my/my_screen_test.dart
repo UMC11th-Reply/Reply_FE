@@ -72,40 +72,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(NotificationSettingsScreen), findsOneWidget);
 
-    Semantics setting(String label) {
-      final row = find
-          .ancestor(of: find.text(label), matching: find.byType(MergeSemantics))
-          .first;
-      return tester.widget(
-        find.descendant(
-          of: row,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is Semantics && widget.properties.toggled != null,
-          ),
-        ),
-      );
-    }
+    SwitchListTile setting(String label) =>
+        tester.widget(find.widgetWithText(SwitchListTile, label));
 
-    expect(setting('서비스 공지').properties.toggled, isFalse);
+    expect(setting('서비스 공지').value, isFalse);
     await tester.tap(find.text('서비스 공지'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').properties.toggled, isTrue);
+    expect(setting('서비스 공지').value, isTrue);
 
     await tester.tap(find.text('전체 알림'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').properties.toggled, isFalse);
-    expect(setting('서비스 공지').properties.enabled, isFalse);
+    expect(setting('서비스 공지').value, isFalse);
+    expect(setting('서비스 공지').onChanged, isNull);
     await tester.tap(find.text('전체 알림'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').properties.toggled, isTrue);
+    expect(setting('서비스 공지').value, isTrue);
 
     await tester.tap(find.byTooltip('뒤로가기'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     await tester.tap(find.text('알림 설정'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').properties.toggled, isTrue);
+    expect(setting('서비스 공지').value, isTrue);
     await tester.tap(find.byTooltip('뒤로가기'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('뒤로가기'));
