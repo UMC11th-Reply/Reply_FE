@@ -13,7 +13,9 @@ import '../../core/reply_tokens.dart';
 import '../view_models/tone_view_model.dart';
 
 class ToneManagementScreen extends ConsumerStatefulWidget {
-  const ToneManagementScreen({super.key});
+  const ToneManagementScreen({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<ToneManagementScreen> createState() =>
@@ -90,7 +92,7 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
           children: [
             ReplyTopBar(
               title: '말투 관리',
-              onBack: () => Navigator.of(context).maybePop(),
+              onBack: widget.onBack ?? () => Navigator.of(context).maybePop(),
             ),
             Expanded(
               child: Stack(

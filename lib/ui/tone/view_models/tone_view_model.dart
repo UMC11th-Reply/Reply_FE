@@ -6,8 +6,9 @@ final toneRepositoryProvider = Provider<ToneRepository>(
   (ref) => const MockToneRepository(),
 );
 
-final toneViewModelProvider =
-    NotifierProvider.autoDispose<ToneViewModel, ToneState>(ToneViewModel.new);
+final toneViewModelProvider = NotifierProvider<ToneViewModel, ToneState>(
+  ToneViewModel.new,
+);
 
 class ToneState {
   const ToneState({

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/reply_buttons.dart';
 import '../core/reply_icon.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
+import '../tone/view_models/tone_view_model.dart';
 
 enum MyDestination {
   storeProfile,
@@ -18,13 +20,13 @@ enum MyDestination {
   withdrawal,
 }
 
-class MyScreen extends StatelessWidget {
+class MyScreen extends ConsumerWidget {
   const MyScreen({
     super.key,
     required this.onSettings,
     this.destinations = const {},
     this.storeName = '리플리 카페',
-    this.toneSummary = '친근함',
+    this.toneSummary,
     this.templateSummary = '4개 카테고리',
     this.reportSummary = '최근 3개월',
     this.historySummary = '38건',
@@ -33,13 +35,13 @@ class MyScreen extends StatelessWidget {
   final VoidCallback onSettings;
   final Map<MyDestination, VoidCallback> destinations;
   final String storeName;
-  final String toneSummary;
+  final String? toneSummary;
   final String templateSummary;
   final String reportSummary;
   final String historySummary;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Column(
       children: [
         ReplyAppBar.title(title: '마이', onSettings: onSettings),
@@ -132,7 +134,13 @@ class MyScreen extends StatelessWidget {
                     const _SectionLabel('답글'),
                     _MyRow(
                       title: '생성 말투 관리',
-                      detail: toneSummary,
+                      detail:
+                          toneSummary ??
+                          ref.watch(
+                            toneViewModelProvider.select(
+                              (state) => state.selected.title,
+                            ),
+                          ),
                       onTap: destinations[MyDestination.tone],
                     ),
                     _MyRow(

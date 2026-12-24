@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
@@ -48,7 +49,7 @@ void main() {
   setUpAll(loadFont);
 
   testWidgets('홈·마이 이동에 맞춰 공통 하단 탭의 선택 상태가 바뀐다', (tester) async {
-    await tester.pumpWidget(const ReplyApp());
+    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
     await tester.pumpAndSettle();
 
     final navigation = find.byType(ReplyBottomNavigation);
@@ -86,7 +87,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await tester.pumpWidget(const ReplyApp());
+    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
     await tester.pumpAndSettle();
 
     final navigation = find.byType(ReplyBottomNavigation);
