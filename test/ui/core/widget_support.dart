@@ -19,8 +19,9 @@ Future<void> mount(
     MaterialApp(
       theme: buildReplyTheme(),
       home: Scaffold(
-        body: MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        body: MediaQuery.withClampedTextScaling(
+          minScaleFactor: scale,
+          maxScaleFactor: scale,
           child: Align(
             alignment: Alignment.topLeft,
             child: SizedBox(width: width, child: child),

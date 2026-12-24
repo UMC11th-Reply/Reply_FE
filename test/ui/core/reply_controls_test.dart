@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_icon.dart';
 import 'package:reply/ui/core/reply_inputs.dart';
-
 import 'package:reply/ui/core/reply_tokens.dart';
 
 import 'widget_support.dart';
@@ -227,6 +226,93 @@ void main() {
       expect(c.text, '합성');
     });
   }
+
+  for (final action in ['완료', '확인', '추가', '저장']) {
+    testWidgets('$action 직전 한글 조합 중 초과한 값은 보내지 않고 정상 길이는 전송한다', (tester) async {
+      final c = TextEditingController();
+      addTearDown(c.dispose);
+      final calls = <String>[];
+      final widget = switch (action) {
+        '완료' => ReplyInputField(
+          controller: c,
+          placeholder: '입력',
+          maxLength: 3,
+          onSubmitted: calls.add,
+        ),
+        '확인' => ReplyInputField.add(
+          controller: c,
+          placeholder: '입력',
+          maxLength: 3,
+          onConfirm: calls.add,
+        ),
+        '추가' => ReplyPhraseRow.create(
+          controller: c,
+          placeholder: '입력',
+          maxLength: 3,
+          onCancel: noop,
+          onAdd: calls.add,
+        ),
+        _ => ReplyPhraseRow.edit(
+          controller: c,
+          placeholder: '입력',
+          maxLength: 3,
+          onDelete: noop,
+          onSave: calls.add,
+        ),
+      };
+      await mount(tester, widget);
+      final field = find.byType(TextField);
+      Future<void> submit() async {
+        if (action == '완료') {
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+        } else {
+          await tester.tap(find.text(action));
+        }
+        await tester.pump();
+      }
+
+      await tester.showKeyboard(field);
+      const composing = TextEditingValue(
+        text: '가나다라',
+        selection: TextSelection.collapsed(offset: 4),
+        composing: TextRange(start: 3, end: 4),
+      );
+      tester.testTextInput.updateEditingValue(composing);
+      await tester.pump();
+      expect(c.value, composing);
+      await submit();
+      expect(calls, isEmpty);
+      expect(c.text, composing.text);
+      if (action != '완료') expect(c.value.composing, composing.composing);
+      await tester.enterText(field, '한👩‍💻글');
+      await tester.pump();
+      await submit();
+      expect(calls, ['한👩‍💻글']);
+    });
+  }
+
+  testWidgets('확인 버튼이 다시 그려지기 전에 바뀐 값도 제출 직전에 검사한다', (tester) async {
+    final controller = TextEditingController(text: '가');
+    addTearDown(controller.dispose);
+    final values = <String>[];
+    await mount(
+      tester,
+      ReplyInputField.add(
+        controller: controller,
+        placeholder: '입력',
+        maxLength: 3,
+        onConfirm: values.add,
+      ),
+    );
+    await tester.showKeyboard(find.byType(TextField));
+    await tester.pump();
+    final confirm = tester
+        .widget<TextButton>(find.byType(TextButton))
+        .onPressed!;
+    controller.text = '가나다라';
+    confirm();
+    expect(values, isEmpty);
+  });
 
   testWidgets('문구 조회, 추가, 수정 동작을 외부로 전달한다', (tester) async {
     final c = TextEditingController();

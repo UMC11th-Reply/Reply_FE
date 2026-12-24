@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
@@ -24,6 +27,21 @@ Widget history({bool urgent = false, bool divider = true}) => ReplyHistoryRow(
   showDivider: divider,
   situationTag: const Text('칭찬', style: ReplyTextStyles.captionBold),
 );
+
+Future<void> tapConfirmAboveKeyboard(WidgetTester tester) async {
+  final confirm = find.text('확인');
+  expect(confirm, findsOneWidget);
+  await tester.ensureVisible(confirm);
+  await tester.pumpAndSettle();
+  expect(tester.testTextInput.isVisible, isTrue);
+  final view = tester.view;
+  final keyboardTop =
+      (view.physicalSize.height - view.viewInsets.bottom) /
+      view.devicePixelRatio;
+  expect(tester.getBottomRight(confirm).dy, lessThanOrEqualTo(keyboardTop));
+  await tester.tap(confirm.hitTestable());
+  await tester.pumpAndSettle();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -167,34 +185,164 @@ void main() {
       ),
     );
     expect(tester.getSize(find.byType(ReplyHistoryRow)), const Size(350, 83));
+    expect(tester.getTopLeft(find.text('예시')).dx, 33 + ReplySpacing.s8);
+    expect(
+      tester.getTopRight(find.text('예시')).dx,
+      closeTo(tester.getTopLeft(find.text('방금')).dx - ReplySpacing.s8, .01),
+    );
   });
 
-  testWidgets('작은 화면에서 키보드가 올라와도 다이얼로그 버튼까지 스크롤한다', (tester) async {
+  testWidgets('뒤로가기·알림·링크는 보이는 크기 밖에서도 44×44까지 탭할 수 있다', (tester) async {
+    final events = <String>[];
+    for (final (label, widget, height) in [
+      (
+        '뒤로가기',
+        ReplyTopBar(title: '제목', onBack: () => events.add('뒤로가기')),
+        40.0,
+      ),
+      (
+        '알림',
+        ReplyAppBar.home(
+          onTicket: noop,
+          onNotification: () => events.add('알림'),
+        ),
+        40.0,
+      ),
+      (
+        '링크',
+        ReplyButton.link(label: '링크', onPressed: () => events.add('링크')),
+        21.0,
+      ),
+    ]) {
+      await mount(tester, Center(child: widget));
+      final target = label == '링크'
+          ? find.byType(TextButton)
+          : find.byType(IconButton).last;
+      final visual = find
+          .descendant(of: target, matching: find.byType(Material))
+          .first;
+      expect(tester.getSize(visual).height, height);
+      if (label != '링크') expect(tester.getSize(visual).width, 40);
+      final size = tester.getSize(target);
+      expect(size.shortestSide, greaterThanOrEqualTo(44));
+      await tester.tapAt(tester.getCenter(target) + const Offset(0, 21));
+      await tester.pumpAndSettle();
+      expect(events.last, label);
+    }
+    expect(events, ['뒤로가기', '알림', '링크']);
+  });
+
+  testWidgets('긴 태그와 시각을 함께 표시해도 리뷰가 보인다', (tester) async {
+    await mount(
+      tester,
+      const ReplyHistoryRow(
+        review: '리뷰',
+        reply: '답글',
+        time: '2026년 12월 24일 오후 10시 23분 45초',
+        situationTag: Text(longLabel),
+        urgent: true,
+      ),
+      width: 320,
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.text('리뷰')).width, greaterThan(60));
+    expect(find.text('긴급'), findsOneWidget);
+  });
+
+  testWidgets('긴 반응 수치가 메뉴 이름의 공간을 차지하지 않는다', (tester) async {
+    await mount(
+      tester,
+      const ReplyMenuReactionRow(
+        menu: '메뉴',
+        good: '123,456,789,012,345,678,901',
+        bad: '234,567,890,123,456,789,012',
+      ),
+      width: 310,
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.text('메뉴')).width, greaterThan(80));
+  });
+
+  testWidgets('카드 위에 답글 행의 눌림 색이 그려지고 손을 떼면 원래 색으로 돌아온다', (tester) async {
+    const key = ValueKey('card');
+    var taps = 0;
+    await mount(
+      tester,
+      RepaintBoundary(
+        key: key,
+        child: ReplyCard(
+          child: ReplyHistoryRow(
+            review: '리뷰',
+            reply: '답글',
+            time: '방금',
+            situationTag: const Text('칭찬'),
+            onTap: () => taps++,
+          ),
+        ),
+      ),
+    );
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(key),
+    );
+    Future<int?> pixel() => tester.runAsync(() async {
+      final image = await boundary.toImage();
+      try {
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        return data!.getUint32(
+          4 * (image.width * (image.height ~/ 2) + image.width ~/ 2),
+        );
+      } finally {
+        image.dispose();
+      }
+    });
+    final original = await pixel();
+    expect(original, 0xffffffff);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(ReplyHistoryRow)),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 100));
+    final pressed = await pixel();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(pressed, isNot(original));
+    expect(await pixel(), original);
+    expect(taps, 1);
+  });
+
+  testWidgets('키보드가 열린 작은 화면에서 확대된 다이얼로그를 스크롤해 확인한다', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    await mount(tester, const TextField());
+    final field = find.byType(TextField);
+    await tester.showKeyboard(field);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
     var confirmed = false;
-    await mount(
-      tester,
-      MediaQuery(
-        data: const MediaQueryData(
-          viewInsets: EdgeInsets.only(bottom: 260),
-          textScaler: TextScaler.linear(2),
-        ),
+    showDialog<void>(
+      context: tester.element(field),
+      requestFocus: false,
+      builder: (context) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: 2,
+        maxScaleFactor: 2,
         child: ReplyDialog(
           title: '긴 제목',
           description: longLabel,
           confirmLabel: '확인',
           cancelLabel: '취소',
-          onConfirm: () => confirmed = true,
+          onConfirm: () {
+            confirmed = true;
+            Navigator.pop(context);
+          },
           onCancel: noop,
         ),
       ),
     );
-    await tester.ensureVisible(find.text('확인'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('확인'));
+    await tapConfirmAboveKeyboard(tester);
     expect(confirmed, isTrue);
+    expect(find.byType(ReplyDialog), findsNothing);
   });
 
   testWidgets('통계 행 크기와 증감별 색상', (tester) async {
@@ -239,6 +387,7 @@ void main() {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      String? submitted;
       final c = TextEditingController(text: '한글');
       addTearDown(c.dispose);
       await mount(
@@ -289,7 +438,7 @@ void main() {
                 controller: c,
                 placeholder: longLabel,
                 maxLength: 100,
-                onConfirm: (_) {},
+                onConfirm: (value) => submitted = value,
               ),
             ],
           ),
@@ -300,8 +449,10 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.byType(TextField));
       await tester.showKeyboard(find.byType(TextField));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();
-      expect(find.text('확인'), findsOneWidget);
+      await tapConfirmAboveKeyboard(tester);
+      expect(submitted, '한글');
       expect(tester.takeException(), isNull);
     });
   }
