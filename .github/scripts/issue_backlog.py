@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 
 STATUS_LABELS = ("status:todo", "status:in-progress", "status:review")
 PART_SECTION = "담당 파트"
+FEATURE_SECTION = "기능 ID"
 PART_LABELS = {"FE": "part:fe", "KBD": "part:kbd"}
 INTAKE_COMMENT = "<!-- reply-issue-intake -->"
 OWNER_SECTION = "담당자 GitHub ID"
@@ -243,13 +244,13 @@ def main():
         return request("https://api.github.com", gh_headers, method, path, payload)
 
     if sys.argv[1:] == ["check-pr"]:
-        if not PR_TITLE.match(event["pull_request"].get("title") or ""):
-            raise ValueError("PR 제목은 [Feature], [Bug], [Refactor], [Task], [Document] 중 하나로 시작하세요. 예: [Feature] 말투 선택 추가")
         pull_request = event["pull_request"]
+        if not PR_TITLE.match(pull_request.get("title") or ""):
+            raise ValueError("PR 제목은 [Feature], [Bug], [Refactor], [Task], [Document] 중 하나로 시작하세요. 예: [Feature] 말투 선택 추가")
         branch = pull_request["head"]["ref"]
-        match = re.fullmatch(r"(?:feat|fix|docs|chore|refactor)/([1-9][0-9]*)-[^/]+", branch)
+        match = re.fullmatch(r"(?:feat|fix|docs|chore|refactor)/([1-9][0-9]*)-([^/]+)", branch)
         if not match:
-            raise ValueError("작업 브랜치는 feat|fix|docs|chore|refactor/이슈번호-작업명 형식을 사용하세요. 예: fix/12-reply-insert")
+            raise ValueError("작업 브랜치는 유형/이슈번호-기능ID-작업명 형식을 사용하세요. 예: fix/12-C104-reply-insert")
 
         numbers = pr_issue_numbers(pull_request.get("body") or "")
         branch_issue = match.group(1)
@@ -266,6 +267,19 @@ def main():
             missing = missing_requirements(issue)
             if missing:
                 raise ValueError(f"이슈 #{number} 필수 항목 누락: {', '.join(missing)}")
+            if number == branch_issue:
+                sections = issue_sections(issue)
+                feature_id = sections.get(FEATURE_SECTION, "")
+                if feature_id in {"", "_No response_"}:
+                    if sections["작업 유형"] in {"기능", "버그"}:
+                        raise ValueError(f"이슈 #{number}의 기능 ID를 입력하세요. 공통 기능이라면 공통을 입력하세요.")
+                    feature_id = "공통"
+                prefix = f"{feature_id}-"
+                feature_and_name = match.group(2)
+                if not feature_and_name.startswith(prefix) or feature_and_name == prefix:
+                    raise ValueError(
+                        f"이슈 #{number} 작업 브랜치는 유형/{number}-{feature_id}-작업명 형식을 사용하세요."
+                    )
         return
 
     issue_number = int(os.environ["ISSUE_NUMBER"])
