@@ -70,32 +70,48 @@ class MyScreen extends StatelessWidget {
                     ),
                     ReplyButton.pill(
                       type: ReplyPillType.gray,
+                      disabledLabelColor: ReplyColors.black,
                       label: '가게 프로필 수정',
                       onPressed: destinations[MyDestination.storeProfile],
                     ),
                     const SizedBox(height: ReplySpacing.s8),
                     Material(
                       color: ReplyColors.main500,
-                      borderRadius: ReplyRadius.r20,
+                      borderRadius: ReplyRadius.r18,
                       clipBehavior: Clip.antiAlias,
-                      child: Row(
-                        children: [
-                          _MyShortcut(
-                            label: '메뉴 등록',
-                            icon: Icons.menu_book_outlined,
-                            onTap: destinations[MyDestination.menu],
-                          ),
-                          _MyShortcut(
-                            label: '보상 정책',
-                            icon: Icons.workspace_premium_outlined,
-                            onTap: destinations[MyDestination.rewards],
-                          ),
-                          _MyShortcut(
-                            label: '금지어 설정',
-                            icon: Icons.sms_outlined,
-                            onTap: destinations[MyDestination.blockedWords],
-                          ),
-                        ],
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          top: ReplySpacing.s16,
+                          bottom: 19,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            _MyShortcut(
+                              label: '메뉴 등록',
+                              asset: 'assets/ui/my_menu.png',
+                              iconSize: 40,
+                              iconGap: ReplySpacing.s6,
+                              onTap: destinations[MyDestination.menu],
+                            ),
+                            const _ShortcutDivider(),
+                            _MyShortcut(
+                              label: '보상 정책',
+                              asset: 'assets/ui/my_rewards.png',
+                              iconSize: 34,
+                              iconGap: 9,
+                              onTap: destinations[MyDestination.rewards],
+                            ),
+                            const _ShortcutDivider(),
+                            _MyShortcut(
+                              label: '금지어 설정',
+                              asset: 'assets/ui/my_blocked_words.png',
+                              iconSize: 36,
+                              iconGap: 9,
+                              onTap: destinations[MyDestination.blockedWords],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -222,12 +238,16 @@ class _SectionLabel extends StatelessWidget {
 class _MyShortcut extends StatelessWidget {
   const _MyShortcut({
     required this.label,
-    required this.icon,
+    required this.asset,
+    required this.iconSize,
+    required this.iconGap,
     required this.onTap,
   });
 
   final String label;
-  final IconData icon;
+  final String asset;
+  final double iconSize;
+  final double iconGap;
   final VoidCallback? onTap;
 
   @override
@@ -235,23 +255,38 @@ class _MyShortcut extends StatelessWidget {
     child: InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: ReplySpacing.s20,
-          horizontal: ReplySpacing.s6,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s6),
         child: Column(
-          spacing: ReplySpacing.s8,
+          spacing: iconGap,
           children: [
-            Icon(icon, color: ReplyColors.white, size: 24),
+            Image.asset(
+              asset,
+              width: iconSize,
+              height: iconSize,
+              excludeFromSemantics: true,
+            ),
             Text(
               label,
               textAlign: TextAlign.center,
-              style: ReplyTextStyles.caption.copyWith(color: ReplyColors.white),
+              style: ReplyTextStyles.bodySMedium.copyWith(
+                color: ReplyColors.white,
+              ),
             ),
           ],
         ),
       ),
     ),
+  );
+}
+
+class _ShortcutDivider extends StatelessWidget {
+  const _ShortcutDivider();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    width: 1,
+    height: 56,
+    child: ColoredBox(color: Color(0x4DFFFFFF)),
   );
 }
 
@@ -272,7 +307,7 @@ class _MyRow extends StatelessWidget {
     title: Text(title, style: ReplyTextStyles.bodyMBold),
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: ReplySpacing.s4,
+      spacing: ReplySpacing.s8,
       children: [
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 104),
@@ -281,13 +316,13 @@ class _MyRow extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.end,
-            style: ReplyTextStyles.caption.copyWith(color: ReplyColors.gray600),
+            style: ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600),
           ),
         ),
         const ReplyIcon(
           ReplyGlyph.chevron,
-          size: 16,
-          color: ReplyColors.gray600,
+          size: 20,
+          color: ReplyColors.gray400,
         ),
       ],
     ),

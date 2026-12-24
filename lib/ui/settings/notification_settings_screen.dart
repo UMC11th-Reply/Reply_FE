@@ -113,13 +113,67 @@ class _NotificationSwitch extends StatelessWidget {
   final String? description;
 
   @override
-  Widget build(BuildContext context) => SwitchListTile.adaptive(
-    contentPadding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s20),
-    title: Text(label, style: ReplyTextStyles.bodyMBold),
-    subtitle: description == null ? null : Text(description!),
-    value: value,
-    onChanged: onChanged,
-    activeTrackColor: ReplyColors.main500,
-    inactiveTrackColor: ReplyColors.gray200,
-  );
+  Widget build(BuildContext context) {
+    final onChanged = this.onChanged;
+    final description = this.description;
+
+    return MergeSemantics(
+      child: Semantics(
+        toggled: value,
+        enabled: onChanged != null,
+        child: InkWell(
+          onTap: onChanged == null ? null : () => onChanged(!value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: ReplySpacing.s20,
+              vertical: ReplySpacing.s14,
+            ),
+            child: Row(
+              spacing: ReplySpacing.s12,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: ReplySpacing.s2,
+                    children: [
+                      Text(label, style: ReplyTextStyles.bodyMMedium),
+                      if (description != null)
+                        Text(
+                          description,
+                          style: ReplyTextStyles.caption.copyWith(
+                            color: ReplyColors.gray400,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 48,
+                  height: 28,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // The exported image includes a shadow outside the track.
+                      Positioned(
+                        left: value ? 0 : -1,
+                        top: 0,
+                        width: 49,
+                        height: 30,
+                        child: Image.asset(
+                          value
+                              ? 'assets/ui/notification_on.png'
+                              : 'assets/ui/notification_off.png',
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

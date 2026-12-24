@@ -25,13 +25,19 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final groups = <List<Widget>>[
-      const [
-        _SettingsHeading('계정'),
+      [
+        const _SettingsHeading('계정'),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('로그인 계정', style: ReplyTextStyles.bodyMBold),
-          subtitle: Text('reply.cafe@example.com'),
-          trailing: Text('Kakao'),
+          title: const Text('로그인 계정', style: ReplyTextStyles.bodyMBold),
+          subtitle: Text(
+            'reply.cafe@example.com',
+            style: ReplyTextStyles.caption.copyWith(color: ReplyColors.gray400),
+          ),
+          trailing: Text(
+            'Kakao',
+            style: ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600),
+          ),
         ),
       ],
       [
@@ -120,7 +126,7 @@ class _SettingsLink extends StatelessWidget {
     subtitle: subtitle == null ? null : Text(subtitle!),
     trailing: const ReplyIcon(
       ReplyGlyph.chevron,
-      size: 16,
+      size: 20,
       color: ReplyColors.gray600,
     ),
     onTap: onTap,

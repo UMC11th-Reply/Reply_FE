@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
+import 'package:reply/ui/core/reply_icon.dart';
+import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/my/my_screen.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/notification_settings_screen.dart';
@@ -24,35 +26,86 @@ void main() {
               'assets/ui/my_profile_avatar.png',
     );
     expect(tester.getSize(avatar), const Size.square(72));
+    final editProfile = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, '가게 프로필 수정'),
+    );
+    expect(
+      editProfile.style?.foregroundColor?.resolve({WidgetState.disabled}),
+      ReplyColors.black,
+    );
+    for (final (file, size) in [
+      ('my_menu', 40.0),
+      ('my_rewards', 34.0),
+      ('my_blocked_words', 36.0),
+    ]) {
+      final icon = find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName == 'assets/ui/$file.png',
+      );
+      expect(tester.getSize(icon), Size.square(size));
+    }
+    final toneRow = find.widgetWithText(ListTile, '생성 말투 관리');
+    final arrow = find.descendant(
+      of: toneRow,
+      matching: find.byType(ReplyIcon),
+    );
+    expect(
+      tester.getTopLeft(arrow).dx - tester.getTopRight(find.text('친근함')).dx,
+      ReplySpacing.s8,
+    );
     await tester.tap(find.byTooltip('설정'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
+    final email = tester.widget<Text>(find.text('reply.cafe@example.com'));
+    expect(
+      email.style,
+      ReplyTextStyles.caption.copyWith(color: ReplyColors.gray400),
+    );
+    final provider = tester.widget<Text>(find.text('Kakao'));
+    expect(
+      provider.style,
+      ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600),
+    );
     await tester.tap(find.text('알림 설정'));
     await tester.pumpAndSettle();
     expect(find.byType(NotificationSettingsScreen), findsOneWidget);
 
-    SwitchListTile setting(String label) =>
-        tester.widget(find.widgetWithText(SwitchListTile, label));
+    Semantics setting(String label) {
+      final row = find
+          .ancestor(of: find.text(label), matching: find.byType(MergeSemantics))
+          .first;
+      return tester.widget(
+        find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.toggled != null,
+          ),
+        ),
+      );
+    }
 
-    expect(setting('서비스 공지').value, isFalse);
+    expect(setting('서비스 공지').properties.toggled, isFalse);
     await tester.tap(find.text('서비스 공지'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').value, isTrue);
+    expect(setting('서비스 공지').properties.toggled, isTrue);
 
     await tester.tap(find.text('전체 알림'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').value, isFalse);
-    expect(setting('서비스 공지').onChanged, isNull);
+    expect(setting('서비스 공지').properties.toggled, isFalse);
+    expect(setting('서비스 공지').properties.enabled, isFalse);
     await tester.tap(find.text('전체 알림'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').value, isTrue);
+    expect(setting('서비스 공지').properties.toggled, isTrue);
 
     await tester.tap(find.byTooltip('뒤로가기'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     await tester.tap(find.text('알림 설정'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').value, isTrue);
+    expect(setting('서비스 공지').properties.toggled, isTrue);
     await tester.tap(find.byTooltip('뒤로가기'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('뒤로가기'));
@@ -138,7 +191,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('계정 확인 팝업을 열고 서버 연동 전에는 계정 처리를 차단한다', (tester) async {
+  testWidgets('계정 확인 팝업의 기본 버튼 색을 유지하고 확인 시 닫는다', (tester) async {
     await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
@@ -172,10 +225,14 @@ void main() {
         of: dialog,
         matching: find.widgetWithText(TextButton, confirmation.confirmLabel),
       );
-      expect(tester.widget<TextButton>(confirm).onPressed, isNull);
-
-      final cancel = find.descendant(of: dialog, matching: find.text('취소'));
-      await tester.tap(cancel);
+      final button = tester.widget<TextButton>(confirm);
+      expect(button.onPressed, isNotNull);
+      expect(
+        button.style?.backgroundColor?.resolve({}),
+        destructive ? ReplyColors.error : ReplyColors.black,
+      );
+      expect(find.textContaining('계정 연동 후'), findsNothing);
+      await tester.tap(confirm);
       await tester.pumpAndSettle();
       expect(dialog, findsNothing);
       expect(find.byType(MyScreen), findsOneWidget);
