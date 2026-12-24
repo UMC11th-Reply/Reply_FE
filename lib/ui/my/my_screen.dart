@@ -57,20 +57,11 @@ class MyScreen extends StatelessWidget {
                 child: Column(
                   spacing: ReplySpacing.s10,
                   children: [
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: ReplyColors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.all(ReplySpacing.s16),
-                        child: Image(
-                          image: AssetImage('assets/ui/logo.png'),
-                          width: 36,
-                          height: 36,
-                          excludeFromSemantics: true,
-                        ),
-                      ),
+                    Image.asset(
+                      'assets/ui/my_profile_avatar.png',
+                      width: 72,
+                      height: 72,
+                      excludeFromSemantics: true,
                     ),
                     Text(
                       storeName,
@@ -146,16 +137,30 @@ class MyScreen extends StatelessWidget {
                       onTap: destinations[MyDestination.history],
                     ),
                     Center(
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          ReplyButton.text(
-                            label: '로그아웃',
-                            onPressed: destinations[MyDestination.logout],
+                          Flexible(
+                            child: _AccountLink(
+                              label: '로그아웃',
+                              color: ReplyColors.gray600,
+                              onPressed: destinations[MyDestination.logout],
+                            ),
                           ),
-                          ReplyButton.text(
-                            label: '회원 탈퇴',
-                            onPressed: destinations[MyDestination.withdrawal],
+                          const SizedBox(
+                            height: 12,
+                            child: VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              color: ReplyColors.gray200,
+                            ),
+                          ),
+                          Flexible(
+                            child: _AccountLink(
+                              label: '회원 탈퇴',
+                              color: ReplyColors.gray400,
+                              onPressed: destinations[MyDestination.withdrawal],
+                            ),
                           ),
                         ],
                       ),
@@ -169,6 +174,31 @@ class MyScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+class _AccountLink extends StatelessWidget {
+  const _AccountLink({
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String label;
+  final Color color;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      foregroundColor: color,
+      disabledForegroundColor: ReplyColors.gray400,
+      textStyle: ReplyTextStyles.bodySMedium,
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s14),
+    ),
+    child: Text(label, textAlign: TextAlign.center),
+  );
 }
 
 class _SectionLabel extends StatelessWidget {

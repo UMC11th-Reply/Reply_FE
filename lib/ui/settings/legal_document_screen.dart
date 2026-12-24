@@ -10,7 +10,7 @@ class LegalSection {
   final String body;
 }
 
-/// 공개가 확정된 문서만 본문으로 전달한다.
+/// 배포 시 공개가 확정된 문서만 본문으로 전달한다.
 class LegalDocumentScreen extends StatelessWidget {
   const LegalDocumentScreen({
     super.key,
@@ -43,12 +43,17 @@ class LegalDocumentScreen extends StatelessWidget {
                     ),
                   ),
                 for (final section in sections) ...[
-                  Text(section.heading, style: ReplyTextStyles.bodySBold),
-                  const SizedBox(height: ReplySpacing.s4),
+                  Text(
+                    section.heading,
+                    style: ReplyTextStyles.bodySBold.copyWith(
+                      color: ReplyColors.black,
+                    ),
+                  ),
+                  const SizedBox(height: ReplySpacing.s6),
                   SelectableText(
                     section.body,
                     style: ReplyTextStyles.bodyS.copyWith(
-                      color: ReplyColors.gray800,
+                      color: ReplyColors.gray600,
                     ),
                   ),
                   const SizedBox(height: ReplySpacing.s20),
@@ -58,7 +63,7 @@ class LegalDocumentScreen extends StatelessWidget {
                   Text(
                     label,
                     style: ReplyTextStyles.caption.copyWith(
-                      color: ReplyColors.gray600,
+                      color: ReplyColors.gray400,
                     ),
                   ),
               ],

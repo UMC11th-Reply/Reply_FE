@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -5,6 +6,7 @@ import '../ui/core/reply_theme.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
 import '../ui/settings/account_confirmation.dart';
+import '../ui/settings/legal_document_preview.dart';
 import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
@@ -63,6 +65,8 @@ final _router = GoRouter(
           builder: (context, state) => LegalDocumentScreen(
             title: '개인정보 처리방침',
             onBack: () => _popOrGo(context, '/my/settings'),
+            sections: kDebugMode ? privacyPreviewSections : const [],
+            effectiveDateLabel: kDebugMode ? legalPreviewEffectiveDate : null,
           ),
         ),
         GoRoute(
@@ -70,6 +74,8 @@ final _router = GoRouter(
           builder: (context, state) => LegalDocumentScreen(
             title: '이용약관',
             onBack: () => _popOrGo(context, '/my/settings'),
+            sections: kDebugMode ? termsPreviewSections : const [],
+            effectiveDateLabel: kDebugMode ? legalPreviewEffectiveDate : null,
           ),
         ),
       ],

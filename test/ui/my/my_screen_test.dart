@@ -16,6 +16,14 @@ void main() {
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
     expect(find.byType(MyScreen), findsOneWidget);
+    final avatar = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName ==
+              'assets/ui/my_profile_avatar.png',
+    );
+    expect(tester.getSize(avatar), const Size.square(72));
     await tester.tap(find.byTooltip('설정'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
@@ -54,7 +62,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('설정에서 두 약관 화면을 열고 미공개 상태를 표시한다', (tester) async {
+  testWidgets('설정의 두 약관 화면에 Figma 미리보기 본문을 표시한다', (tester) async {
     await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
@@ -62,7 +70,10 @@ void main() {
     await tester.tap(find.byTooltip('설정'));
     await tester.pumpAndSettle();
 
-    for (final title in ['이용약관', '개인정보 처리방침']) {
+    for (final (title, heading) in [
+      ('이용약관', '제1조 (목적)'),
+      ('개인정보 처리방침', '수집하는 정보'),
+    ]) {
       final entry = find.widgetWithText(ListTile, title);
       await tester.scrollUntilVisible(entry, 140);
       await tester.tap(entry);
@@ -72,7 +83,9 @@ void main() {
         find.byType(LegalDocumentScreen),
       );
       expect(screen.title, title);
-      expect(find.text('아직 공개된 문서가 없습니다.'), findsOneWidget);
+      expect(screen.sections, hasLength(4));
+      expect(find.text(heading), findsOneWidget);
+      expect(find.text('시행일 2026년 11월 1일'), findsOneWidget);
 
       await tester.tap(find.byTooltip('뒤로가기'));
       await tester.pumpAndSettle();
@@ -116,12 +129,11 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    await tester.scrollUntilVisible(
-      find.text('테스트 시행일'),
-      360,
-      scrollable: scrollable,
-    );
-    expect(find.text('테스트 시행일').hitTestable(), findsOneWidget);
+    final effectiveDate = find.text('테스트 시행일');
+    await tester.scrollUntilVisible(effectiveDate, 360, scrollable: scrollable);
+    await tester.drag(scrollable, const Offset(0, -280));
+    await tester.pumpAndSettle();
+    expect(effectiveDate.hitTestable(), findsOneWidget);
     expect(find.text('아직 공개된 문서가 없습니다.'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -135,6 +147,15 @@ void main() {
     final dialog = find.byType(ReplyDialog);
     await tester.drag(find.byType(ListView), const Offset(0, -500));
     await tester.pumpAndSettle();
+    final logout = find.text('로그아웃');
+    final withdrawal = find.text('회원 탈퇴');
+    final divider = find.byType(VerticalDivider);
+    expect(tester.getSize(divider), const Size(1, 12));
+    expect(tester.getCenter(logout).dx, lessThan(tester.getCenter(divider).dx));
+    expect(
+      tester.getCenter(divider).dx,
+      lessThan(tester.getCenter(withdrawal).dx),
+    );
     for (final (label, title, destructive) in [
       ('로그아웃', '로그아웃할까요?', false),
       ('회원 탈퇴', '정말 탈퇴할까요?', true),
