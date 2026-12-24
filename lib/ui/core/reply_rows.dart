@@ -24,26 +24,24 @@ class ReplyHistoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tags = [
-      situationTag,
-      if (urgent)
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: ReplySpacing.s6,
-            vertical: ReplySpacing.s2,
-          ),
-          decoration: const BoxDecoration(
-            color: ReplyColors.errorLight,
-            borderRadius: ReplyRadius.r6,
-          ),
-          child: Text(
-            '긴급',
-            style: ReplyTextStyles.captionBold.copyWith(
-              color: ReplyColors.error,
+    final urgentTag = urgent
+        ? Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: ReplySpacing.s6,
+              vertical: ReplySpacing.s2,
             ),
-          ),
-        ),
-    ];
+            decoration: const BoxDecoration(
+              color: ReplyColors.errorLight,
+              borderRadius: ReplyRadius.r6,
+            ),
+            child: Text(
+              '긴급',
+              style: ReplyTextStyles.captionBold.copyWith(
+                color: ReplyColors.error,
+              ),
+            ),
+          )
+        : null;
     final preview = Text(
       review,
       maxLines: 1,
@@ -52,6 +50,8 @@ class ReplyHistoryRow extends StatelessWidget {
     );
     final timestamp = Text(
       time,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: ReplyTextStyles.caption.copyWith(color: ReplyColors.gray400),
     );
     final content = Container(
@@ -76,18 +76,33 @@ class ReplyHistoryRow extends StatelessWidget {
                   children: [
                     Wrap(
                       spacing: ReplySpacing.s8,
-                      children: [...tags, timestamp],
+                      children: [situationTag, ?urgentTag, timestamp],
                     ),
                     preview,
                   ],
                 );
               }
+              // 짧은 태그와 시각은 원래 너비로 두고, 길어져도 리뷰 공간은 남긴다.
+              final metaConstraints = BoxConstraints(
+                maxWidth: constraints.maxWidth * .3,
+              );
               return Row(
                 spacing: ReplySpacing.s8,
                 children: [
-                  ...tags,
+                  ConstrainedBox(
+                    constraints: metaConstraints,
+                    child: DefaultTextStyle.merge(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: situationTag,
+                    ),
+                  ),
+                  ?urgentTag,
                   Expanded(child: preview),
-                  timestamp,
+                  ConstrainedBox(
+                    constraints: metaConstraints,
+                    child: timestamp,
+                  ),
                 ],
               );
             },
@@ -101,7 +116,11 @@ class ReplyHistoryRow extends StatelessWidget {
         ],
       ),
     );
-    return onTap == null ? content : InkWell(onTap: onTap, child: content);
+    if (onTap == null) return content;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(onTap: onTap, child: content),
+    );
   }
 }
 
@@ -262,6 +281,7 @@ class ReplyMenuReactionRow extends StatelessWidget {
         );
         final reactions = Wrap(
           spacing: ReplySpacing.s12,
+          runSpacing: ReplySpacing.s6,
           children: [
             _reaction('좋아요', good, ReplyColors.main500),
             _reaction('아쉬워요', bad, ReplyColors.gray600),
@@ -279,7 +299,10 @@ class ReplyMenuReactionRow extends StatelessWidget {
           spacing: ReplySpacing.s12,
           children: [
             Expanded(child: name),
-            reactions,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth * .6),
+              child: reactions,
+            ),
           ],
         );
       },
