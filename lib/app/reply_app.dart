@@ -1,35 +1,94 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
+import '../ui/core/reply_tokens.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
+import '../ui/settings/account_confirmation.dart';
+import '../ui/settings/legal_document_preview.dart';
+import '../ui/settings/legal_document_screen.dart';
+import '../ui/settings/notification_settings_screen.dart';
+import '../ui/settings/settings_screen.dart';
 
 final _router = GoRouter(
   routes: [
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         body: SafeArea(bottom: false, child: child),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: state.uri.path == '/my' ? 1 : 0,
-          onDestinationSelected: (index) =>
-              context.go(index == 0 ? '/' : '/my'),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), label: '홈'),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: '마이',
-            ),
-          ],
+        bottomNavigationBar: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.only(bottom: ReplySpacing.s20),
+          child: ReplyBottomNavigation(
+            selectedTab: state.uri.path == '/my' ? ReplyTab.my : ReplyTab.home,
+            onTabSelected: (tab) =>
+                context.go(tab == ReplyTab.home ? '/' : '/my'),
+          ),
         ),
       ),
       routes: [
         GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
-        GoRoute(path: '/my', builder: (context, state) => const MyScreen()),
+        GoRoute(
+          path: '/my',
+          builder: (context, state) => MyScreen(
+            onSettings: () => context.push('/my/settings'),
+            destinations: {
+              MyDestination.logout: () =>
+                  showAccountConfirmation(context, AccountAction.logout),
+              MyDestination.withdrawal: () =>
+                  showAccountConfirmation(context, AccountAction.withdrawal),
+            },
+          ),
+        ),
+      ],
+    ),
+    GoRoute(
+      path: '/my/settings',
+      builder: (context, state) => SettingsScreen(
+        onBack: () => _popOrGo(context, '/my'),
+        onNotifications: () => context.push('/my/settings/notifications'),
+        onPrivacyPolicy: () => context.push('/my/settings/privacy-policy'),
+        onTerms: () => context.push('/my/settings/terms'),
+      ),
+      routes: [
+        GoRoute(
+          path: 'notifications',
+          builder: (context, state) => NotificationSettingsScreen(
+            onBack: () => _popOrGo(context, '/my/settings'),
+          ),
+        ),
+        GoRoute(
+          path: 'privacy-policy',
+          builder: (context, state) => LegalDocumentScreen(
+            title: '개인정보 처리방침',
+            onBack: () => _popOrGo(context, '/my/settings'),
+            sections: kDebugMode ? privacyPreviewSections : const [],
+            effectiveDateLabel: kDebugMode ? legalPreviewEffectiveDate : null,
+          ),
+        ),
+        GoRoute(
+          path: 'terms',
+          builder: (context, state) => LegalDocumentScreen(
+            title: '이용약관',
+            onBack: () => _popOrGo(context, '/my/settings'),
+            sections: kDebugMode ? termsPreviewSections : const [],
+            effectiveDateLabel: kDebugMode ? legalPreviewEffectiveDate : null,
+          ),
+        ),
       ],
     ),
   ],
 );
+
+void _popOrGo(BuildContext context, String fallback) {
+  if (context.canPop()) {
+    context.pop();
+  } else {
+    context.go(fallback);
+  }
+}
 
 class ReplyApp extends StatelessWidget {
   const ReplyApp({super.key});

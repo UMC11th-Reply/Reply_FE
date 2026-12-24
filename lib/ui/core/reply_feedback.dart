@@ -13,13 +13,15 @@ class ReplyDialog extends StatelessWidget {
     required this.cancelLabel,
     required this.onConfirm,
     required this.onCancel,
+    this.destructive = false,
   });
   final String title;
   final String description;
   final String confirmLabel;
   final String cancelLabel;
-  final VoidCallback onConfirm;
+  final VoidCallback? onConfirm;
   final VoidCallback onCancel;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) => Dialog(
@@ -53,7 +55,11 @@ class ReplyDialog extends StatelessWidget {
             style: ReplyTextStyles.bodyM.copyWith(color: ReplyColors.gray600),
           ),
           const SizedBox(height: ReplySpacing.s24),
-          ReplyButton.primary(label: confirmLabel, onPressed: onConfirm),
+          ReplyButton.primary(
+            label: confirmLabel,
+            onPressed: onConfirm,
+            destructive: destructive,
+          ),
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: ReplyButton.text(label: cancelLabel, onPressed: onCancel),

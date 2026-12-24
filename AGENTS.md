@@ -43,8 +43,10 @@ Flutter 코드나 의존성을 변경하면 CI와 같은 검사를 실행합니�
 fvm flutter pub get --enforce-lockfile
 fvm dart format --output=none --set-exit-if-changed lib
 fvm flutter analyze
+fvm flutter test --no-pub
 ```
 
-- 관련 Flutter 테스트가 있으면 `fvm flutter test`로 확인합니다. iOS 빌드에 영향이 있으면 `fvm flutter build ios --simulator --debug`와 변경된 Xcode 타깃을 확인합니다.
+- iOS 빌드에 영향이 있으면 `fvm flutter build ios --simulator --debug`와 변경된 Xcode 타깃을 확인합니다.
+- 키보드 Swift 파일이 있으면 CI에서 `.swiftlint.yml`의 강제 언래핑 규칙을 검사합니다. 로컬에서는 SwiftLint 0.65.1로 `swiftlint lint --config .swiftlint.yml --strict --no-cache`를 실행합니다.
 - KBD의 외부 앱·Safari 입력과 전체 접근 관련 동작은 실제 iPhone에서 확인합니다. 시뮬레이터 결과와 실기기 QA 결과를 구분합니다.
 - PR이나 작업 보고에 실행한 검사와 결과를 적고, 실행하지 못한 항목에는 이유를 적습니다. 문서만 수정할 때는 내용의 근거, 참조 경로, 변경 범위를 확인합니다.
