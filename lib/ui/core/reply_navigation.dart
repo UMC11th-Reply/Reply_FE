@@ -11,7 +11,7 @@ class ReplyTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 56),
-    padding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s12),
+    padding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s10),
     child: Row(
       children: [
         _BarButton(ReplyGlyph.back, '뒤로가기', onBack),
@@ -24,7 +24,7 @@ class ReplyTopBar extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 40),
+        const SizedBox(width: 44),
       ],
     ),
   );
@@ -50,7 +50,8 @@ class _BarButton extends StatelessWidget {
     style: IconButton.styleFrom(
       padding: EdgeInsets.zero,
       fixedSize: const Size.square(40),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.comfortable,
       backgroundColor: filled ? ReplyColors.white : Colors.transparent,
     ),
     icon: ReplyIcon(icon),
@@ -87,9 +88,9 @@ class ReplyAppBar extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 56),
         padding: const EdgeInsets.fromLTRB(
           ReplySpacing.s20,
+          ReplySpacing.s8,
           ReplySpacing.s10,
-          ReplySpacing.s12,
-          ReplySpacing.s6,
+          ReplySpacing.s4,
         ),
         child: Row(
           children: [
@@ -109,7 +110,7 @@ class ReplyAppBar extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 51),
       child: Row(
-        spacing: ReplySpacing.s8,
+        spacing: ReplySpacing.s4,
         children: [
           Image.asset(
             'assets/ui/logo.png',
@@ -125,8 +126,8 @@ class ReplyAppBar extends StatelessWidget {
               _BarButton(ReplyGlyph.bell, '알림', onNotification!, filled: true),
               if (notificationBadge != null)
                 Positioned(
-                  top: 0,
-                  right: 0,
+                  top: ReplySpacing.s2,
+                  right: ReplySpacing.s2,
                   child: IgnorePointer(child: notificationBadge!),
                 ),
             ],

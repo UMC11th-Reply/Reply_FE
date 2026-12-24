@@ -146,8 +146,12 @@ class ReplyButton extends StatelessWidget {
       style: ButtonStyle(
         minimumSize: WidgetStatePropertyAll(Size(0, height)),
         padding: WidgetStatePropertyAll(padding),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.standard,
+        tapTargetSize: link
+            ? MaterialTapTargetSize.padded
+            : MaterialTapTargetSize.shrinkWrap,
+        visualDensity: link
+            ? VisualDensity.comfortable
+            : VisualDensity.standard,
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: radius),
         ),

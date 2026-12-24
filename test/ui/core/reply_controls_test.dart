@@ -73,7 +73,10 @@ void main() {
     testWidgets('${button.label} 버튼 높이와 기본·눌림·비활성 색상', (tester) async {
       await mount(tester, Center(child: button));
       final finder = find.byType(TextButton);
-      expect(tester.getSize(finder).height, height);
+      final surface = find
+          .descendant(of: finder, matching: find.byType(Material))
+          .first;
+      expect(tester.getSize(surface).height, height);
       final style = tester.widget<TextButton>(finder).style!;
       final color = height == 40 || height == 21
           ? style.foregroundColor!
