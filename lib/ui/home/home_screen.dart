@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../core/reply_card.dart';
 import '../core/reply_theme.dart';
+import 'keyboard_banner.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, required this.onKeyboardGuide});
+
+  final VoidCallback onKeyboardGuide;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +46,7 @@ class HomeScreen extends StatelessWidget {
             const Expanded(child: ReplyCard(child: Text('다음 충전일\n—'))),
           ],
         ),
+        KeyboardBanner(onTap: onKeyboardGuide),
         const SizedBox(height: 24),
         Text('답글에 함께 들어가는 공지', style: text.titleMedium),
         const SizedBox(height: 8),
