@@ -6,13 +6,16 @@ import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_icon.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/my/my_screen.dart';
+import 'package:reply/ui/onboarding/splash_screen.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/notification_settings_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 
 void main() {
   testWidgets('마이에서 금지어를 저장하고 다시 열면 변경한 목록이 보인다', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpWidget(
+      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
@@ -37,7 +40,9 @@ void main() {
   });
 
   testWidgets('마이에서 설정과 알림 설정을 열고 설정값을 유지한다', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpWidget(
+      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('마이'));
@@ -129,7 +134,9 @@ void main() {
   });
 
   testWidgets('설정의 두 약관 화면에 Figma 미리보기 본문을 표시한다', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpWidget(
+      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
@@ -204,15 +211,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('계정 확인 팝업의 기본 버튼 색을 유지하고 확인 시 닫는다', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('마이'));
-    await tester.pumpAndSettle();
+  testWidgets('계정 확인 팝업의 기본 버튼 색을 유지하고 확인 시 온보딩으로 간다', (tester) async {
+    Future<void> openMy() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          child: const ReplyApp(initialLocation: '/my'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.pumpAndSettle();
+    }
 
+    await openMy();
     final dialog = find.byType(ReplyDialog);
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
-    await tester.pumpAndSettle();
     final logout = find.text('로그아웃');
     final withdrawal = find.text('회원 탈퇴');
     final divider = find.byType(VerticalDivider);
@@ -226,6 +239,7 @@ void main() {
       ('로그아웃', '로그아웃할까요?', false),
       ('회원 탈퇴', '정말 탈퇴할까요?', true),
     ]) {
+      await openMy();
       final entry = find.widgetWithText(TextButton, label).hitTestable();
       expect(entry, findsOneWidget);
       await tester.tap(entry);
@@ -248,14 +262,15 @@ void main() {
       await tester.tap(confirm);
       await tester.pumpAndSettle();
       expect(dialog, findsNothing);
-      expect(find.byType(MyScreen), findsOneWidget);
+      expect(find.byType(MyScreen), findsNothing);
+      expect(find.byType(SplashScreen), findsOneWidget);
     }
-    await tester.tap(find.text('홈'));
-    await tester.pumpAndSettle();
   });
 
   testWidgets('말투 선택 후 마이 요약과 탭 재진입 시 선택값이 일치한다', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpWidget(
+      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
