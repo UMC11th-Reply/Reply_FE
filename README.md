@@ -52,6 +52,8 @@ Pretendard Variable 1.3.9는 [SIL Open Font License](assets/fonts/Pretendard-OFL
 
 GitHub 이슈를 먼저 만들고, `dev`에서 `<유형>/<이슈번호>-<기능ID>-<작업명>` 브랜치를 분기합니다. 유형은 `feat`, `fix`, `docs`, `chore`, `refactor`를 사용합니다. 이슈 `#12`의 기능 ID가 `C104`라면 `fix/12-C104-reply-insert`로 작성합니다. 이슈 양식에 기능 ID가 없는 Refactor·Task·Document는 `공통`을 사용합니다. 예를 들어 `chore/7-공통-issue-branch-rule`입니다. PR 대상은 `dev`로 지정하고 제목은 `[Feature]`, `[Bug]`, `[Refactor]`, `[Task]`, `[Document]` 중 하나로 시작합니다.
 
+Feature·Bug 이슈의 기능 ID에는 `NAV-1`이나 `KBD-03`처럼 공백 없는 대표 ID 하나를 입력합니다. 관련 ID가 더 있으면 이슈의 기능 설명이나 재현 방법에 적습니다. 기존 이슈에 `F101-0, F101, F102`처럼 ID가 여러 개 적혀 있으면, 브랜치 이름에는 그중 하나를 사용합니다.
+
 작성자가 관련 기능 개발자 한 명에게 리뷰를 요청하며, 팀원 1인 승인·CodeRabbit 리뷰·CI를 확인한 뒤 머지합니다. CI는 `.fvmrc`와 같은 Flutter 버전에서 Dart 포맷과 정적 분석을 실행합니다.
 
 `.coderabbit.yaml`은 CodeRabbit GitHub App이 저장소에 설치된 경우 한국어 자동 리뷰를 설정합니다. 실제 승인과 머지 차단은 GitHub Branch protection에서 구성합니다.
