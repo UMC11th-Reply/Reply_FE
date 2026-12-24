@@ -11,10 +11,17 @@ import 'reply_logo_tile.dart';
 class KeyboardGuideScreen extends StatefulWidget {
   const KeyboardGuideScreen({
     super.key,
+    required this.location,
+    this.resumed = false,
     required this.onSkip,
     required this.onEnabled,
   });
 
+  /// 이 화면의 경로. 설정에 다녀오는 동안 앱이 종료되면 여기로 돌아온다.
+  final String location;
+
+  /// 설정에 다녀오는 동안 앱이 종료돼 다시 열린 경우.
+  final bool resumed;
   final VoidCallback onSkip;
   final VoidCallback onEnabled;
 
@@ -26,14 +33,17 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
   static const _keyboard = KeyboardService();
 
   late final AppLifecycleListener _lifecycle;
-  var _page = 0;
-  var _waiting = false;
+  late var _page = widget.resumed ? 2 : 0;
+  late var _waiting = widget.resumed;
   var _returned = false;
 
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _check);
+    if (widget.resumed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+    }
   }
 
   @override
@@ -44,13 +54,17 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
 
   Future<void> _openSettings() async {
     _waiting = true;
-    await _keyboard.openSettings();
+    await _keyboard.openSettings(
+      resumeLocation: '${widget.location}?resumed=true',
+    );
   }
 
   /// 설정에서 돌아왔을 때만 확인한다.
   Future<void> _check() async {
     if (!_waiting) return;
     _waiting = false;
+    // 앱이 종료되지 않고 돌아왔으면 남겨 둔 경로를 지운다.
+    await _keyboard.takeResumeLocation();
     final enabled = await _keyboard.isReplyEnabled();
     if (!mounted) return;
     setState(() => _returned = true);

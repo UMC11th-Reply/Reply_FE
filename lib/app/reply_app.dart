@@ -85,6 +85,8 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
         GoRoute(
           path: 'keyboard-guide',
           builder: (context, state) => KeyboardGuideScreen(
+            location: state.matchedLocation,
+            resumed: state.uri.queryParameters.containsKey('resumed'),
             onSkip: () => _popOrGo(context, '/my/settings'),
             onEnabled: () => _popOrGo(context, '/my/settings'),
           ),
@@ -130,6 +132,8 @@ final _onboardingRoutes = [
       GoRoute(
         path: 'keyboard',
         builder: (context, state) => KeyboardGuideScreen(
+          location: state.matchedLocation,
+          resumed: state.uri.queryParameters.containsKey('resumed'),
           onSkip: () => context.push('/onboarding/login'),
           onEnabled: () => context.push('/onboarding/keyboard-switch'),
         ),

@@ -25,6 +25,7 @@ import UIKit
 private final class KeyboardChannel {
   private let channel: FlutterMethodChannel
   private let keyboardID = "\(Bundle.main.bundleIdentifier ?? "").keyboard"
+  private let resumeKey = "keyboardSetupResumeLocation"
 
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "reply/keyboard", binaryMessenger: messenger)
@@ -34,10 +35,15 @@ private final class KeyboardChannel {
       case "isReplyEnabled":
         result(self.isReplyEnabled)
       case "openSettings":
+        // 전체 접근을 바꾸면 iOS가 앱을 종료하므로 돌아올 화면을 남겨 둔다.
+        UserDefaults.standard.set(call.arguments as? String, forKey: self.resumeKey)
         if let url = URL(string: UIApplication.openSettingsURLString) {
           UIApplication.shared.open(url)
         }
         result(nil)
+      case "takeResumeLocation":
+        result(UserDefaults.standard.string(forKey: self.resumeKey))
+        UserDefaults.standard.removeObject(forKey: self.resumeKey)
       default:
         result(FlutterMethodNotImplemented)
       }

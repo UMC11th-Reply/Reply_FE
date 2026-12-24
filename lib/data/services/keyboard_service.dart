@@ -13,7 +13,20 @@ class KeyboardService {
       await channel.invokeMethod<bool>('isReplyEnabled') ?? false;
 
   /// iPhone 설정의 Reply 화면을 연다.
-  Future<void> openSettings() => channel.invokeMethod('openSettings');
+  ///
+  /// 전체 접근을 바꾸면 iOS가 앱을 종료한다. 다시 켜졌을 때 이어갈 수 있도록
+  /// [resumeLocation]을 기기에 남긴다.
+  Future<void> openSettings({required String resumeLocation}) =>
+      channel.invokeMethod('openSettings', resumeLocation);
+
+  /// [openSettings]가 남긴 화면 경로를 한 번만 꺼낸다. 없으면 null이다.
+  Future<String?> takeResumeLocation() async {
+    try {
+      return await channel.invokeMethod<String>('takeResumeLocation');
+    } on MissingPluginException {
+      return null;
+    }
+  }
 
   /// 앱 안에서 키보드가 올라오거나 바뀔 때 [listener]를 부른다. null이면 멈춘다.
   void listen(

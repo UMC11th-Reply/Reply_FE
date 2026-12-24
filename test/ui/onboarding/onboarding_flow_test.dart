@@ -17,15 +17,27 @@ void main() {
   setUpAll(loadFont);
 
   var enabled = false;
+  String? resume;
   final calls = <String>[];
 
   setUp(() {
     enabled = false;
+    resume = null;
     calls.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(KeyboardService.channel, (call) async {
           calls.add(call.method);
-          return call.method == 'isReplyEnabled' ? enabled : null;
+          switch (call.method) {
+            case 'isReplyEnabled':
+              return enabled;
+            case 'openSettings':
+              resume = call.arguments as String;
+            case 'takeResumeLocation':
+              final location = resume;
+              resume = null;
+              return location;
+          }
+          return null;
         });
   });
 
@@ -92,6 +104,7 @@ void main() {
     enabled = true;
     await returnFromSettings(tester);
     expect(find.byType(KeyboardSwitchScreen), findsOneWidget);
+    expect(resume, isNull);
 
     await tester.tap(find.byType(TextField));
     await tester.pumpAndSettle();
@@ -123,6 +136,34 @@ void main() {
     await tap(tester, '건너뛰기');
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text('완료'), findsNothing);
+  });
+
+  testWidgets('설정에 다녀오는 동안 앱이 종료돼도 하던 곳에서 이어간다', (tester) async {
+    for (final (start, next) in [
+      ('/onboarding/keyboard', KeyboardSwitchScreen),
+      ('/my/settings/keyboard-guide', SettingsScreen),
+    ]) {
+      enabled = false;
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, start);
+      await tap(tester, '다음');
+      await tap(tester, '다음');
+      await tap(tester, '설정 열기');
+
+      // 키보드를 켜지 않고 다시 열린 경우
+      var location = (await const KeyboardService().takeResumeLocation())!;
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, location);
+      expect(find.text('Reply 키보드가 꺼져 있어요'), findsOneWidget);
+      await tap(tester, '설정 다시 열기');
+
+      enabled = true;
+      location = (await const KeyboardService().takeResumeLocation())!;
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, location);
+      expect(find.byType(next), findsOneWidget, reason: start);
+      expect(await const KeyboardService().takeResumeLocation(), isNull);
+    }
   });
 
   testWidgets('설정을 열지 않고 앱을 전환하면 키보드를 확인하지 않는다', (tester) async {
