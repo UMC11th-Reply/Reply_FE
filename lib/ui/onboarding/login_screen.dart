@@ -57,6 +57,7 @@ class LoginScreen extends StatelessWidget {
                     label: 'Apple로 계속하기',
                     icon: const Icon(Icons.apple, size: 20),
                     background: Colors.black,
+                    pressed: const Color(0xFF383838),
                     foreground: ReplyColors.white,
                     onPressed: () => _signIn(context),
                   ),
@@ -69,6 +70,7 @@ class LoginScreen extends StatelessWidget {
                       excludeFromSemantics: true,
                     ),
                     background: const Color(0xFFFEE500),
+                    pressed: const Color(0xFFEDD400),
                     foreground: Colors.black,
                     onPressed: () => _signIn(context),
                   ),
@@ -196,6 +198,7 @@ class _SocialButton extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.background,
+    required this.pressed,
     required this.foreground,
     required this.onPressed,
   });
@@ -203,6 +206,7 @@ class _SocialButton extends StatelessWidget {
   final String label;
   final Widget icon;
   final Color background;
+  final Color pressed;
   final Color foreground;
   final VoidCallback onPressed;
 
@@ -213,14 +217,20 @@ class _SocialButton extends StatelessWidget {
       onPressed: onPressed,
       icon: icon,
       label: Text(label),
-      style: TextButton.styleFrom(
-        minimumSize: const Size(0, 56),
-        backgroundColor: background,
-        foregroundColor: foreground,
-        iconColor: foreground,
-        textStyle: ReplyTextStyles.bodyMLBold,
-        shape: const RoundedRectangleBorder(borderRadius: ReplyRadius.r16),
-      ),
+      style:
+          TextButton.styleFrom(
+            minimumSize: const Size(0, 56),
+            overlayColor: Colors.transparent,
+            foregroundColor: foreground,
+            iconColor: foreground,
+            textStyle: ReplyTextStyles.bodyMLBold,
+            shape: const RoundedRectangleBorder(borderRadius: ReplyRadius.r16),
+          ).copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) =>
+                  states.contains(WidgetState.pressed) ? pressed : background,
+            ),
+          ),
     ),
   );
 }

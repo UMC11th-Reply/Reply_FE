@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
+import '../data/services/keyboard_service.dart';
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
 import '../ui/core/reply_tokens.dart';
@@ -135,16 +136,18 @@ final _onboardingRoutes = [
           location: state.matchedLocation,
           resumed: state.uri.queryParameters.containsKey('resumed'),
           onSkip: () => context.push('/onboarding/login'),
-          onEnabled: () => context.push('/onboarding/keyboard-switch'),
+          onEnabled: () => context.push(_keyboardSwitch),
         ),
-      ),
-      GoRoute(
-        path: 'keyboard-switch',
-        builder: (context, state) => KeyboardSwitchScreen(
-          onBack: () => _popOrGo(context, '/onboarding/keyboard'),
-          onSkip: () => context.push('/onboarding/login?done=1'),
-          onDone: () => context.push('/onboarding/login?done=2'),
-        ),
+        routes: [
+          GoRoute(
+            path: 'switch',
+            builder: (context, state) => KeyboardSwitchScreen(
+              onBack: () => _popOrGo(context, '/onboarding/keyboard'),
+              onSkip: () => context.push('/onboarding/login?done=1'),
+              onDone: () => context.push('/onboarding/login?done=2'),
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: 'login',
@@ -171,6 +174,19 @@ void _popOrGo(BuildContext context, String fallback) {
   } else {
     context.go(fallback);
   }
+}
+
+const _keyboardSwitch = '/onboarding/keyboard/switch';
+
+/// 앱을 켤 때 처음 보여 줄 화면.
+///
+/// 키보드를 설정하는 동안 iOS가 앱을 종료했으면 하던 곳에서 이어간다.
+Future<String> findStartLocation() async {
+  const keyboard = KeyboardService();
+  final guide = await keyboard.takeResumeLocation();
+  if (guide == null) return '/onboarding';
+  if (!await keyboard.isReplyEnabled()) return guide;
+  return guide.startsWith('/my/') ? '/my/settings' : _keyboardSwitch;
 }
 
 class ReplyApp extends StatefulWidget {

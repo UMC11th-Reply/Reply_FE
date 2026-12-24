@@ -151,19 +151,27 @@ void main() {
       await tap(tester, '설정 열기');
 
       // 키보드를 켜지 않고 다시 열린 경우
-      var location = (await const KeyboardService().takeResumeLocation())!;
+      var location = await findStartLocation();
       await tester.pumpWidget(const SizedBox());
       await open(tester, location);
       expect(find.text('Reply 키보드가 꺼져 있어요'), findsOneWidget);
       await tap(tester, '설정 다시 열기');
 
       enabled = true;
-      location = (await const KeyboardService().takeResumeLocation())!;
+      location = await findStartLocation();
       await tester.pumpWidget(const SizedBox());
       await open(tester, location);
+      // 안내 화면을 거치지 않고 다음 화면이 바로 떠야 한다.
+      expect(location, isNot(contains('resumed')));
       expect(find.byType(next), findsOneWidget, reason: start);
-      expect(await const KeyboardService().takeResumeLocation(), isNull);
+      expect(await findStartLocation(), '/onboarding');
     }
+
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, '/onboarding/keyboard/switch');
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(KeyboardGuideScreen), findsOneWidget);
   });
 
   testWidgets('설정을 열지 않고 앱을 전환하면 키보드를 확인하지 않는다', (tester) async {
@@ -211,7 +219,7 @@ void main() {
   testWidgets('작은 화면과 큰 글자에서도 주요 버튼을 누를 수 있다', (tester) async {
     for (final (location, button) in [
       ('/onboarding/keyboard', '다음'),
-      ('/onboarding/keyboard-switch', '건너뛰기'),
+      ('/onboarding/keyboard/switch', '건너뛰기'),
       ('/onboarding/login?done=2', '카카오로 계속하기'),
       ('/onboarding/welcome-back', '카카오로 계속하기'),
     ]) {

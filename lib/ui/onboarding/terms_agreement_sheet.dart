@@ -134,7 +134,7 @@ class _TermsSheetState extends State<_TermsSheet> {
                         Text(
                           term.required ? '[필수]' : '[선택]',
                           style: ReplyTextStyles.bodySMedium.copyWith(
-                            color: term.required
+                            color: _agreed.contains(term)
                                 ? ReplyColors.main500
                                 : ReplyColors.gray400,
                           ),

@@ -7,8 +7,8 @@ class OnboardingCheck extends StatelessWidget {
   /// 약관 동의처럼 켜고 끄는 체크.
   const OnboardingCheck({super.key, required bool checked, this.size = 24})
     : fill = checked ? ReplyColors.main500 : ReplyColors.white,
-      border = checked ? null : ReplyColors.gray200,
-      mark = checked ? ReplyColors.white : ReplyColors.gray200;
+      border = checked ? null : const Color(0xFFD9DADD),
+      mark = checked ? ReplyColors.white : const Color(0xFFD9DADD);
 
   /// 이미 끝낸 단계를 보여 주는 체크.
   const OnboardingCheck.done({super.key})

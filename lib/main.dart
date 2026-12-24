@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/reply_app.dart';
-import 'data/services/keyboard_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,10 +13,6 @@ Future<void> main() async {
     );
     yield LicenseEntryWithLineBreaks(['Pretendard'], license);
   });
-  final resumeLocation = await const KeyboardService().takeResumeLocation();
-  runApp(
-    ProviderScope(
-      child: ReplyApp(initialLocation: resumeLocation ?? '/onboarding'),
-    ),
-  );
+  final startLocation = await findStartLocation();
+  runApp(ProviderScope(child: ReplyApp(initialLocation: startLocation)));
 }
