@@ -9,18 +9,17 @@ permissions: {}
 
 jobs:
   request-review:
-    # 포크에서 올린 PR은 토큰이 읽기 전용이라 댓글을 달 수 없습니다.
+    # 포크에서 올린 PR은 시크릿을 쓸 수 없어 댓글을 달 수 없습니다.
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    permissions:
-      pull-requests: write
     steps:
       - name: Comment to request a review
         env:
-          GH_TOKEN: ${{ github.token }}
+          # 코드래빗이 봇 댓글에 반응하지 않아 개인 토큰을 사용합니다.
+          GH_TOKEN: ${{ secrets.CODERABBIT_REVIEW_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
