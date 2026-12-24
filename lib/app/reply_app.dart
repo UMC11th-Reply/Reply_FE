@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../ui/core/reply_theme.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
+import '../ui/settings/notification_settings_screen.dart';
+import '../ui/settings/settings_screen.dart';
 
 final _router = GoRouter(
   routes: [
@@ -25,11 +27,38 @@ final _router = GoRouter(
       ),
       routes: [
         GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
-        GoRoute(path: '/my', builder: (context, state) => const MyScreen()),
+        GoRoute(
+          path: '/my',
+          builder: (context, state) =>
+              MyScreen(onSettings: () => context.push('/my/settings')),
+        ),
+      ],
+    ),
+    GoRoute(
+      path: '/my/settings',
+      builder: (context, state) => SettingsScreen(
+        onBack: () => _popOrGo(context, '/my'),
+        onNotifications: () => context.push('/my/settings/notifications'),
+      ),
+      routes: [
+        GoRoute(
+          path: 'notifications',
+          builder: (context, state) => NotificationSettingsScreen(
+            onBack: () => _popOrGo(context, '/my/settings'),
+          ),
+        ),
       ],
     ),
   ],
 );
+
+void _popOrGo(BuildContext context, String fallback) {
+  if (context.canPop()) {
+    context.pop();
+  } else {
+    context.go(fallback);
+  }
+}
 
 class ReplyApp extends StatelessWidget {
   const ReplyApp({super.key});
