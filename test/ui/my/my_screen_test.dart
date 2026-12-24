@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/my/my_screen.dart';
+import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/notification_settings_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 
@@ -48,6 +50,117 @@ void main() {
     await tester.tap(find.byTooltip('뒤로가기'));
     await tester.pumpAndSettle();
     expect(find.byType(MyScreen), findsOneWidget);
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('설정에서 두 약관 화면을 열고 미공개 상태를 표시한다', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('설정'));
+    await tester.pumpAndSettle();
+
+    for (final title in ['이용약관', '개인정보 처리방침']) {
+      final entry = find.widgetWithText(ListTile, title);
+      await tester.scrollUntilVisible(entry, 140);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+
+      final screen = tester.widget<LegalDocumentScreen>(
+        find.byType(LegalDocumentScreen),
+      );
+      expect(screen.title, title);
+      expect(find.text('아직 공개된 문서가 없습니다.'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+    }
+
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('작은 화면에서 문서 본문과 시행일을 스크롤해 읽는다', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LegalDocumentScreen(
+          title: '이용약관',
+          onBack: () {},
+          sections: [
+            for (var i = 1; i <= 8; i++)
+              LegalSection(
+                heading: '테스트 제목 $i',
+                body: '스크롤을 확인하기 위한 예시 본문. ' * 5,
+              ),
+          ],
+          effectiveDateLabel: '테스트 시행일',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scrollable = find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('테스트 시행일'),
+      360,
+      scrollable: scrollable,
+    );
+    expect(find.text('테스트 시행일').hitTestable(), findsOneWidget);
+    expect(find.text('아직 공개된 문서가 없습니다.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('계정 확인 팝업을 열고 서버 연동 전에는 계정 처리를 차단한다', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(ReplyDialog);
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    for (final (label, title, destructive) in [
+      ('로그아웃', '로그아웃할까요?', false),
+      ('회원 탈퇴', '정말 탈퇴할까요?', true),
+    ]) {
+      final entry = find.widgetWithText(TextButton, label).hitTestable();
+      expect(entry, findsOneWidget);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+
+      final confirmation = tester.widget<ReplyDialog>(dialog);
+      expect(confirmation.title, title);
+      expect(confirmation.destructive, destructive);
+      final confirm = find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(TextButton, confirmation.confirmLabel),
+      );
+      expect(tester.widget<TextButton>(confirm).onPressed, isNull);
+
+      final cancel = find.descendant(of: dialog, matching: find.text('취소'));
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(find.byType(MyScreen), findsOneWidget);
+    }
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('작은 마이 화면에서 기능 담당자의 진입 동작을 실행한다', (tester) async {

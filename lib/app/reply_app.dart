@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../ui/core/reply_theme.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
+import '../ui/settings/account_confirmation.dart';
+import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 
@@ -29,8 +31,15 @@ final _router = GoRouter(
         GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
         GoRoute(
           path: '/my',
-          builder: (context, state) =>
-              MyScreen(onSettings: () => context.push('/my/settings')),
+          builder: (context, state) => MyScreen(
+            onSettings: () => context.push('/my/settings'),
+            destinations: {
+              MyDestination.logout: () =>
+                  showAccountConfirmation(context, AccountAction.logout),
+              MyDestination.withdrawal: () =>
+                  showAccountConfirmation(context, AccountAction.withdrawal),
+            },
+          ),
         ),
       ],
     ),
@@ -39,11 +48,27 @@ final _router = GoRouter(
       builder: (context, state) => SettingsScreen(
         onBack: () => _popOrGo(context, '/my'),
         onNotifications: () => context.push('/my/settings/notifications'),
+        onPrivacyPolicy: () => context.push('/my/settings/privacy-policy'),
+        onTerms: () => context.push('/my/settings/terms'),
       ),
       routes: [
         GoRoute(
           path: 'notifications',
           builder: (context, state) => NotificationSettingsScreen(
+            onBack: () => _popOrGo(context, '/my/settings'),
+          ),
+        ),
+        GoRoute(
+          path: 'privacy-policy',
+          builder: (context, state) => LegalDocumentScreen(
+            title: '개인정보 처리방침',
+            onBack: () => _popOrGo(context, '/my/settings'),
+          ),
+        ),
+        GoRoute(
+          path: 'terms',
+          builder: (context, state) => LegalDocumentScreen(
+            title: '이용약관',
             onBack: () => _popOrGo(context, '/my/settings'),
           ),
         ),

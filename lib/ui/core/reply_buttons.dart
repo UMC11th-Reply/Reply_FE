@@ -5,7 +5,7 @@ import 'reply_tokens.dart';
 
 enum ReplyPillType { light, dark, gray }
 
-enum _ButtonKind { primary, purple, text, simple, pill, link }
+enum _ButtonKind { primary, destructive, purple, text, simple, pill, link }
 
 WidgetStateProperty<Color> _colors(
   Color normal,
@@ -23,7 +23,8 @@ class ReplyButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.showArrow = false,
-  }) : _kind = _ButtonKind.primary,
+    bool destructive = false,
+  }) : _kind = destructive ? _ButtonKind.destructive : _ButtonKind.primary,
        type = null;
   const ReplyButton.purple({
     super.key,
@@ -73,6 +74,11 @@ class ReplyButton extends StatelessWidget {
       ReplyColors.gray800,
       ReplyColors.gray100,
     ),
+    _ButtonKind.destructive => _colors(
+      ReplyColors.error,
+      ReplyColors.error,
+      ReplyColors.gray100,
+    ),
     _ButtonKind.purple => _colors(
       ReplyColors.main500,
       ReplyColors.main700,
@@ -116,7 +122,11 @@ class ReplyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (height, radius, style) = switch (_kind) {
-      _ButtonKind.primary => (52.0, ReplyRadius.r14, ReplyTextStyles.bodyMBold),
+      _ButtonKind.primary || _ButtonKind.destructive => (
+        52.0,
+        ReplyRadius.r14,
+        ReplyTextStyles.bodyMBold,
+      ),
       _ButtonKind.purple => (56.0, ReplyRadius.r16, ReplyTextStyles.bodyMLBold),
       _ButtonKind.text => (40.0, ReplyRadius.r14, ReplyTextStyles.bodySMedium),
       _ButtonKind.simple => (39.0, BorderRadius.zero, ReplyTextStyles.bodyMS),
