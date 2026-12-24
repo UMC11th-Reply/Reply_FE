@@ -6,6 +6,8 @@ import 'package:reply/ui/tone/views/tone_management_screen.dart';
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
 import '../ui/core/reply_tokens.dart';
+import '../ui/history/reply_detail_screen.dart';
+import '../ui/history/reply_history_screen.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
 import '../ui/settings/account_confirmation.dart';
@@ -17,6 +19,12 @@ import '../ui/store/views/banned_words_screen.dart';
 
 final _router = GoRouter(
   routes: [
+    GoRoute(path: '/replies', builder: (_, _) => const ReplyHistoryScreen()),
+    GoRoute(
+      path: '/replies/:replyId',
+      builder: (_, state) =>
+          ReplyDetailScreen(replyId: state.pathParameters['replyId']!),
+    ),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         body: SafeArea(bottom: false, child: child),
@@ -37,6 +45,7 @@ final _router = GoRouter(
           builder: (context, state) => MyScreen(
             onSettings: () => context.push('/my/settings'),
             destinations: {
+              MyDestination.history: () => context.push('/replies'),
               MyDestination.blockedWords: () =>
                   context.push('/my/banned-words'),
               MyDestination.logout: () =>

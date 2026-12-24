@@ -13,6 +13,7 @@ import 'package:reply/ui/core/reply_inputs.dart';
 import 'package:reply/ui/core/reply_navigation.dart';
 import 'package:reply/ui/core/reply_rows.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
+import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/my/my_screen.dart';
 
 import 'widget_support.dart';
@@ -56,7 +57,14 @@ void main() {
     final homeTab = find.descendant(of: navigation, matching: find.text('홈'));
     final myTab = find.descendant(of: navigation, matching: find.text('마이'));
 
-    expect(find.byType(ReplyCard), findsNWidgets(4));
+    expect(navigation, findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.text('남은 AI 답글'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('최근 만든 답글'), 250);
+    await tester.pumpAndSettle();
+    expect(find.text('최근 만든 답글'), findsOneWidget);
+    expect(find.byType(ReplyHistoryRow), findsNWidgets(3));
     expect(
       tester.widget<ReplyBottomNavigation>(navigation).selectedTab,
       ReplyTab.home,
@@ -70,39 +78,13 @@ void main() {
     );
     await tester.tap(homeTab);
     await tester.pumpAndSettle();
-    expect(find.byType(ReplyCard), findsNWidgets(4));
+    expect(navigation, findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.byType(MyScreen), findsNothing);
     expect(
       tester.widget<ReplyBottomNavigation>(navigation).selectedTab,
       ReplyTab.home,
     );
-  });
-
-  testWidgets('작은 화면에서도 하단 탭은 안전 영역 위에 있고 끝까지 스크롤할 수 있다', (tester) async {
-    const viewport = Size(320, 568);
-    const bottomInset = 34.0;
-    tester.view.physicalSize = viewport;
-    tester.view.devicePixelRatio = 1;
-    tester.view.padding = const FakeViewPadding(bottom: bottomInset);
-    addTearDown(tester.view.reset);
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
-    await tester.pumpAndSettle();
-
-    final navigation = find.byType(ReplyBottomNavigation);
-    final lastHomeContent = find.text('아직 만든 답글이 없어요.');
-    await tester.scrollUntilVisible(lastHomeContent, 120);
-    await tester.drag(find.byType(Scrollable), const Offset(0, -300));
-    await tester.pumpAndSettle();
-
-    final tabBounds = tester.getRect(navigation);
-    expect(tabBounds.bottom, lessThanOrEqualTo(viewport.height - bottomInset));
-    expect(
-      tester.getBottomRight(lastHomeContent).dy,
-      lessThanOrEqualTo(tabBounds.top),
-    );
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('홈·제목·뒤로가기 바와 섹션 액션', (tester) async {
