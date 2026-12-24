@@ -3,11 +3,26 @@ name: Flutter
 on:
   pull_request:
     branches: [dev]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
 jobs:
+  issue-link:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate PR template and linked issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/issue_backlog.py check-pr
+
   analyze:
     runs-on: ubuntu-latest
     steps:
@@ -23,3 +38,11 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib
       - run: flutter analyze
+      - run: flutter test --no-pub
+      - name: Lint Swift keyboard
+        if: ${{ hashFiles('ios/ReplyKeyboard/**/*.swift') != '' }}
+        run: |
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/workspace:ro" \
+            --workdir /workspace \
+            ghcr.io/realm/swiftlint:0.65.1 lint --config .swiftlint.yml --strict --no-cache

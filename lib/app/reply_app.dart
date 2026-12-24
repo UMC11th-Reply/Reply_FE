@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
+import '../ui/core/reply_tokens.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
 
@@ -10,17 +12,14 @@ final _router = GoRouter(
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         body: SafeArea(bottom: false, child: child),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: state.uri.path == '/my' ? 1 : 0,
-          onDestinationSelected: (index) =>
-              context.go(index == 0 ? '/' : '/my'),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), label: '홈'),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: '마이',
-            ),
-          ],
+        bottomNavigationBar: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.only(bottom: ReplySpacing.s20),
+          child: ReplyBottomNavigation(
+            selectedTab: state.uri.path == '/my' ? ReplyTab.my : ReplyTab.home,
+            onTabSelected: (tab) =>
+                context.go(tab == ReplyTab.home ? '/' : '/my'),
+          ),
         ),
       ),
       routes: [

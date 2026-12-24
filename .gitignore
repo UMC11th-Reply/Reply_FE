@@ -34,6 +34,14 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Local environment and Apple signing files
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+
 # Symbolication related
 app.*.symbols
 
