@@ -1,0 +1,242 @@
+import 'package:flutter/material.dart';
+
+import '../core/reply_navigation.dart';
+import '../core/reply_tokens.dart';
+import 'keyboard_switch_screen.dart';
+import 'reply_logo_tile.dart';
+import 'terms_agreement_sheet.dart';
+
+/// A105 로그인. 실제 Apple·카카오 인증은 서버 연동 때 연결하고,
+/// 지금은 버튼을 누르면 약관 동의로 바로 넘어간다.
+class LoginScreen extends StatelessWidget {
+  /// 신규 회원. [completedSteps]는 앞에서 끝낸 키보드 단계 수(0~2)다.
+  const LoginScreen({
+    super.key,
+    required VoidCallback this.onBack,
+    required this.onSignedIn,
+    this.completedSteps = 2,
+  }) : returning = false;
+
+  /// 기존 회원.
+  const LoginScreen.returning({super.key, required this.onSignedIn})
+    : returning = true,
+      onBack = null,
+      completedSteps = 0;
+
+  final bool returning;
+  final int completedSteps;
+  final VoidCallback? onBack;
+  final VoidCallback onSignedIn;
+
+  Future<void> _signIn(BuildContext context) async {
+    if (await showTermsAgreement(context) && context.mounted) onSignedIn();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: DecoratedBox(
+      decoration: returning ? const BoxDecoration() : onboardingGradient,
+      child: SafeArea(
+        minimum: const EdgeInsets.only(bottom: 34),
+        child: Column(
+          children: [
+            if (onBack case final onBack?)
+              ReplyTopBar(title: '로그인', onBack: onBack),
+            Expanded(
+              child: returning
+                  ? const _WelcomeBack()
+                  : _Checklist(completedSteps: completedSteps),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                spacing: ReplySpacing.s12,
+                children: [
+                  _SocialButton(
+                    label: 'Apple로 계속하기',
+                    icon: const Icon(Icons.apple, size: 20),
+                    background: Colors.black,
+                    foreground: ReplyColors.white,
+                    onPressed: () => _signIn(context),
+                  ),
+                  _SocialButton(
+                    label: '카카오로 계속하기',
+                    icon: const CustomPaint(
+                      size: Size(20, 18),
+                      painter: _KakaoPainter(),
+                    ),
+                    background: const Color(0xFFFAE54D),
+                    foreground: Colors.black,
+                    onPressed: () => _signIn(context),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _Checklist extends StatelessWidget {
+  const _Checklist({required this.completedSteps});
+
+  final int completedSteps;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+    children: [
+      Text(
+        '마지막으로,\n로그인 후 Reply에 접속해주세요!',
+        style: ReplyTextStyles.titleSBold.copyWith(color: ReplyColors.black),
+      ),
+      const SizedBox(height: 36),
+      _step('Reply 키보드 추가하기', done: completedSteps >= 1),
+      _step('Reply 키보드로 바꾸기', done: completedSteps >= 2),
+      _step('로그인하고 시작하기', current: true),
+    ],
+  );
+
+  /// 건너뛴 단계는 완료로 표시하지 않는다.
+  Widget _step(
+    String label, {
+    bool done = false,
+    bool current = false,
+  }) => Container(
+    constraints: const BoxConstraints(minHeight: 48),
+    child: Row(
+      spacing: ReplySpacing.s12,
+      children: [
+        Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: done ? ReplyColors.main100 : null,
+            shape: BoxShape.circle,
+            border: done
+                ? null
+                : Border.all(
+                    color: current ? ReplyColors.main500 : ReplyColors.gray200,
+                    width: 1.5,
+                  ),
+          ),
+          child: done
+              ? const Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: ReplyColors.main500,
+                )
+              : current
+              ? const Icon(Icons.circle, size: 10, color: ReplyColors.main500)
+              : null,
+        ),
+        Expanded(
+          child: Text(
+            label,
+            style: current
+                ? ReplyTextStyles.bodyMBold.copyWith(color: ReplyColors.black)
+                : ReplyTextStyles.bodyMS.copyWith(
+                    color: ReplyColors.gray400,
+                    fontWeight: FontWeight.w400,
+                  ),
+          ),
+        ),
+        if (done || current)
+          Text(
+            done ? '완료' : '지금',
+            style: ReplyTextStyles.caption.copyWith(
+              color: done ? ReplyColors.gray400 : ReplyColors.main500,
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _WelcomeBack extends StatelessWidget {
+  const _WelcomeBack();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+      child: Column(
+        children: [
+          const ReplyLogoTile(size: 86),
+          const SizedBox(height: 39),
+          Text(
+            '다시 오신 걸 환영해요!',
+            textAlign: TextAlign.center,
+            style: ReplyTextStyles.titleSBold.copyWith(
+              color: ReplyColors.black,
+            ),
+          ),
+          const SizedBox(height: ReplySpacing.s8),
+          Text(
+            '기존에 쓰던 계정으로 로그인해 주세요',
+            textAlign: TextAlign.center,
+            style: onboardingSubtitleStyle,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _SocialButton extends StatelessWidget {
+  const _SocialButton({
+    required this.label,
+    required this.icon,
+    required this.background,
+    required this.foreground,
+    required this.onPressed,
+  });
+
+  final String label;
+  final Widget icon;
+  final Color background;
+  final Color foreground;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: TextButton.icon(
+      onPressed: onPressed,
+      icon: icon,
+      label: Text(label),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(0, 56),
+        backgroundColor: background,
+        foregroundColor: foreground,
+        iconColor: foreground,
+        textStyle: ReplyTextStyles.bodyMLBold,
+        shape: const RoundedRectangleBorder(borderRadius: ReplyRadius.r16),
+      ),
+    ),
+  );
+}
+
+/// 카카오 로그인 버튼의 말풍선.
+class _KakaoPainter extends CustomPainter {
+  const _KakaoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Size(:width, :height) = size;
+    canvas.drawPath(
+      Path()
+        ..addOval(Rect.fromLTWH(0, 0, width, height * .84))
+        ..moveTo(width * .22, height * .66)
+        ..lineTo(width * .2, height)
+        ..lineTo(width * .5, height * .8)
+        ..close(),
+      Paint()..color = Colors.black,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_KakaoPainter oldDelegate) => false;
+}
