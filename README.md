@@ -29,10 +29,45 @@ fvm flutter run --debug -t lib/dev/design_system_screen.dart
 
 ## 앱 구조
 
-- `lib/app` — go_router로 홈·마이 탭 구성
-- `lib/ui/core` — Figma 디자인 시스템을 참고한 컬러, Pretendard, 버튼·입력·카드 테마
-- `lib/ui/home`, `lib/ui/my` — 기능 작업을 붙일 홈과 마이의 초기 화면
-- `flutter_riverpod`, `dio` — 기능별 상태와 API 연동에 사용할 패키지
+```text
+lib/
+├── main.dart                 # 앱 진입점, Riverpod ProviderScope
+├── app/                     # go_router, 홈·마이 공통 하단 탭
+├── ui/
+│   ├── core/                # 공통 위젯·테마
+│   ├── onboarding/          # 스플래시·튜토리얼·키보드 설정 안내
+│   ├── auth/                # 소셜 로그인·약관 동의
+│   ├── settings/            # 설정·로그아웃·탈퇴
+│   ├── template/            # 기본 문구 관리
+│   ├── tone/                # 말투 학습
+│   ├── store/               # 가게 정보·한 줄 공지
+│   ├── usage/               # 사용량·광고 충전
+│   ├── home/                # 홈·최근 답글·인앱 알림
+│   ├── my/                  # 마이 첫 화면
+│   ├── history/             # 답글 히스토리·상세
+│   ├── report/              # 월별 리포트
+│   └── feedback/            # 고객센터·의견·문의
+├── domain/
+│   └── models/              # 여러 계층이 함께 쓰는 앱 모델
+├── data/
+│   ├── repositories/        # 목데이터와 실 API의 교체 지점
+│   └── services/            # Dio API 호출·로컬 저장소·iOS 연결
+└── dev/                     # 디자인 시스템 미리보기
+```
+
+화면은 기능별로 관리합니다. 파일 분리가 필요한 기능은 `views/`와 `view_models/`를 둡니다. 데이터가 필요한 화면은 `View → ViewModel → Repository → Service` 순서로 호출합니다. ViewModel은 Riverpod으로 화면 상태를 관리하고, Repository는 앱 모델을 화면에 제공하며, Service는 외부 연결을 담당합니다.
+
+`ios/Runner/`는 Flutter 앱 타깃입니다. Swift 키보드 확장은 PoC 이후 아래 구조로 발전시킬 계획입니다.
+
+```text
+ios/
+├── Runner/                  # Flutter 앱
+├── ReplyKeyboard/           # Swift 키보드 확장
+│   ├── Views/               # 입력·후보·경고·한도 화면
+│   ├── Hangul/              # 한글 자판과 조합
+│   └── Network/             # 키보드의 서버 API 호출
+└── Shared/                  # 앱과 키보드의 App Group·Keychain 공용 코드
+```
 
 Pretendard Variable 1.3.9는 [SIL Open Font License](assets/fonts/Pretendard-OFL.txt)에 따라 배포합니다.
 
