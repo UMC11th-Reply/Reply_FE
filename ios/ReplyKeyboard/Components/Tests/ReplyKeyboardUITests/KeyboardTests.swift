@@ -1,0 +1,88 @@
+import SwiftUI
+import XCTest
+
+@testable import KeyboardExamples
+@testable import ReplyKeyboardUI
+
+final class KeyboardTests: XCTestCase {
+  @MainActor
+  func testComponentSizes() {
+    func check<V: View>(_ view: V, width: CGFloat, height: CGFloat, line: UInt = #line) {
+      let controller = UIHostingController(rootView: view)
+      let size = controller.sizeThatFits(in: CGSize(width: width, height: 900))
+      XCTAssertEqual(size.height, height, accuracy: 1, line: line)
+      XCTAssertLessThanOrEqual(size.width, width + 1, line: line)
+    }
+    check(KoreanKeys(shifted: false) { _ in }, width: 320, height: 220)
+    check(StarDropdown(rating: nil) { _ in }, width: 56, height: 243)
+    check(ReviewPasteField(review: "") {}, width: 240, height: 36)
+    check(StrategyCard("답글 내용") {}, width: 358, height: 47)
+    check(StrategyCard("답글 내용", warning: "주의") {}, width: 358, height: 69)
+    check(SkeletonCard(), width: 358, height: 60)
+    check(ConvertResultCard("바꾼 글") {}, width: 358, height: 56)
+    check(ConvertResultCard("바꾼 글", scroll: true) {}, width: 320, height: 180)
+    check(ReplyInput(text: .constant("")), width: 390, height: 60)
+  }
+
+  func testRows() {
+    XCTAssertEqual(KoreanKeys.rows(shifted: false), ["ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ"])
+    XCTAssertEqual(KoreanKeys.rows(shifted: true).first, "ㅃㅉㄸㄲㅆㅛㅕㅑㅒㅖ")
+  }
+
+  @MainActor
+  func testAssets() {
+    XCTAssertTrue(KeyboardType.font(14, 500).familyName.contains("Pretendard"))
+    for icon in KeyboardIcon.allCases {
+      XCTAssertNotNil(
+        UIImage(named: icon.rawValue, in: KeyboardIcon.bundle, compatibleWith: nil), icon.rawValue)
+    }
+  }
+
+  @available(iOS 16, *)
+  @MainActor
+  func testStaticPreview() throws {
+    let renderer = ImageRenderer(
+      content: VStack(spacing: 12) {
+        HostNavigation {}
+        ReviewPasteField(review: "") {}
+        HStack {
+          ToolbarIconButton(.generate, label: "생성", selected: true) {}
+          ToolbarIconButton(.polish, label: "변환") {}
+          ToolbarIconButton(.phrases, label: "문구") {}.disabled(true)
+          ToolbarIconButton(.refresh, label: "새로고침") {}
+          ToolbarIconButton(.add, label: "추가") {}
+          StarButton(rating: 5) {}
+        }
+        HStack {
+          CategoryTab("칭찬", selected: true) {}
+          CategoryTab("문의") {}
+          CategoryTab("품절") {}.disabled(true)
+        }
+        HStack {
+          StarDropdown(rating: 3) { _ in }
+          VStack(spacing: 8) {
+            HStack {
+              ContextTag("불만", danger: true)
+              ContextTag("배달")
+              UnderlinedLink {}
+            }
+            GeneratingIndicator()
+            SkeletonCard()
+            StrategyCard("답글 내용", warning: "보상 약속 표현이 있어요") {}
+          }
+        }
+        PhraseCard("기본 문구") {}
+        ConversionStatus(.loading)
+        ConversionStatus(.done("변환된 문장"))
+        ConversionStatus(.complete)
+        ConvertResultCard("바꾼 글") {}
+        KoreanKeys(shifted: false) { _ in }.frame(width: 370)
+      }.frame(width: 358).padding(16).background(Color(rgb: 0xDADADA)))
+    renderer.scale = 2
+    let image = try XCTUnwrap(renderer.uiImage)
+    XCTAssertEqual(image.size.width, 390, accuracy: 1)
+    let attachment = XCTAttachment(image: image)
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}
