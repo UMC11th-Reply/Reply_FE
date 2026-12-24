@@ -163,7 +163,7 @@ class _TermsSheetState extends State<_TermsSheet> {
                   icon: const ReplyIcon(
                     ReplyGlyph.chevron,
                     size: 20,
-                    color: ReplyColors.gray400,
+                    color: Color(0xFFB5B7BC),
                   ),
                 ),
               ],
