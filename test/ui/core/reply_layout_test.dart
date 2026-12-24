@@ -47,15 +47,61 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFont);
 
-  testWidgets('기존 홈 카드와 마이 탭 이동을 유지한다', (tester) async {
+  testWidgets('홈·마이 이동에 맞춰 공통 하단 탭의 선택 상태가 바뀐다', (tester) async {
     await tester.pumpWidget(const ReplyApp());
     await tester.pumpAndSettle();
+
+    final navigation = find.byType(ReplyBottomNavigation);
+    final homeTab = find.descendant(of: navigation, matching: find.text('홈'));
+    final myTab = find.descendant(of: navigation, matching: find.text('마이'));
+
     expect(find.byType(ReplyCard), findsNWidgets(4));
-    await tester.tap(find.text('마이'));
+    expect(
+      tester.widget<ReplyBottomNavigation>(navigation).selectedTab,
+      ReplyTab.home,
+    );
+    await tester.tap(myTab);
     await tester.pumpAndSettle();
     expect(find.byType(MyScreen), findsOneWidget);
-    await tester.tap(find.text('홈'));
+    expect(
+      tester.widget<ReplyBottomNavigation>(navigation).selectedTab,
+      ReplyTab.my,
+    );
+    await tester.tap(homeTab);
     await tester.pumpAndSettle();
+    expect(find.byType(ReplyCard), findsNWidgets(4));
+    expect(
+      tester.widget<ReplyBottomNavigation>(navigation).selectedTab,
+      ReplyTab.home,
+    );
+  });
+
+  testWidgets('작은 화면에서도 하단 탭은 안전 영역 위에 있고 끝까지 스크롤할 수 있다', (tester) async {
+    const viewport = Size(320, 568);
+    const bottomInset = 34.0;
+    tester.view.physicalSize = viewport;
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: bottomInset);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(const ReplyApp());
+    await tester.pumpAndSettle();
+
+    final navigation = find.byType(ReplyBottomNavigation);
+    final lastHomeContent = find.text('아직 만든 답글이 없어요.');
+    await tester.scrollUntilVisible(lastHomeContent, 120);
+    await tester.drag(find.byType(Scrollable), const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    final tabBounds = tester.getRect(navigation);
+    expect(tabBounds.bottom, lessThanOrEqualTo(viewport.height - bottomInset));
+    expect(
+      tester.getBottomRight(lastHomeContent).dy,
+      lessThanOrEqualTo(tabBounds.top),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('홈·제목·뒤로가기 바와 섹션 액션', (tester) async {
