@@ -14,6 +14,8 @@ from urllib.request import Request, urlopen
 STATUS_LABELS = ("status:todo", "status:in-progress", "status:review")
 PART_SECTION = "담당 파트"
 PART_LABELS = {"FE": "part:fe", "KBD": "part:kbd"}
+DOMAIN_SECTION = "작업 도메인"
+DOMAIN_LABELS = ("home", "my", "onboarding", "keyboard", "core", "ios", "infra")
 INTAKE_COMMENT = "<!-- reply-issue-intake -->"
 OWNER_SECTION = "담당자 GitHub ID"
 # "개발 환경" is what issues made with the old single form contain.
@@ -59,6 +61,28 @@ def requested_owner(issue):
 def issue_part(issue):
     part = issue_sections(issue).get(PART_SECTION)
     return part if part in PART_LABELS else None
+
+
+def issue_domains(issue):
+    # A multi-select dropdown in the issue form renders as "home, my".
+    picked = issue_sections(issue).get(DOMAIN_SECTION, "").split(",")
+    return {name.strip() for name in picked} & set(DOMAIN_LABELS)
+
+
+def pr_domains(body):
+    section = re.search(rf"(?ms)^## {DOMAIN_SECTION}[ \t]*$(.*?)(?=^## |\Z)", body.replace("\r\n", "\n"))
+    checked = re.findall(r"(?m)^[ \t]*- \[[xX]\] `([a-z]+)`", section[1] if section else "")
+    return set(checked) & set(DOMAIN_LABELS)
+
+
+def replace_domain_labels(github, path, current, domains):
+    """Nothing picked leaves labels added by hand alone."""
+    if not domains:
+        return
+    if domains - current:
+        github("POST", f"{path}/labels", {"labels": sorted(domains - current)})
+    for name in sorted(current.intersection(DOMAIN_LABELS) - domains):
+        github("DELETE", f"{path}/labels/{quote(name, safe='')}")
 
 
 def missing_requirements(issue):
@@ -150,6 +174,7 @@ def update_github_labels(github, path, issue, event):
         github("POST", f"{path}/labels", {"labels": sorted(desired - current)})
     for name in sorted(obsolete):
         github("DELETE", f"{path}/labels/{quote(name, safe='')}")
+    replace_domain_labels(github, path, current, issue_domains(issue))
     return phase
 
 
@@ -241,6 +266,13 @@ def main():
 
     def github(method, path, payload=None):
         return request("https://api.github.com", gh_headers, method, path, payload)
+
+    if sys.argv[1:] == ["label-pr"]:
+        pull_request = event["pull_request"]
+        current = {label["name"] for label in pull_request["labels"]}
+        path = f"/repos/{repository}/issues/{pull_request['number']}"
+        replace_domain_labels(github, path, current, pr_domains(pull_request.get("body") or ""))
+        return
 
     if sys.argv[1:] == ["check-pr"]:
         if not PR_TITLE.match(event["pull_request"].get("title") or ""):
