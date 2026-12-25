@@ -10,7 +10,7 @@ import '../../store/views/notice_scaffold.dart';
 
 import '../home_view_model.dart';
 
-class HomeNoticeSection extends StatelessWidget {
+class HomeNoticeSection extends ConsumerWidget {
   const HomeNoticeSection({
     super.key,
     required this.notices,
@@ -24,7 +24,9 @@ class HomeNoticeSection extends StatelessWidget {
   final VoidCallback onAdd;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final board = ref.watch(noticeBoardViewModelProvider).value;
+    final hasRegistered = board?.notices.isNotEmpty ?? false;
     final notices = this.notices ?? const <HomeNotice>[];
     final visible = [
       ...notices.where((n) => n.pinned),
@@ -40,6 +42,18 @@ class HomeNoticeSection extends StatelessWidget {
         const SizedBox(height: 1),
         if (this.notices == null)
           const _NoticeUnavailable()
+        else if (hasRegistered && !board!.isEnabled)
+          const NoticeEmptyCard(
+            title: '답글에 공지를 넣지 않고 있어요',
+            description: '편집에서 답글에 공지 넣기를 켜면 다시 들어가요',
+          )
+        else if (hasRegistered && visible.isEmpty)
+          NoticeEmptyCard(
+            title: '지금 답글에 들어가는 공지가 없어요',
+            description: '등록한 공지가 모두 끝났어요',
+            actionLabel: '+ 공지 추가하기',
+            onAction: onAdd,
+          )
         else if (visible.isEmpty)
           NoticeEmptyCard(
             title: '아직 등록한 공지가 없어요',

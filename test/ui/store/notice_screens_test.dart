@@ -17,6 +17,7 @@ import 'package:reply/ui/store/views/notice_switch.dart';
 import '../core/widget_support.dart';
 
 final _today = DateTime(2026, 11, 22, 9, 41);
+var _now = _today;
 
 class _FakeNoticeRepository extends MockNoticeRepository {
   _FakeNoticeRepository() : super(_today);
@@ -77,7 +78,7 @@ Future<void> _open(
     ProviderScope(
       overrides: [
         noticeRepositoryProvider.overrideWithValue(repository),
-        clockProvider.overrideWithValue(() => _today),
+        clockProvider.overrideWithValue(() => _now),
       ],
       child: MaterialApp.router(
         theme: buildReplyTheme(),
@@ -117,7 +118,10 @@ void main() {
   setUpAll(loadFont);
 
   late _FakeNoticeRepository repository;
-  setUp(() => repository = _FakeNoticeRepository());
+  setUp(() {
+    _now = _today;
+    repository = _FakeNoticeRepository();
+  });
 
   testWidgets('내용과 끝나는 날을 모두 채워야 새 공지를 저장한다', (tester) async {
     await _open(tester, repository);
@@ -300,6 +304,61 @@ void main() {
     expect(find.text('12월 2일까지'), findsOneWidget);
     await _tap(tester, find.text('편집'));
     expect(_contents(tester), [_pinned, _cookie, _dayOff]);
+  });
+
+  testWidgets('홈은 끝난 공지를 빼고, 넣기를 끄면 안내 문구를 보여 준다', (tester) async {
+    _now = DateTime(2026, 11, 30, 23, 59);
+    await _open(tester, repository, location: '/');
+    expect(find.text(_cookie), findsOneWidget);
+
+    _now = DateTime(2026, 12, 1, 0, 1);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text(_cookie), findsNothing);
+    expect(find.text(_pinned), findsOneWidget);
+
+    await _tap(tester, find.text('편집'));
+    expect(find.text('11월 30일에 끝났어요'), findsOneWidget);
+    await _tap(tester, find.byType(NoticeSwitch));
+    await _tap(tester, find.byTooltip('뒤로가기'));
+    expect(find.text(_pinned), findsNothing);
+    expect(find.text('답글에 공지를 넣지 않고 있어요'), findsOneWidget);
+  });
+
+  testWidgets('등록한 공지가 모두 끝나면 홈에서 알린다', (tester) async {
+    await repository.save(
+      NoticeBoard(
+        notices: [
+          StoreNotice(
+            id: 'a',
+            content: '끝난 공지',
+            endDate: DateTime(2026, 11, 21),
+          ),
+        ],
+      ),
+    );
+    await _open(tester, repository, location: '/');
+    expect(find.text('끝난 공지'), findsNothing);
+    expect(find.text('지금 답글에 들어가는 공지가 없어요'), findsOneWidget);
+  });
+
+  testWidgets('화면을 연 뒤 날짜가 바뀌면 지난 날짜로 저장하지 않는다', (tester) async {
+    await _open(tester, repository);
+    await _tap(tester, find.text(_cookie));
+    await tester.enterText(find.byType(TextField), '바꾼 내용');
+    await tester.pump();
+    _now = DateTime(2026, 12, 1);
+    await _tap(tester, find.text('변경 사항 저장'));
+    expect(find.text('오늘이나 그 뒤의 날짜를 골라 주세요'), findsOneWidget);
+    expect(find.text('바꾼 내용'), findsOneWidget);
+    expect(_canSave(tester), isFalse);
+    await _tap(tester, find.text('2026년 11월 30일 (월)'));
+    expect(find.text('2026년 12월'), findsOneWidget);
+    await _tap(tester, find.text('15'));
+    await _tap(tester, find.text('변경 사항 저장'));
+    expect(_contents(tester), contains('바꾼 내용'));
   });
 
   testWidgets('불러오지 못하면 다시 시도한다', (tester) async {

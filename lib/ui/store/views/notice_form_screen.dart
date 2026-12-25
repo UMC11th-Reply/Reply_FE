@@ -128,6 +128,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
     if (_isPickingDate) return;
     FocusScope.of(context).unfocus();
     setState(() => _isPickingDate = true);
+    ref.read(_provider.notifier).refreshToday();
     final state = ref.read(_provider);
     final date = await showNoticeDateSheet(
       context,

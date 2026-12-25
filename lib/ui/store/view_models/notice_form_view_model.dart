@@ -44,6 +44,7 @@ class NoticeFormState {
     String? content,
     bool? isPinned,
     DateTime? endDate,
+    DateTime? today,
     bool? isDirty,
     bool? isSaving,
     bool? saveFailed,
@@ -51,7 +52,7 @@ class NoticeFormState {
     content: content ?? this.content,
     isPinned: isPinned ?? this.isPinned,
     endDate: endDate ?? this.endDate,
-    today: today,
+    today: today ?? this.today,
     isDirty: isDirty ?? this.isDirty,
     isSaving: isSaving ?? this.isSaving,
     saveFailed: saveFailed ?? this.saveFailed,
@@ -65,7 +66,6 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
 
   @override
   NoticeFormState build() {
-    final now = ref.read(clockProvider)();
     final notice = ref
         .read(noticeBoardViewModelProvider)
         .value
@@ -78,8 +78,19 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
           _args.recommended.characters.take(noticeMaxLength).toString(),
       isPinned: notice?.isPinned ?? false,
       endDate: notice?.endDate,
-      today: DateTime(now.year, now.month, now.day),
+      today: _today(),
     );
+  }
+
+  DateTime _today() {
+    final now = ref.read(clockProvider)();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  /// 화면을 열어 둔 채 날짜가 바뀌었을 수 있어 날짜를 고르거나 저장하기 전에 맞춘다.
+  void refreshToday() {
+    final today = _today();
+    if (today != state.today) state = state.copyWith(today: today);
   }
 
   void changeContent(String content) {
@@ -101,6 +112,7 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
   }
 
   Future<bool> save() {
+    if (!state.isSaving) refreshToday();
     if (!state.canSave) return Future.value(false);
     return _run(
       (board) => board.upsert(
