@@ -7,6 +7,7 @@ final class KeyboardViewController: UIInputViewController {
     private var pasteButton: UIButton?
     private var composer = HangulComposer()
     private var composingDocument: UUID?
+    private var lastEdit = Date.distantPast
     private var shifted = false
     private var numbers = false
 
@@ -33,6 +34,13 @@ final class KeyboardViewController: UIInputViewController {
         finishComposition()
         pasteButton?.setTitle("리뷰 붙여넣기", for: .normal)
         super.viewWillDisappear(animated)
+    }
+
+    // The host can report our own edits here, a moment late. Later changes are the user's.
+    // Raise the 0.5s threshold if a slow host splits syllables on a device.
+    override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
     private func renderKeys() {
@@ -135,11 +143,11 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         let proxy = textDocumentProxy
-        resetCompositionIfNeeded(proxy)
+        if composingDocument != proxy.documentIdentifier { finishComposition() }
+        let previous = composer.text
         let completed = composer.append(key)
-        if !completed.isEmpty { proxy.insertText(completed) }
         composingDocument = proxy.documentIdentifier
-        mark(composer.text, in: proxy)
+        replace(previous, with: completed + composer.text, in: proxy)
         if shifted {
             shifted = false
             renderKeys()
@@ -148,30 +156,24 @@ final class KeyboardViewController: UIInputViewController {
 
     private func deleteKey() {
         let proxy = textDocumentProxy
-        resetCompositionIfNeeded(proxy)
-        if composer.text.isEmpty {
+        if composingDocument != proxy.documentIdentifier { finishComposition() }
+        let previous = composer.text
+        if previous.isEmpty {
             proxy.deleteBackward()
         } else {
             composer.deleteLastKey()
-            mark(composer.text, in: proxy)
-            if composer.text.isEmpty { finishComposition() }
+            replace(previous, with: composer.text, in: proxy)
         }
     }
 
-    private func resetCompositionIfNeeded(_ proxy: UITextDocumentProxy) {
-        let marked = composer.text
-        if composingDocument != proxy.documentIdentifier ||
-            (!marked.isEmpty && proxy.documentContextBeforeInput?.hasSuffix(marked) == false) {
-            finishComposition()
-        }
-    }
-
-    private func mark(_ text: String, in proxy: UITextDocumentProxy) {
-        proxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+    // Marked text hides cursor moves from the keyboard, so the syllable is rewritten instead.
+    private func replace(_ previous: String, with text: String, in proxy: UITextDocumentProxy) {
+        if !previous.isEmpty { proxy.deleteBackward() }
+        if !text.isEmpty { proxy.insertText(text) }
+        lastEdit = Date()
     }
 
     private func finishComposition() {
-        if !composer.text.isEmpty { textDocumentProxy.unmarkText() }
         composer = HangulComposer()
         composingDocument = nil
     }
