@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/models/monthly_report.dart';
 import '../core/reply_icon.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 import '../history/widgets/reply_history_widgets.dart';
+import '../report/view_models/report_view_model.dart';
 import 'home_view_model.dart';
 import 'widgets/home_notice_section.dart';
 import 'widgets/home_usage_cards.dart';
@@ -25,7 +27,7 @@ class HomeScreen extends ConsumerWidget {
   final VoidCallback? onTicket;
   final VoidCallback? onNotification;
   final VoidCallback? onUsage;
-  final VoidCallback? onReport;
+  final ValueChanged<YearMonth>? onReport;
   final VoidCallback? onNoticeEdit;
   final VoidCallback? onKeyboardGuide;
   final Widget? notificationBadge;
@@ -34,6 +36,8 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final usageKey = GlobalKey();
     final home = ref.watch(homeSummaryProvider);
+    // 배너는 부가 안내이므로 조회 중이거나 실패하면 표시하지 않는다.
+    final report = ref.watch(reportBannerProvider).value;
     void pending() => showReplyToast(context, '준비 중인 기능이에요.');
     final name = home.storeName.trim();
     return ListView(
@@ -88,11 +92,16 @@ class HomeScreen extends ConsumerWidget {
                 refillDate: home.refillDate,
                 onUsage: onUsage ?? pending,
               ),
-              const SizedBox(height: 24),
-              _ReportBanner(
-                month: home.reportMonth,
-                onTap: onReport ?? pending,
-              ),
+              if (report != null) ...[
+                const SizedBox(height: 24),
+                _ReportBanner(
+                  month: report.month,
+                  onTap: () => switch (onReport) {
+                    final open? => open(report),
+                    null => pending(),
+                  },
+                ),
+              ],
             ],
           ),
         ),
