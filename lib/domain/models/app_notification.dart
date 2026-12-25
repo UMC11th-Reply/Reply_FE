@@ -45,7 +45,7 @@ enum NotificationGroup { today, previousWeek, older }
 class NotificationWindow {
   NotificationWindow(this.now) : today = koreaDate(now);
 
-  static const previousDays = 7;
+  static const recentDays = 7;
   final DateTime now;
   final DateTime today;
 
@@ -61,13 +61,17 @@ class NotificationWindow {
     if (item.occurredAt.isAfter(now) || date.isBefore(_firstDate)) return null;
     final days = today.difference(date).inDays;
     if (days == 0) return NotificationGroup.today;
-    if (days <= previousDays) return NotificationGroup.previousWeek;
+    // 오늘이 0일째이므로 최근 7일은 KST 기준 0~6일 전이다.
+    if (days < recentDays) return NotificationGroup.previousWeek;
     return NotificationGroup.older;
   }
 
-  // 배지와 모두 읽음은 현재 표시 기간의 미읽음 전체를 공유한다.
-  bool isVisibleUnread(AppNotification item) =>
-      item.unread && groupOf(item) != null;
+  bool isRecentUnread(AppNotification item) {
+    if (!item.unread) return false;
+    final group = groupOf(item);
+    return group == NotificationGroup.today ||
+        group == NotificationGroup.previousWeek;
+  }
 
   String timeLabel(AppNotification item) {
     final date = koreaDate(item.occurredAt);

@@ -21,7 +21,7 @@ final notificationsProvider =
 final hasUnreadNotificationsProvider = Provider.autoDispose((ref) {
   final items = ref.watch(notificationsProvider).value;
   final window = ref.watch(notificationWindowProvider);
-  return items?.any(window.isVisibleUnread) ?? false;
+  return items?.any(window.isRecentUnread) ?? false;
 });
 
 enum ReadResult { success, busy, failed }
@@ -41,7 +41,7 @@ class NotificationViewModel extends AsyncNotifier<List<AppNotification>> {
   Future<ReadResult> markAllRead() {
     final window = ref.read(notificationWindowProvider);
     final ids = state.requireValue
-        .where(window.isVisibleUnread)
+        .where(window.isRecentUnread)
         .map((e) => e.id)
         .toSet();
     return _save(ids, all: true);

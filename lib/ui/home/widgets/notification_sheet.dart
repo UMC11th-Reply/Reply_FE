@@ -286,7 +286,7 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
             switch (group) {
               NotificationGroup.today => '오늘',
               NotificationGroup.previousWeek =>
-                '이전 ${NotificationWindow.previousDays}일',
+                '이전 ${NotificationWindow.recentDays}일',
               NotificationGroup.older => '오래된 알림',
             },
             style: ReplyTextStyles.bodySMedium.copyWith(
