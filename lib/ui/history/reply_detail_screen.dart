@@ -21,6 +21,7 @@ class ReplyDetailScreen extends ConsumerStatefulWidget {
 class _DetailState extends ConsumerState<ReplyDetailScreen> {
   bool confirming = false;
   bool copying = false;
+  bool closing = false;
 
   Future<void> copy(String text) async {
     if (copying) return;
@@ -44,6 +45,7 @@ class _DetailState extends ConsumerState<ReplyDetailScreen> {
           .read(replyDeletionProvider.notifier)
           .deleteOne(widget.replyId);
       if (deleted && mounted && ModalRoute.isCurrentOf(context) == true) {
+        closing = true;
         Navigator.pop(context);
       }
     } catch (_) {
@@ -70,6 +72,8 @@ class _DetailState extends ConsumerState<ReplyDetailScreen> {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
                 child: record.when(
+                  // 삭제한 화면이 닫히는 동안 오류 문구가 보이지 않게 한다.
+                  skipError: closing,
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
                   error: (error, _) => ReplyLoadError(

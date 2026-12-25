@@ -108,6 +108,8 @@ class ReplyDeletion extends Notifier<bool> {
       if (!ref.mounted) return false;
       ref.invalidate(replyHistoryProvider);
       ref.invalidate(recentRepliesProvider);
+      // 삭제가 끝나기 전에 다시 연 상세에 지운 내용이 남지 않게 한다.
+      ref.invalidate(replyDetailProvider);
       ref.read(replyRevisionProvider.notifier).advance();
       return true;
     } finally {
