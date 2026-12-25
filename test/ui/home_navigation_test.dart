@@ -82,6 +82,25 @@ void main() {
     );
   }
 
+  testWidgets('홈·마이 내용이 하단 탭 뒤로 이어지고 마지막 내용은 가리지 않는다', (tester) async {
+    await openApp(tester, compact: false, repository: MockReplyRepository());
+    final list = find.byType(ListView);
+    expect(tester.getBottomRight(list).dy, 844);
+    await tester.tap(find.descendant(of: tabs, matching: find.text('마이')));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(list).dy, 844);
+    await tester.drag(list, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    final logout = find.text('로그아웃');
+    expect(
+      tester.getBottomRight(logout).dy,
+      lessThan(tester.getTopLeft(tabs).dy),
+    );
+    expect(logout.hitTestable(), findsOneWidget);
+    await tester.tap(find.descendant(of: tabs, matching: find.text('홈')));
+    await tester.pumpAndSettle();
+  });
+
   for (final compact in [false, true]) {
     testWidgets(
       '${compact ? "320×568 글자 2배" : "390×844"}에서 히스토리와 상세 복귀 시 탭 선택과 홈 스크롤을 유지한다',
