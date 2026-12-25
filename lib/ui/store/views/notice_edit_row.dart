@@ -6,7 +6,7 @@ import '../../core/reply_tokens.dart';
 /// 공지 편집 목록 한 줄 (13:14859).
 ///
 /// 왼쪽으로 밀면 손잡이 대신 [삭제]가 나오고, 오른쪽으로 밀면 돌아온다.
-class NoticeEditRow extends StatelessWidget {
+class NoticeEditRow extends StatefulWidget {
   const NoticeEditRow({
     super.key,
     required this.index,
@@ -19,11 +19,6 @@ class NoticeEditRow extends StatelessWidget {
     required this.onDelete,
   });
 
-  static const _deleteWidth = 72.0;
-  static const _iconExtent = 24.0;
-  static const _swipeVelocity = 100.0;
-  static const _swipeDuration = Duration(milliseconds: 200);
-
   final int index;
   final String content;
   final String period;
@@ -34,22 +29,50 @@ class NoticeEditRow extends StatelessWidget {
   final VoidCallback onDelete;
 
   @override
+  State<NoticeEditRow> createState() => _NoticeEditRowState();
+}
+
+class _NoticeEditRowState extends State<NoticeEditRow> {
+  static const _deleteWidth = 72.0;
+  static const _iconExtent = 24.0;
+  static const _swipeVelocity = 100.0;
+  static const _swipeDuration = Duration(milliseconds: 200);
+
+  /// 손가락을 따라 드러난 [삭제]의 너비. 밀고 있지 않으면 null이다.
+  double? _dragWidth;
+
+  double get _width => _dragWidth ?? (widget.isSwiped ? _deleteWidth : 0);
+
+  void _drag(DragUpdateDetails details) => setState(
+    () => _dragWidth = (_width - details.delta.dx).clamp(0, _deleteWidth),
+  );
+
+  // 빠르게 밀면 방향으로, 천천히 밀면 절반을 넘겼는지로 정한다.
+  void _endDrag(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final open = velocity.abs() > _swipeVelocity
+        ? velocity < 0
+        : _width > _deleteWidth / 2;
+    setState(() => _dragWidth = null);
+    widget.onSwiped(open);
+  }
+
+  @override
   Widget build(BuildContext context) => Material(
     color: ReplyColors.white,
     child: GestureDetector(
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (velocity.abs() > _swipeVelocity) onSwiped(velocity < 0);
-      },
+      onHorizontalDragUpdate: _drag,
+      onHorizontalDragEnd: _endDrag,
+      onHorizontalDragCancel: () => setState(() => _dragWidth = null),
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isSwiped)
+            if (widget.isSwiped)
               const SizedBox(width: ReplySpacing.s20)
             else
               ReorderableDelayedDragStartListener(
-                index: index,
+                index: widget.index,
                 child: const Padding(
                   padding: EdgeInsets.symmetric(horizontal: ReplySpacing.s12),
                   child: Image(
@@ -64,10 +87,12 @@ class NoticeEditRow extends StatelessWidget {
               child: Semantics(
                 button: true,
                 customSemanticsActions: {
-                  const CustomSemanticsAction(label: '삭제'): onDelete,
+                  const CustomSemanticsAction(label: '삭제'): widget.onDelete,
                 },
                 child: InkWell(
-                  onTap: isSwiped ? () => onSwiped(false) : onTap,
+                  onTap: widget.isSwiped
+                      ? () => widget.onSwiped(false)
+                      : widget.onTap,
                   child: Row(
                     children: [
                       Expanded(
@@ -80,13 +105,13 @@ class NoticeEditRow extends StatelessWidget {
                             spacing: ReplySpacing.s2,
                             children: [
                               Text(
-                                content,
+                                widget.content,
                                 style: ReplyTextStyles.bodyMMedium.copyWith(
                                   color: ReplyColors.black,
                                 ),
                               ),
                               Text(
-                                period,
+                                widget.period,
                                 style: ReplyTextStyles.caption.copyWith(
                                   color: ReplyColors.gray400,
                                 ),
@@ -95,7 +120,7 @@ class NoticeEditRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (isPinned && !isSwiped)
+                      if (widget.isPinned && !widget.isSwiped)
                         const Padding(
                           padding: EdgeInsets.only(left: ReplySpacing.s12),
                           child: Image(
@@ -112,12 +137,12 @@ class NoticeEditRow extends StatelessWidget {
               ),
             ),
             AnimatedContainer(
-              duration: _swipeDuration,
+              duration: _dragWidth == null ? _swipeDuration : Duration.zero,
               curve: Curves.easeOut,
-              width: isSwiped ? _deleteWidth : 0,
-              child: isSwiped
+              width: _width,
+              child: _width > 0
                   ? TextButton(
-                      onPressed: onDelete,
+                      onPressed: widget.onDelete,
                       style: TextButton.styleFrom(
                         padding: EdgeInsets.zero,
                         backgroundColor: ReplyColors.error,

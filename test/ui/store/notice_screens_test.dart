@@ -192,6 +192,26 @@ void main() {
     expect(find.text('공지 추가'), findsOneWidget);
   });
 
+  testWidgets('천천히 밀면 절반을 넘겼을 때만 삭제가 남고, 되돌리면 사라진다', (tester) async {
+    await _open(tester, repository);
+    Future<void> slide(double dx) async {
+      await tester.timedDrag(
+        find.text(_cookie),
+        Offset(dx, 0),
+        const Duration(seconds: 2),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await slide(-40);
+    expect(find.text('삭제'), findsNothing);
+    await slide(-100);
+    expect(find.text('삭제'), findsOneWidget);
+    await slide(100);
+    expect(find.text('삭제'), findsNothing);
+    expect(find.text(_cookie), findsOneWidget);
+  });
+
   testWidgets('손잡이를 꾹 눌러 순서를 바꾸고 고정 공지는 맨 위에 남는다', (tester) async {
     await _open(tester, repository);
     final gesture = await tester.startGesture(
