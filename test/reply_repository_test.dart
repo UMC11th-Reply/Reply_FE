@@ -70,7 +70,11 @@ void main() {
   });
 
   test('검색어 입력 중, 검색 결과, 다중 필터에서 전체 삭제를 거부한다', () async {
-    final c = ProviderContainer.test();
+    final c = ProviderContainer.test(
+      overrides: [
+        replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
+      ],
+    );
     c.listen(replyQueryProvider, (_, _) {});
     final deletion = c.read(replyDeletionProvider.notifier);
     final query = c.read(replyQueryProvider.notifier);

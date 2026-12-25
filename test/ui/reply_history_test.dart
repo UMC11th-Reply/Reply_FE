@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/mock_reply_repository.dart';
+import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/domain/models/reply_record.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_rows.dart';
@@ -16,6 +17,7 @@ import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/home/home_view_model.dart';
 import 'package:reply/ui/my/my_screen.dart';
+import 'package:reply/ui/report/view_models/report_view_model.dart';
 
 import 'core/widget_support.dart';
 
@@ -302,13 +304,15 @@ void main() {
             month: 1,
             remaining: 21,
             refillDate: '2월 1일',
-            reportMonth: 12,
             notices: <HomeNotice>[
               for (final name in ['첫째', '둘째', '셋째'])
                 (text: name, period: '1월 31일까지', pinned: false),
               (text: '고정 공지', period: null, pinned: true),
             ],
           )),
+          reportBannerProvider.overrideWithValue(
+            const AsyncData(YearMonth(2026, 12)),
+          ),
         ],
         child: MaterialApp(
           theme: buildReplyTheme(),
@@ -317,7 +321,7 @@ void main() {
               onTicket: () => calls.add('크레딧'),
               onNotification: () => calls.add('알림'),
               onUsage: () => calls.add('사용량'),
-              onReport: () => calls.add('리포트'),
+              onReport: (month) => calls.add('$month 리포트'),
               onNoticeEdit: () => calls.add('편집'),
             ),
           ),
@@ -338,7 +342,7 @@ void main() {
     await tap(t, '남은 AI 답글');
     await tap(t, '12월 리포트가 도착했어요');
     await tap(t, '편집');
-    expect(calls, ['크레딧', '알림', '사용량', '리포트', '편집']);
+    expect(calls, ['크레딧', '알림', '사용량', '2026-12 리포트', '편집']);
   });
 
   testWidgets('마이 탭의 연결 지점에서 공용 히스토리를 열고 마이로 복귀', (t) async {
