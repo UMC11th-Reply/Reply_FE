@@ -55,6 +55,7 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
     draft: ref.watch(storeMenuViewModelProvider),
     onRetry: () => ref.invalidate(storeMenuViewModelProvider),
     onSave: _save,
+    hasPendingInput: _input.text.trim().isNotEmpty,
     builder: (context, menus) => _MenuForm(
       menus: menus,
       input: _input,
@@ -64,9 +65,7 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
         // 이어서 여러 메뉴를 적을 수 있게 키보드를 닫지 않는다.
         if (_add(name)) _focus.requestFocus();
       },
-      onInputChanged: () {
-        if (_error != null) setState(() => _error = null);
-      },
+      onInputChanged: () => setState(() => _error = null),
       onRemove: _viewModel.remove,
     ),
   );

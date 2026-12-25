@@ -117,6 +117,11 @@ void main() {
       await tester.tap(find.text('저장'));
       await tester.pump();
       expect(_button(tester, '저장').onPressed, isNull);
+      await tester.tap(find.byType(TextField), warnIfMissed: false);
+      await tester.tap(find.text('한식'), warnIfMissed: false);
+      await tester.pump();
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      expect(_selected(tester, '한식'), isFalse);
       await tester.pumpAndSettle();
       expect(repository.saveCount, 1);
       expect(find.textContaining('저장하지 못했어요'), findsOneWidget);
@@ -185,6 +190,22 @@ void main() {
       await tester.enterText(find.byType(TextField), '가' * 25);
       await tester.pump();
       expect(find.text('20/20'), findsOneWidget);
+    });
+
+    testWidgets('추가하지 않은 메뉴가 입력칸에 있으면 나갈 때 확인한다', (tester) async {
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.enterText(find.byType(TextField), '유자차');
+      await tester.pump();
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('계속 수정하기'));
+      await tester.pumpAndSettle();
+      expect(find.text('유자차'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreMenuScreen), findsNothing);
     });
 
     testWidgets('입력칸에 남은 메뉴도 함께 저장하고, 중복이면 저장하지 않는다', (tester) async {

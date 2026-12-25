@@ -50,11 +50,14 @@ class OnboardingStoreScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: _titleBottomGap),
-                    StoreProfileForm(
-                      profile: draft?.value ?? const StoreProfile(),
-                      onNameChanged: viewModel.changeName,
-                      onCategorySelected: viewModel.selectCategory,
-                      onAppToggled: viewModel.toggleApp,
+                    StoreFormLock(
+                      locked: draft?.isSaving ?? false,
+                      child: StoreProfileForm(
+                        profile: draft?.value ?? const StoreProfile(),
+                        onNameChanged: viewModel.changeName,
+                        onCategorySelected: viewModel.selectCategory,
+                        onAppToggled: viewModel.toggleApp,
+                      ),
                     ),
                   ],
                 ),

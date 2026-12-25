@@ -22,6 +22,7 @@ class StoreFormScaffold<T> extends StatelessWidget {
     required this.onRetry,
     required this.onSave,
     required this.builder,
+    this.hasPendingInput = false,
   });
 
   final String title;
@@ -29,6 +30,9 @@ class StoreFormScaffold<T> extends StatelessWidget {
   final VoidCallback onRetry;
   final Future<bool> Function() onSave;
   final Widget Function(BuildContext context, T value) builder;
+
+  /// 입력칸에 적었지만 아직 값에 넣지 않은 내용이 있으면 true.
+  final bool hasPendingInput;
 
   Future<void> _save(BuildContext context) async {
     FocusScope.of(context).unfocus();
@@ -46,7 +50,7 @@ class StoreFormScaffold<T> extends StatelessWidget {
   Future<void> _back(BuildContext context) async {
     final value = draft.value;
     if (value != null && value.isSaving) return;
-    if (value != null && value.isDirty) {
+    if (value != null && (value.isDirty || hasPendingInput)) {
       FocusScope.of(context).unfocus();
       final leave = await showDialog<bool>(
         context: context,
@@ -68,7 +72,9 @@ class StoreFormScaffold<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = draft.value;
     return PopScope(
-      canPop: value == null || !(value.isDirty || value.isSaving),
+      canPop:
+          value == null ||
+          !(value.isDirty || value.isSaving || hasPendingInput),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back(context);
       },
@@ -88,7 +94,10 @@ class StoreFormScaffold<T> extends StatelessWidget {
                       ReplySpacing.s20,
                       ReplySpacing.s24,
                     ),
-                    child: builder(context, value.value),
+                    child: StoreFormLock(
+                      locked: value.isSaving,
+                      child: builder(context, value.value),
+                    ),
                   ),
                   AsyncError() => _LoadFailure(onRetry: onRetry),
                   _ => const Center(
@@ -122,6 +131,19 @@ class StoreFormScaffold<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 저장하는 동안 입력을 막아 화면의 값과 저장하는 값이 달라지지 않게 한다.
+class StoreFormLock extends StatelessWidget {
+  const StoreFormLock({super.key, required this.locked, required this.child});
+  final bool locked;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AbsorbPointer(
+    absorbing: locked,
+    child: ExcludeFocus(excluding: locked, child: child),
+  );
 }
 
 /// 화면 아래에 고정하는 버튼 영역. 저장 실패 문구를 버튼 위에 보여 준다.
