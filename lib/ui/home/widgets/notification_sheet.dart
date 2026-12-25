@@ -62,7 +62,12 @@ Future<void> showNotificationSheet(
       if (month != null && onOpenReport != null) return onOpenReport(month);
     case NotificationType.noticeExpired:
       if (onNoticeEdit != null) return onNoticeEdit();
-    case NotificationType.adReward || NotificationType.monthlyRefill:
+    case NotificationType.serviceNotice:
+      return;
+    case NotificationType.adReward ||
+        NotificationType.monthlyRefill ||
+        NotificationType.creditLow ||
+        NotificationType.creditExhausted:
       if (onShowUsage != null) return onShowUsage();
   }
   ScaffoldMessenger.of(context).showSnackBar(
@@ -125,7 +130,9 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
     final vm = ref.read(notificationsProvider.notifier);
     final result = await (item == null ? vm.markAllRead() : vm.markRead(item));
     if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
-    if (item != null && result == ReadResult.success) {
+    if (item != null &&
+        item.type != NotificationType.serviceNotice &&
+        result == ReadResult.success) {
       Navigator.pop(context, item);
       return;
     }

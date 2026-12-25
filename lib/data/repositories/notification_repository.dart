@@ -53,6 +53,27 @@ class MockNotificationRepository implements NotificationRepository {
         readAt: yesterday,
       ),
       AppNotification(
+        id: 'service',
+        type: NotificationType.serviceNotice,
+        title: '서비스 점검 안내',
+        description: '점검 중에는 일부 기능을 이용하기 어려울 수 있어요.',
+        occurredAt: now.subtract(const Duration(days: 2)),
+      ),
+      AppNotification(
+        id: 'exhausted',
+        type: NotificationType.creditExhausted,
+        title: 'AI 답글을 모두 사용했어요',
+        description: '남은 AI 답글은 0회예요.',
+        occurredAt: now.subtract(const Duration(days: 3)),
+      ),
+      AppNotification(
+        id: 'low',
+        type: NotificationType.creditLow,
+        title: 'AI 답글이 3회 남았어요',
+        description: '홈에서 남은 AI 답글 횟수를 확인해 보세요.',
+        occurredAt: now.subtract(const Duration(days: 4)),
+      ),
+      AppNotification(
         id: 'refill',
         type: NotificationType.monthlyRefill,
         title: '${today.month}월 AI 답글 30회가 채워졌어요',

@@ -20,8 +20,12 @@ class NotificationItem extends StatelessWidget {
     final unread = item.unread;
     final icon = switch (item.type) {
       NotificationType.monthlyReport => 'report',
-      NotificationType.noticeExpired => 'megaphone',
-      NotificationType.adReward || NotificationType.monthlyRefill => 'refill',
+      NotificationType.noticeExpired ||
+      NotificationType.serviceNotice => 'megaphone',
+      NotificationType.adReward ||
+      NotificationType.monthlyRefill ||
+      NotificationType.creditLow ||
+      NotificationType.creditExhausted => 'refill',
     };
     return Semantics(
       button: true,

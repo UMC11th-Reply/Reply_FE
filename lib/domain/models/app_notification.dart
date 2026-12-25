@@ -1,6 +1,14 @@
 import 'dart:math' as math;
 
-enum NotificationType { monthlyReport, adReward, noticeExpired, monthlyRefill }
+enum NotificationType {
+  monthlyReport,
+  adReward,
+  noticeExpired,
+  monthlyRefill,
+  creditLow,
+  creditExhausted,
+  serviceNotice,
+}
 
 class AppNotification {
   const AppNotification({

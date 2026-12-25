@@ -399,7 +399,17 @@ void main() {
 
   testWidgets('혼합 읽음 상태, 리포트 연월 전달, 재진입 및 전체 읽음', (t) async {
     final months = <DateTime>[];
-    final repo = MockNotificationRepository.sample(now);
+    final records = await MockNotificationRepository.sample(now).fetch();
+    final repo = MockNotificationRepository(
+      records
+          .where(
+            (item) =>
+                item.type == NotificationType.monthlyReport ||
+                item.type == NotificationType.adReward ||
+                !item.unread,
+          )
+          .toList(),
+    );
     await launch(t, repo, report: months.add);
     expect(t.getSize(find.byType(NotificationBadge)), const Size.square(8));
     await open(t);
@@ -443,7 +453,17 @@ void main() {
     for (final id in ['reward', 'notice', 'refill']) {
       await open(t);
       await drag(t, find.text('알림'), -230);
-      await tap(t, find.byKey(ValueKey(id)));
+      final row = find.byKey(ValueKey(id));
+      await t.scrollUntilVisible(
+        row,
+        200,
+        scrollable: find.descendant(
+          of: list,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await t.pumpAndSettle();
+      await tap(t, row);
     }
     expect(visits, ['usage', 'notice', 'usage']);
     expect(repo.requests, 1);
