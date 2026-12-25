@@ -22,6 +22,7 @@ class _FakeNoticeRepository extends MockNoticeRepository {
   _FakeNoticeRepository() : super(_today);
   bool failFetch = false;
   bool failSave = false;
+  Duration saveDelay = Duration.zero;
 
   @override
   Future<NoticeBoard> fetch() {
@@ -30,7 +31,8 @@ class _FakeNoticeRepository extends MockNoticeRepository {
   }
 
   @override
-  Future<void> save(NoticeBoard board) {
+  Future<void> save(NoticeBoard board) async {
+    if (saveDelay > Duration.zero) await Future<void>.delayed(saveDelay);
     if (failSave) throw Exception('저장 실패');
     return super.save(board);
   }
@@ -237,6 +239,28 @@ void main() {
     await _tap(tester, find.byType(NoticeSwitch));
     expect(isOn(), isFalse);
     expect(find.textContaining('바꾸지 못했어요'), findsOneWidget);
+  });
+
+  testWidgets('저장하는 동안에는 내용과 고정을 바꿀 수 없다', (tester) async {
+    repository
+      ..failSave = true
+      ..saveDelay = const Duration(milliseconds: 100);
+    await _open(tester, repository);
+    await _tap(tester, find.text(_cookie));
+    await tester.enterText(find.byType(TextField), '바꾼 내용');
+    await tester.pump();
+    await tester.tap(find.text('변경 사항 저장'));
+    await tester.pump();
+    await tester.tap(find.byType(TextField), warnIfMissed: false);
+    await tester.tap(find.byType(NoticeSwitch), warnIfMissed: false);
+    await tester.pump();
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('저장하지 못했어요'), findsOneWidget);
+    expect(
+      tester.widget<NoticeSwitch>(find.byType(NoticeSwitch)).value,
+      isFalse,
+    );
   });
 
   testWidgets('저장에 실패하면 입력을 남기고, 나갈 때 확인한다', (tester) async {

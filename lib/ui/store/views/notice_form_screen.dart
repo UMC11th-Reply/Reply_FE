@@ -174,46 +174,55 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
             ReplySpacing.s20,
             ReplySpacing.s24,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: ReplySpacing.s24,
-            children: [
-              NoticeToggleRow(
-                title: '맨 위에 고정하기',
-                description: '고정하면 끝나는 날 없이 계속 들어가요',
-                value: state.isPinned,
-                onChanged: viewModel.changePinned,
-              ),
-              _Section(
-                label: '공지 내용',
-                child: ReplyInputField(
-                  controller: _content,
-                  placeholder: '답글 끝에 넣을 내용을 적어 주세요',
-                  maxLength: noticeMaxLength,
-                  maxLines: null,
-                  onChanged: viewModel.changeContent,
-                ),
-              ),
-              if (!state.isPinned)
-                _Section(
-                  label: '끝나는 날',
-                  error: state.isEndDatePast ? '오늘이나 그 뒤의 날짜를 골라 주세요' : null,
-                  child: _DateField(
-                    date: state.endDate,
-                    isActive: _isPickingDate,
-                    onPressed: _pickDate,
+          // 저장하는 동안 입력을 막아 화면의 값과 저장하는 값이 달라지지 않게 한다.
+          child: AbsorbPointer(
+            absorbing: state.isSaving,
+            child: ExcludeFocus(
+              excluding: state.isSaving,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: ReplySpacing.s24,
+                children: [
+                  NoticeToggleRow(
+                    title: '맨 위에 고정하기',
+                    description: '고정하면 끝나는 날 없이 계속 들어가요',
+                    value: state.isPinned,
+                    onChanged: viewModel.changePinned,
                   ),
-                ),
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  child: ReplyButton.text(
-                    label: '공지 삭제하기',
-                    onPressed: state.isSaving ? null : _delete,
+                  _Section(
+                    label: '공지 내용',
+                    child: ReplyInputField(
+                      controller: _content,
+                      placeholder: '답글 끝에 넣을 내용을 적어 주세요',
+                      maxLength: noticeMaxLength,
+                      maxLines: null,
+                      onChanged: viewModel.changeContent,
+                    ),
                   ),
-                ),
+                  if (!state.isPinned)
+                    _Section(
+                      label: '끝나는 날',
+                      error: state.isEndDatePast
+                          ? '오늘이나 그 뒤의 날짜를 골라 주세요'
+                          : null,
+                      child: _DateField(
+                        date: state.endDate,
+                        isActive: _isPickingDate,
+                        onPressed: _pickDate,
+                      ),
+                    ),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: ReplyButton.text(
+                        label: '공지 삭제하기',
+                        onPressed: state.isSaving ? null : _delete,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
