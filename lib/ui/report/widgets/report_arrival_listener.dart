@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../domain/models/monthly_report.dart';
 import '../../core/reply_feedback.dart';
@@ -24,30 +25,54 @@ class ReportArrivalListener extends ConsumerStatefulWidget {
 
 class _ArrivalState extends ConsumerState<ReportArrivalListener> {
   late final AppLifecycleListener _lifecycle;
+  GoRouterDelegate? _routes;
   bool _checking = false;
 
   @override
   void initState() {
     super.initState();
     // 앱을 종료하지 않고 달이 바뀐 뒤 돌아온 경우에도 확인한다.
-    _lifecycle = AppLifecycleListener(onResume: _check);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+    _lifecycle = AppLifecycleListener(
+      // 복귀 알림이 모두 전달되어 이번 달이 갱신된 뒤에 확인한다.
+      onResume: () => scheduleMicrotask(() {
+        if (!mounted) return;
+        ref.read(reportArrivalProvider).retryFailed();
+        _check();
+      }),
+    );
+    _checkAfterFrame();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 다른 화면 위에서 건너뛴 확인은 홈으로 돌아올 때 다시 한다.
+    final routes = GoRouter.maybeOf(context)?.routerDelegate;
+    if (routes == _routes) return;
+    _routes?.removeListener(_checkAfterFrame);
+    _routes = routes?..addListener(_checkAfterFrame);
+  }
+
+  void _checkAfterFrame() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+
+  @override
   void dispose() {
+    _routes?.removeListener(_checkAfterFrame);
     _lifecycle.dispose();
     super.dispose();
   }
 
   Future<void> _check() async {
     if (_checking || !mounted) return;
+    // 다른 화면이나 팝업이 위에 있으면 다음 홈 진입 때 알린다.
+    if (Navigator.of(context, rootNavigator: true).canPop()) return;
     _checking = true;
     try {
       final arrival = ref.read(reportArrivalProvider);
       final month = await arrival.pending();
       if (month == null || !mounted) return;
-      // 다른 화면이나 팝업이 위에 있으면 다음 홈 진입 때 알린다.
+      // 확인하는 동안 다른 화면이 열렸을 수 있다.
       if (Navigator.of(context, rootNavigator: true).canPop()) return;
       final opened = showDialog<bool>(
         context: context,
@@ -82,5 +107,8 @@ class _ArrivalState extends ConsumerState<ReportArrivalListener> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    ref.listen(reportMonthProvider, (_, _) => _checkAfterFrame());
+    return widget.child;
+  }
 }

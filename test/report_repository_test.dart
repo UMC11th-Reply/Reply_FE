@@ -47,6 +47,8 @@ MockReportRepository reports(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   // 한국 시간 2027년 1월 5일.
   DateTime january() => DateTime.utc(2027, 1, 5);
 
