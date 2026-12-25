@@ -397,6 +397,117 @@ void main() {
     expect((await repo.fetch()).last.unread, isFalse);
   });
 
+  for (final compact in [false, true]) {
+    testWidgets('알림 7종의 제목·설명·아이콘과 모두 읽음 (작은 화면 및 2배 확대: $compact)', (t) async {
+      const icons = {
+        NotificationType.monthlyReport: 'report',
+        NotificationType.adReward: 'refill',
+        NotificationType.monthlyRefill: 'refill',
+        NotificationType.noticeExpired: 'megaphone',
+        NotificationType.creditLow: 'refill',
+        NotificationType.creditExhausted: 'refill',
+        NotificationType.serviceNotice: 'megaphone',
+      };
+      final repo = MockNotificationRepository.sample(now);
+      final items = [...await repo.fetch()]
+        ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+      expect(
+        items.map((e) => e.type),
+        unorderedEquals(NotificationType.values),
+      );
+      await launch(
+        t,
+        repo,
+        size: compact ? const Size(320, 568) : const Size(390, 844),
+        scale: compact ? 2 : 1,
+      );
+      expect(badge, findsOneWidget);
+      await open(t);
+      await drag(t, find.text('알림'), -240);
+      final scrollable = find.descendant(
+        of: list,
+        matching: find.byType(Scrollable),
+      );
+      for (final item in items) {
+        final row = find.byKey(ValueKey(item.id));
+        await t.scrollUntilVisible(row, 160, scrollable: scrollable);
+        await t.pumpAndSettle();
+        expect(
+          find.descendant(of: row, matching: find.text(item.title)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: row, matching: find.text(item.description)),
+          findsOneWidget,
+        );
+        final image = t.widget<Image>(
+          find.descendant(of: row, matching: find.byType(Image)),
+        );
+        expect(
+          (image.image as AssetImage).assetName,
+          'assets/ui/notification_${icons[item.type]}.png',
+        );
+      }
+      await tap(t, all);
+      expect(t.widget<ReplyButton>(all).onPressed, isNull);
+      expect((await repo.fetch()).every((e) => !e.unread), isTrue);
+      await drag(t, find.text('알림'), 240);
+      await t.tapAt(const Offset(10, 90));
+      await t.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(badge, findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final type in [
+    NotificationType.creditLow,
+    NotificationType.creditExhausted,
+    NotificationType.serviceNotice,
+  ]) {
+    testWidgets('$type 개별 읽음 후 배지와 이동 대상이 일치하며 다시 눌러도 중복 전송하지 않는다', (t) async {
+      final item = (await MockNotificationRepository.sample(
+        now,
+      ).fetch()).singleWhere((e) => e.type == type);
+      final repo = _Repo([item]);
+      final visits = <String>[];
+      await launch(
+        t,
+        repo,
+        report: (_) => visits.add('report'),
+        notice: () => visits.add('notice'),
+        usage: () => visits.add('usage'),
+      );
+      expect(badge, findsOneWidget);
+      await open(t);
+      for (var i = 0; i < 2; i++) {
+        await tap(t, find.text(item.title));
+        expect(repo.requests, 1);
+        expect((await repo.fetch()).single.unread, isFalse);
+        if (type == NotificationType.serviceNotice) {
+          expect(sheet, findsOneWidget);
+          expect(visits, isEmpty);
+          expect(find.byType(SnackBar), findsNothing);
+          expect(
+            t
+                .widget<NotificationItem>(find.byType(NotificationItem))
+                .item
+                .unread,
+            isFalse,
+          );
+          expect(t.widget<ReplyButton>(all).onPressed, isNull);
+          await t.tapAt(const Offset(10, 120));
+          await t.pumpAndSettle();
+        } else {
+          expect(visits, List.filled(i + 1, 'usage'));
+        }
+        expect(sheet, findsNothing);
+        expect(badge, findsNothing);
+        if (i == 0) await open(t);
+      }
+    });
+  }
+
   testWidgets('혼합 읽음 상태, 리포트 연월 전달, 재진입 및 전체 읽음', (t) async {
     final months = <DateTime>[];
     final records = await MockNotificationRepository.sample(now).fetch();
