@@ -27,6 +27,9 @@ final _router = GoRouter(
     ),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
+        // 하단 탭이 내용 위에 떠 있도록 본문을 화면 끝까지 넓힌다.
+        // 탭 높이는 MediaQuery의 아래쪽 padding으로 각 화면에 전달된다.
+        extendBody: true,
         body: SafeArea(bottom: false, child: child),
         bottomNavigationBar: SafeArea(
           top: false,

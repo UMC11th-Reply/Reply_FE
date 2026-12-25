@@ -35,7 +35,10 @@ class HomeScreen extends ConsumerWidget {
     void pending() => showReplyToast(context, '준비 중인 기능이에요.');
     final name = home.storeName.trim();
     return ListView(
-      padding: const EdgeInsets.only(top: 8, bottom: 40),
+      padding: EdgeInsets.only(
+        top: 8,
+        bottom: 40 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),

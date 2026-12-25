@@ -47,7 +47,9 @@ class MyScreen extends ConsumerWidget {
         ReplyAppBar.title(title: '마이', onSettings: onSettings),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: ReplySpacing.s16),
+            padding: EdgeInsets.only(
+              bottom: ReplySpacing.s16 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(
