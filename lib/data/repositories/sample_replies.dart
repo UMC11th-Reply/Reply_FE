@@ -24,7 +24,7 @@ class SampleReplies {
 }
 
 MockReportEntry _recentEntry(ReplyRecord record) => switch (record.id) {
-  'sample-1' => MockReportEntry(record, goodMenus: const ['라떼']),
+  'sample-1' => MockReportEntry(record, goodMenus: const ['라떼', '초코 쿠키']),
   'sample-2' => MockReportEntry(record, issues: const ['포장']),
   'sample-3' => MockReportEntry(record, requests: const ['아이스 음료 얼음 적게']),
   'sample-4' => MockReportEntry(record, issues: const ['위생']),
@@ -43,7 +43,10 @@ List<MockReportEntry> _pastEntries(YearMonth latest) => [
     goodMenus: {'라떼': 9, '초코 쿠키': 6, '치즈 케이크': 4},
     badMenus: {'라떼': 1, '치즈 케이크': 2},
     requests: {'아이스 음료 얼음 적게': 3, '포크 넣어 주세요': 2, '빨대는 빼 주세요': 1},
-    quotes: {26: '라떼가 진하고 쿠키도 너무 맛있었어요!', 14: '포장이 깔끔하고 케이크가 촉촉해요. 또 시킬게요.'},
+    quotes: {
+      26: ('라떼가 진하고 쿠키도 너무 맛있었어요!', ['라떼', '초코 쿠키']),
+      14: ('포장이 깔끔하고 케이크가 촉촉해요. 또 시킬게요.', ['치즈 케이크']),
+    },
   ),
   ..._monthEntries(
     latest.previous,
@@ -55,7 +58,9 @@ List<MockReportEntry> _pastEntries(YearMonth latest) => [
     goodMenus: {'라떼': 8, '초코 쿠키': 5, '치즈 케이크': 3},
     badMenus: {'초코 쿠키': 1},
     requests: {'아이스 음료 얼음 적게': 2, '포크 넣어 주세요': 1},
-    quotes: {21: '쿠키가 바삭하고 라떼랑 잘 어울려요.'},
+    quotes: {
+      21: ('쿠키가 바삭하고 라떼랑 잘 어울려요.', ['라떼', '초코 쿠키']),
+    },
   ),
   ..._monthEntries(
     latest.previous.previous,
@@ -67,7 +72,9 @@ List<MockReportEntry> _pastEntries(YearMonth latest) => [
     goodMenus: {'라떼': 6, '치즈 케이크': 4},
     badMenus: {'라떼': 1},
     requests: {'빨대는 빼 주세요': 2},
-    quotes: {18: '치즈 케이크가 부드러워서 자주 주문해요.'},
+    quotes: {
+      18: ('치즈 케이크가 부드러워서 자주 주문해요.', ['치즈 케이크']),
+    },
   ),
 ];
 
@@ -114,16 +121,29 @@ List<MockReportEntry> _monthEntries(
   required Map<String, int> goodMenus,
   required Map<String, int> badMenus,
   required Map<String, int> requests,
-  required Map<int, String> quotes,
+  required Map<int, (String, List<String>)> quotes,
 }) {
   final quoteList = quotes.entries.toList();
   final unhappy = complaint + severe;
+  // 인용문에 나온 메뉴를 먼저 배정하고 남은 언급 수만 다른 칭찬에 나눈다.
+  final otherMenus = {
+    for (final MapEntry(:key, :value) in goodMenus.entries)
+      key:
+          value - quotes.values.where((quote) => quote.$2.contains(key)).length,
+  };
   MockReportEntry entry(ReplyFilter situation, int index, {int? group}) {
     final isPraise = situation == ReplyFilter.praise;
     final quote = isPraise && index < quoteList.length
         ? quoteList[index]
         : null;
-    final good = isPraise ? _share(goodMenus, index, praise) : <String>[];
+    final good = !isPraise
+        ? <String>[]
+        : quote?.value.$2 ??
+              _share(
+                otherMenus,
+                index - quoteList.length,
+                praise - quoteList.length,
+              );
     final issue = group == null ? <String>[] : _share(issues, group, unhappy);
     final bad = group == null ? <String>[] : _share(badMenus, group, unhappy);
     final wanted = situation == ReplyFilter.request
@@ -150,7 +170,7 @@ List<MockReportEntry> _monthEntries(
           _ => 1,
         },
         review:
-            quote?.value ??
+            quote?.value.$1 ??
             _review(good: good, issues: issue, bad: bad, requests: wanted),
         reply: switch (situation) {
           ReplyFilter.praise => '맛있게 드셔 주셔서 감사해요. 다음에도 정성껏 준비할게요.',

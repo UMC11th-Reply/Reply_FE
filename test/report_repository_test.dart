@@ -171,6 +171,25 @@ void main() {
     expect(report.improvement!.suggestedNotice.length, lessThanOrEqualTo(40));
   });
 
+  test('인용한 칭찬에는 원문에 나온 메뉴만 연결한다', () {
+    final quoted = SampleReplies(DateTime.utc(2026, 12, 20)).entries
+        .where((entry) => entry.quoted);
+    expect(quoted, hasLength(4));
+    for (final entry in quoted) {
+      for (final (menu, word) in [
+        ('라떼', '라떼'),
+        ('초코 쿠키', '쿠키'),
+        ('치즈 케이크', '케이크'),
+      ]) {
+        expect(
+          entry.goodMenus.contains(menu),
+          entry.record.review.contains(word),
+          reason: '${entry.record.review} $menu',
+        );
+      }
+    }
+  });
+
   test('월초에 최근 예시가 지난달로 넘어가도 문구의 건수가 집계와 같다', () async {
     // 한국 시간 2027년 1월 1일 09:00. 연도와 월이 함께 바뀐 직후다.
     DateTime now() => DateTime.utc(2027);
