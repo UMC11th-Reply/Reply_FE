@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/mock_reply_repository.dart';
 import '../../data/repositories/reply_repository.dart';
+import '../../data/repositories/sample_replies_provider.dart';
 import '../../domain/models/reply_record.dart';
 
 final replyRepositoryProvider = Provider<ReplyRepository>(
-  (ref) => MockReplyRepository(),
+  (ref) =>
+      MockReplyRepository(records: ref.watch(sampleRepliesProvider).records),
 );
 
 final replyQueryProvider =
@@ -63,6 +65,24 @@ final recentRepliesProvider = FutureProvider.autoDispose(
   retry: (_, _) => null,
 );
 
+/// 삭제에 성공할 때만 바뀐다. 답글을 집계하는 화면이 구독해 다시 조회한다.
+final replyRevisionProvider = NotifierProvider<ReplyRevision, int>(
+  ReplyRevision.new,
+);
+
+class ReplyRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+  void advance() => state++;
+}
+
+/// 검색과 필터에 관계없이 남아 있는 전체 기록 수.
+final replyCountProvider = FutureProvider.autoDispose((ref) async {
+  ref.watch(replyRevisionProvider);
+  final records = await ref.watch(replyRepositoryProvider).fetchReplies();
+  return records.length;
+}, retry: (_, _) => null);
+
 final replyDeletionProvider = NotifierProvider<ReplyDeletion, bool>(
   ReplyDeletion.new,
 );
@@ -88,6 +108,9 @@ class ReplyDeletion extends Notifier<bool> {
       if (!ref.mounted) return false;
       ref.invalidate(replyHistoryProvider);
       ref.invalidate(recentRepliesProvider);
+      // 삭제가 끝나기 전에 다시 연 상세에 지운 내용이 남지 않게 한다.
+      ref.invalidate(replyDetailProvider);
+      ref.read(replyRevisionProvider.notifier).advance();
       return true;
     } finally {
       if (ref.mounted) state = false;
