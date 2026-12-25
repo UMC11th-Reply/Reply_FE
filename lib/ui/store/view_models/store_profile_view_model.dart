@@ -10,8 +10,10 @@ class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
       ref.watch(storeRepositoryProvider).fetchProfile();
 
   @override
-  Future<void> persist(StoreProfile value) =>
-      ref.read(storeRepositoryProvider).saveProfile(value);
+  Future<void> persist(StoreProfile value) async {
+    await ref.read(storeRepositoryProvider).saveProfile(value);
+    if (ref.mounted) ref.invalidate(storeNameProvider);
+  }
 
   @override
   StoreProfile normalize(StoreProfile value) =>
@@ -40,6 +42,12 @@ class OnboardingStoreViewModel extends StoreProfileViewModel {
   @override
   Future<StoreProfile> load() async => const StoreProfile();
 }
+
+/// 홈과 마이에 보여 줄 저장된 가게 이름. 고치는 중인 값은 섞이지 않는다.
+final storeNameProvider = FutureProvider<String>(
+  (ref) async => (await ref.watch(storeRepositoryProvider).fetchProfile()).name,
+  retry: (_, _) => null,
+);
 
 final storeProfileViewModelProvider =
     AsyncNotifierProvider.autoDispose<

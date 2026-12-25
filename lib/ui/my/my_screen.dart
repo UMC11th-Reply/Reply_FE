@@ -5,6 +5,7 @@ import '../core/reply_buttons.dart';
 import '../core/reply_icon.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
+import '../store/view_models/store_profile_view_model.dart';
 import '../tone/view_models/tone_view_model.dart';
 
 enum MyDestination {
@@ -25,7 +26,7 @@ class MyScreen extends ConsumerWidget {
     super.key,
     required this.onSettings,
     this.destinations = const {},
-    this.storeName = '리플리 카페',
+    this.storeName,
     this.toneSummary,
     this.templateSummary = '4개 카테고리',
     this.reportSummary = '최근 3개월',
@@ -34,7 +35,7 @@ class MyScreen extends ConsumerWidget {
 
   final VoidCallback onSettings;
   final Map<MyDestination, VoidCallback> destinations;
-  final String storeName;
+  final String? storeName;
   final String? toneSummary;
   final String templateSummary;
   final String reportSummary;
@@ -42,6 +43,8 @@ class MyScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final storeName =
+        this.storeName ?? ref.watch(storeNameProvider).value ?? '';
     return Column(
       children: [
         ReplyAppBar.title(title: '마이', onSettings: onSettings),

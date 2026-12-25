@@ -272,4 +272,39 @@ void main() {
     await tester.tap(find.text('홈'));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('저장한 가게 이름만 마이와 홈에 보인다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeRepositoryProvider.overrideWithValue(repository)],
+        child: const ReplyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('리플리 카페 사장님,'), findsOneWidget);
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('가게 프로필 수정'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '버린 이름');
+    await tester.pump();
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('나가기'));
+    await tester.pumpAndSettle();
+    expect(find.text('리플리 카페'), findsOneWidget);
+
+    await tester.tap(find.text('가게 프로필 수정'));
+    await tester.pumpAndSettle();
+    expect(find.text('버린 이름'), findsNothing);
+    await tester.enterText(find.byType(TextField), '새 가게');
+    await tester.pump();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(find.text('새 가게'), findsOneWidget);
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+    expect(find.text('새 가게 사장님,'), findsOneWidget);
+  });
 }
