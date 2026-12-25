@@ -1,19 +1,56 @@
 import 'package:flutter/material.dart';
 
 import '../core/reply_card.dart';
+import '../core/reply_icon.dart';
 import '../core/reply_theme.dart';
+import 'widgets/notification_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final usage = GlobalKey();
     final text = Theme.of(context).textTheme;
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text('Reply', style: text.titleLarge?.copyWith(color: replyPrimary)),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Reply',
+                style: text.titleLarge?.copyWith(color: replyPrimary),
+              ),
+            ),
+            Stack(
+              children: [
+                IconButton(
+                  tooltip: '알림',
+                  icon: const ReplyIcon(ReplyGlyph.bell),
+                  onPressed: () => showNotificationSheet(
+                    context,
+                    onShowUsage: () {
+                      final target = usage.currentContext;
+                      if (target != null) {
+                        Scrollable.ensureVisible(
+                          target,
+                          duration: const Duration(milliseconds: 250),
+                        );
+                      }
+                    },
+                  ),
+                ),
+                const Positioned(
+                  top: 2,
+                  right: 2,
+                  child: IgnorePointer(child: NotificationBadge()),
+                ),
+              ],
+            ),
+          ],
+        ),
         const SizedBox(height: 24),
         Text('사장님,', style: text.bodyMedium),
         Text('오늘도 답글 걱정 없이!', style: text.titleLarge),
@@ -22,6 +59,7 @@ class HomeScreen extends StatelessWidget {
           children: [
             Expanded(
               child: ReplyCard(
+                key: usage,
                 color: replyPrimary,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
