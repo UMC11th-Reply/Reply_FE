@@ -135,22 +135,40 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFont);
 
-  test('KST 자정부터 오늘, 어제부터 7일 전까지 이전 7일, 8일 전부터 오래된 알림', () {
+  test('KST 12월 25일에는 19일 00시부터 현재까지가 최근 7일이다', () {
     final window = NotificationWindow(now);
     final midnight = DateTime.utc(2026, 12, 24, 15);
+    final first = DateTime.utc(2026, 12, 18, 15);
     const tick = Duration(microseconds: 1);
-    NotificationGroup? group(DateTime at) => window.groupOf(sample(0, at: at));
-    expect(group(now), NotificationGroup.today);
-    expect(group(midnight), NotificationGroup.today);
-    expect(group(midnight.subtract(tick)), NotificationGroup.previousWeek);
-    final week = midnight.subtract(const Duration(days: 7));
-    expect(group(week), NotificationGroup.previousWeek);
-    expect(group(week.subtract(tick)), NotificationGroup.older);
-    expect(
-      group(midnight.subtract(const Duration(days: 8))),
-      NotificationGroup.older,
+    for (final (at, group, eligible) in [
+      (now.add(tick), null, false),
+      (now, NotificationGroup.today, true),
+      (midnight, NotificationGroup.today, true),
+      (midnight.subtract(tick), NotificationGroup.previousWeek, true),
+      (first, NotificationGroup.previousWeek, true),
+      (first.subtract(tick), NotificationGroup.older, false),
+      (now.subtract(const Duration(days: 7)), NotificationGroup.older, false),
+      (now.subtract(const Duration(days: 8)), NotificationGroup.older, false),
+    ]) {
+      final item = sample(0, at: at);
+      expect(window.groupOf(item), group, reason: at.toString());
+      expect(window.isRecentUnread(item), eligible, reason: at.toString());
+      expect(window.isRecentUnread(item.markRead(now)), isFalse);
+    }
+  });
+
+  test('KST 자정에 6일 전 알림은 오래된 알림으로 넘어가고 미읽음은 유지된다', () {
+    final item = sample(6, at: DateTime.utc(2026, 12, 18, 15));
+    final midnight = DateTime.utc(2026, 12, 25, 15);
+    final before = NotificationWindow(
+      midnight.subtract(const Duration(microseconds: 1)),
     );
-    expect(group(now.add(tick)), isNull);
+    final after = NotificationWindow(midnight);
+    expect(before.groupOf(item), NotificationGroup.previousWeek);
+    expect(before.isRecentUnread(item), isTrue);
+    expect(after.groupOf(item), NotificationGroup.older);
+    expect(after.isRecentUnread(item), isFalse);
+    expect(item.unread, isTrue);
   });
 
   test('한 달 전 KST 자정은 포함하고 직전 시각은 제외한다. 월말·윤년·연도 변경도 적용한다', () {
@@ -174,9 +192,9 @@ void main() {
         NotificationGroup.older,
         reason: today.toString(),
       );
-      expect(window.isVisibleUnread(included), isTrue);
+      expect(window.isRecentUnread(included), isFalse);
       expect(window.groupOf(expired), isNull, reason: today.toString());
-      expect(window.isVisibleUnread(expired), isFalse);
+      expect(window.isRecentUnread(expired), isFalse);
     }
   });
 
@@ -187,8 +205,9 @@ void main() {
     ]);
     var visits = 0;
     await launch(t, repo, usage: () => visits++);
-    expect(badge, findsOneWidget);
+    expect(badge, findsNothing);
     await open(t);
+    expect(t.widget<ReplyButton>(all).onPressed, isNull);
     expect(find.text('오늘'), findsNothing);
     expect(find.text('이전 7일'), findsNothing);
     expect(find.text('오래된 알림'), findsOneWidget);
@@ -202,34 +221,71 @@ void main() {
     final stored = await repo.fetch();
     expect(stored.last.unread, isFalse);
     expect(stored.first.unread, isTrue);
-    expect(badge, findsOneWidget);
+    expect(badge, findsNothing);
   });
 
-  testWidgets('오래된 알림에만 미읽음이 있으면 배지를 표시하고 한 달 이내만 모두 읽는다', (t) async {
-    final expired = sample(31, at: DateTime.utc(2026, 11, 24, 14, 59, 59));
-    final repo = _Repo([
-      expired,
-      sample(30, at: DateTime.utc(2026, 11, 24, 15)),
-      sample(0).markRead(now),
-      sample(8, at: now.subtract(const Duration(days: 8))),
-    ]);
+  testWidgets('오래된 알림에만 미읽음이 있으면 배지가 없고 모두 읽음이 비활성화된다', (t) async {
+    final old = sample(7, at: now.subtract(const Duration(days: 7)));
+    final repo = _Repo([sample(0).markRead(now), old]);
     await launch(t, repo);
-    expect(badge, findsOneWidget);
+    expect(badge, findsNothing);
     await open(t);
     expect(find.text('오늘'), findsOneWidget);
     expect(find.text('이전 7일'), findsNothing);
     expect(find.text('오래된 알림'), findsOneWidget);
+    expect(find.text('알림 7'), findsOneWidget);
+    expect(t.widget<ReplyButton>(all).onPressed, isNull);
+    await tap(t, all);
+    expect(repo.requests, 0);
+    expect((await repo.fetch()).last.unread, isTrue);
+  });
+
+  testWidgets('모두 읽음은 오늘과 6일 전 자정까지 적용하고 그 직전 알림은 개별 읽음만 가능하다', (t) async {
+    final first = DateTime.utc(2026, 12, 18, 15);
+    final old = sample(7, at: first.subtract(const Duration(microseconds: 1)));
+    final month = sample(30, at: DateTime.utc(2026, 11, 24, 15));
+    final expired = sample(31, at: DateTime.utc(2026, 11, 24, 14, 59, 59));
+    final repo = _Repo([
+      sample(0),
+      sample(6, at: first),
+      old,
+      month,
+      expired,
+      sample(1).markRead(now),
+    ]);
+    var visits = 0;
+    await launch(t, repo, usage: () => visits++);
+    expect(badge, findsOneWidget);
+    await open(t);
+    await drag(t, find.text('알림'), -230);
+    expect(find.text('이전 7일'), findsOneWidget);
+    expect(find.text('오래된 알림'), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text('알림 6')).dy,
+      lessThan(t.getTopLeft(find.text('오래된 알림')).dy),
+    );
+    expect(
+      t.getTopLeft(find.text('알림 7')).dy,
+      greaterThan(t.getTopLeft(find.text('오래된 알림')).dy),
+    );
     expect(find.text('알림 31'), findsNothing);
     expect(t.widget<ReplyButton>(all).onPressed, isNotNull);
     await tap(t, all);
     expect(t.widget<ReplyButton>(all).onPressed, isNull);
+    final stored = await repo.fetch();
+    expect(stored, hasLength(6));
+    expect(stored.where((item) => item.unread), [old, month, expired]);
+    expect(stored.last.readAt, now);
+    await drag(t, find.text('알림'), 240);
     await t.tapAt(const Offset(10, 120));
     await t.pumpAndSettle();
     expect(badge, findsNothing);
-    final stored = await repo.fetch();
-    expect(stored, hasLength(4));
-    expect(stored.where((item) => item.unread), [expired]);
-    expect(stored[2].readAt, now);
+    await open(t);
+    expect(t.widget<ReplyButton>(all).onPressed, isNull);
+    await drag(t, find.text('알림'), -230);
+    await tap(t, find.text('알림 7'));
+    expect(visits, 1);
+    expect((await repo.fetch()).where((item) => item.unread), [month, expired]);
   });
 
   testWidgets('표시 기간이 지난 알림만 있으면 빈 화면이고 저장된 알림은 유지한다', (t) async {
