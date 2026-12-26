@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,6 +104,8 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
+  // 화면이 닫힌 직후에는 두 번 누르기를 막느라 버튼이 눌리지 않는다.
+  await tester.pump(kDoubleTapTimeout);
 }
 
 List<String> _contents(WidgetTester tester) => [
@@ -564,6 +567,85 @@ void main() {
     expect(find.byType(NoticeFormScreen), findsNothing);
     await _tap(tester, find.text('+ 공지 추가하기'));
     expect(find.byType(NoticeFormScreen), findsOneWidget);
+  });
+
+  testWidgets('[선택 완료]를 두 번 눌러도 공지를 저장하지 않는다', (tester) async {
+    await _open(tester, repository);
+    await _tap(tester, find.text(_cookie));
+    await tester.enterText(find.byType(TextField), '바꾼 내용');
+    await _tap(tester, find.text('11월 30일 (월)'));
+    await _tap(tester, find.text('28'));
+    final done = tester.getCenter(find.text('선택 완료'));
+    await tester.tapAt(done);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(done);
+    await tester.pumpAndSettle();
+    expect(find.byType(NoticeFormScreen), findsOneWidget);
+    expect((await repository.fetch()).notices[1].content, _cookie);
+    await _tap(tester, find.text('변경 사항 저장'));
+    expect(find.byType(NoticeFormScreen), findsNothing);
+  });
+
+  testWidgets('삭제 확인을 두 번 눌러도 뒤의 공지가 열리지 않는다', (tester) async {
+    await _open(tester, repository);
+    await tester.fling(find.text(_cookie), const Offset(-200, 0), 800);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('삭제'));
+    final delete = tester.getCenter(find.text('삭제').last);
+    await tester.tapAt(delete);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tapAt(delete);
+    await tester.pumpAndSettle();
+    expect(_contents(tester), [_pinned, _dayOff, _ended]);
+    expect(find.byType(NoticeFormScreen), findsNothing);
+  });
+
+  testWidgets('앱을 켜 둔 채 자정이 지나면 목록과 새 공지의 오늘이 함께 바뀐다', (tester) async {
+    _now = DateTime(2026, 11, 30, 23, 59);
+    await _open(tester, repository);
+    expect(find.text('종료'), findsOneWidget);
+    _now = DateTime(2026, 12, 1, 0, 0, 1);
+    await tester.pump(const Duration(minutes: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('종료'), findsNWidgets(2));
+    await _tap(tester, find.text('+ 공지 추가하기'));
+    expect(find.text('12월 1일 (화)'), findsOneWidget);
+  });
+
+  testWidgets("화면을 연 뒤 끝난 공지는 '모든 답글에'에 세지 않는다", (tester) async {
+    await repository.save(
+      NoticeBoard(
+        notices: [
+          _notice(
+            'a',
+            insertion: NoticeInsertion.everyReply,
+            end: DateTime(2026, 11, 22),
+          ),
+          _notice('b'),
+        ],
+      ),
+    );
+    await _open(tester, repository);
+    await _tap(tester, find.text('공지 b'));
+    _now = DateTime(2026, 11, 23);
+    await _tap(tester, find.text('모든 답글에'));
+    expect(find.textContaining('1개만 설정할 수 있어요'), findsNothing);
+    expect(find.text('새로 만드는 모든 답글에 들어가요'), findsOneWidget);
+  });
+
+  testWidgets('다시 등록할 날짜를 고른 뒤 지나가면 날짜를 다시 고르게 한다', (tester) async {
+    await _open(tester, repository);
+    await _tap(tester, find.text(_ended));
+    await _tap(tester, find.text('10월 31일 (토)'));
+    await _tap(tester, find.text('22'));
+    await _tap(tester, find.text('22'));
+    await _tap(tester, find.text('선택 완료'));
+    _now = DateTime(2026, 11, 23);
+    await _tap(tester, find.text('다시 등록하기'));
+    expect(find.text('오늘이나 그 뒤의 날짜를 골라 주세요'), findsOneWidget);
+    expect(find.textContaining('동안 보였어요'), findsNothing);
   });
 
   testWidgets('저장하는 중에 목록을 바꾸면 잠시 후 다시 하도록 알린다', (tester) async {

@@ -46,6 +46,12 @@ class NoticeFormState {
 
   bool get isEndDatePast => endDate?.isBefore(today) ?? false;
 
+  /// 끝난 공지의 날짜를 아직 새로 정하지 않았는지.
+  bool get isEndedPeriod =>
+      wasEnded &&
+      startDate == savedPeriod?.start &&
+      endDate == savedPeriod?.end;
+
   /// 이미 시작한 공지는 시작하는 날을 바꾸지 않으면 지난 날짜여도 그대로 둔다.
   bool get _canStartOnDate =>
       !startDate.isBefore(today) ||
@@ -152,6 +158,7 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
 
   /// 다른 공지가 이미 '모든 답글에'면 바꾸지 않고 false를 돌려준다.
   bool changeInsertion(NoticeInsertion insertion) {
+    refreshToday();
     if (!_canUse(insertion)) return false;
     if (insertion != state.insertion) {
       _edit((state) => state.copyWith(insertion: insertion));
@@ -160,7 +167,10 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
   }
 
   /// 끝난 공지는 '모든 답글에'인 채로 남아 있어 다시 등록하기 전에도 확인한다.
-  bool get canUseInsertion => _canUse(state.insertion);
+  bool checkInsertion() {
+    refreshToday();
+    return _canUse(state.insertion);
+  }
 
   bool _canUse(NoticeInsertion insertion) =>
       insertion != NoticeInsertion.everyReply ||
@@ -176,8 +186,9 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
   }
 
   Future<bool> save() {
-    if (!state.isSaving) refreshToday();
-    if (!state.canSave || !canUseInsertion) return Future.value(false);
+    if (state.isSaving || !checkInsertion() || !state.canSave) {
+      return Future.value(false);
+    }
     return _run(
       (board) => board.upsert(
         StoreNotice(

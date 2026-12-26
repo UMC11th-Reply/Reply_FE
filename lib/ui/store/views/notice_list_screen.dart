@@ -35,10 +35,15 @@ class _NoticeListScreenState extends ConsumerState<NoticeListScreen> {
   }
 
   Future<void> _open(String location) async {
-    // 저장 버튼을 두 번 누르면 닫히는 화면 아래의 추가 버튼이 눌리므로 잠시 막는다.
     if (_returning?.isActive ?? false) return;
-    await context.push(location);
+    await _waitFor(context.push(location));
+  }
+
+  /// 저장이나 삭제 버튼을 두 번 누르면 닫히는 화면 아래의 버튼과 줄이 눌리므로 잠시 막는다.
+  Future<T> _waitFor<T>(Future<T> route) async {
+    final result = await route;
     if (mounted) _returning = Timer(kDoubleTapTimeout, () {});
+    return result;
   }
 
   @override
@@ -60,6 +65,7 @@ class _NoticeListScreenState extends ConsumerState<NoticeListScreen> {
           today: ref.watch(todayProvider),
           viewModel: ref.read(noticeBoardViewModelProvider.notifier),
           onOpen: _open,
+          confirmDelete: () => _waitFor(confirmNoticeDeletion(context)),
         ),
         AsyncError(isLoading: false) => NoticeMessage(
           message: '공지를 불러오지 못했어요',
@@ -77,12 +83,14 @@ class _NoticeList extends StatefulWidget {
     required this.today,
     required this.viewModel,
     required this.onOpen,
+    required this.confirmDelete,
   });
 
   final NoticeBoard board;
   final DateTime today;
   final NoticeBoardViewModel viewModel;
   final ValueChanged<String> onOpen;
+  final Future<bool> Function() confirmDelete;
 
   @override
   State<_NoticeList> createState() => _NoticeListState();
@@ -103,14 +111,46 @@ class _NoticeListState extends State<_NoticeList> {
   }
 
   Future<void> _delete(String id) async {
-    if (!await confirmNoticeDeletion(context) || !mounted) return;
+    if (!await widget.confirmDelete() || !mounted) return;
     await _apply(widget.viewModel.remove(id));
+  }
+
+  Widget _row(List<StoreNotice> notices, int index) {
+    final notice = notices[index];
+    final isLast = index == notices.length - 1;
+    return ClipRRect(
+      key: ValueKey(notice.id),
+      borderRadius: BorderRadius.vertical(
+        top: index == 0 ? _corner : Radius.zero,
+        bottom: isLast ? _corner : Radius.zero,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          NoticeEditRow(
+            index: index,
+            notice: notice,
+            today: widget.today,
+            isSwiped: _swipedId == notice.id,
+            onTap: () => widget.onOpen('/notices/${notice.id}'),
+            onSwiped: (swiped) =>
+                setState(() => _swipedId = swiped ? notice.id : null),
+            onDelete: () => _delete(notice.id),
+          ),
+          if (!isLast)
+            const Divider(height: 1, thickness: 1, color: ReplyColors.gray100),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final NoticeBoard(:isEnabled, :modifiedAt) = widget.board;
     final notices = widget.board.orderedOn(widget.today);
+    final movableCount = notices
+        .where((notice) => notice.statusOn(widget.today) != NoticeStatus.ended)
+        .length;
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       padding: const EdgeInsets.fromLTRB(
@@ -170,39 +210,14 @@ class _NoticeListState extends State<_NoticeList> {
             ),
         ],
       ),
-      itemCount: notices.length,
-      itemBuilder: (context, index) {
-        final notice = notices[index];
-        final isLast = index == notices.length - 1;
-        return ClipRRect(
-          key: ValueKey(notice.id),
-          borderRadius: BorderRadius.vertical(
-            top: index == 0 ? _corner : Radius.zero,
-            bottom: isLast ? _corner : Radius.zero,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              NoticeEditRow(
-                index: index,
-                notice: notice,
-                today: widget.today,
-                isSwiped: _swipedId == notice.id,
-                onTap: () => widget.onOpen('/notices/${notice.id}'),
-                onSwiped: (swiped) =>
-                    setState(() => _swipedId = swiped ? notice.id : null),
-                onDelete: () => _delete(notice.id),
-              ),
-              if (!isLast)
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: ReplyColors.gray100,
-                ),
-            ],
-          ),
-        );
-      },
+      itemCount: movableCount,
+      itemBuilder: (_, index) => _row(notices, index),
+      // 끝난 공지는 순서를 바꿀 수 없어 옮기는 목록 밖에 둔다.
+      footer: Column(
+        children: [
+          for (var i = movableCount; i < notices.length; i++) _row(notices, i),
+        ],
+      ),
     );
   }
 }

@@ -321,6 +321,9 @@ class _DateCell extends StatelessWidget {
             ),
             child: Text(
               '${date.day}',
+              // 큰 글자에서도 숫자가 원을 벗어나지 않게 한다.
+              textScaler: MediaQuery.textScalerOf(context)
+                  .clamp(maxScaleFactor: 1.3),
               style:
                   (isSelected || isToday
                           ? ReplyTextStyles.bodyMBold

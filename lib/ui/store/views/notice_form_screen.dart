@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -59,6 +62,8 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
   /// 열려 있는 날짜 시트를 부른 입력칸.
   NoticeDateEdge? _pickingEdge;
 
+  Timer? _returning;
+
   /// 공지가 가득 차 새 공지를 쓸 수 없는지.
   /// 열 때 한 번만 확인해, 마지막 한 자리를 채운 뒤 닫히는 동안 안내로 바뀌지 않게 한다.
   late final bool _isBlocked;
@@ -76,6 +81,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
 
   @override
   void dispose() {
+    _returning?.cancel();
     _content.dispose();
     super.dispose();
   }
@@ -113,9 +119,11 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
   }
 
   Future<void> _save() async {
+    // 날짜 시트의 [선택 완료]를 두 번 누르면 아래의 저장 버튼이 눌리므로 잠시 막는다.
+    if (_returning?.isActive ?? false) return;
     FocusScope.of(context).unfocus();
     final viewModel = ref.read(_provider.notifier);
-    if (!viewModel.canUseInsertion) return _showEveryReplyLimit();
+    if (!viewModel.checkInsertion()) return _showEveryReplyLimit();
     if (await viewModel.save() && mounted) _leave();
   }
 
@@ -143,7 +151,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
     ref.read(_provider.notifier).refreshToday();
     final state = ref.read(_provider);
     // 끝난 공지는 지난 기간을 지우고 새로 고르게 한다.
-    final isPast = state.wasEnded && state.isEndDatePast;
+    final isPast = state.isEndedPeriod;
     final period = await showNoticeDateSheet(
       context,
       today: state.today,
@@ -152,6 +160,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
       end: isPast ? null : state.endDate,
     );
     if (!mounted) return;
+    _returning = Timer(kDoubleTapTimeout, () {});
     if (period != null) ref.read(_provider.notifier).selectPeriod(period);
     setState(() => _pickingEdge = null);
   }
@@ -326,7 +335,7 @@ class _PeriodSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final NoticeFormState(:startDate, :endDate, :today) = state;
-    final isEnded = state.wasEnded && state.isEndDatePast;
+    final isEnded = state.isEndedPeriod;
     return _Section(
       label: '노출 기간',
       hint: isEnded && endDate != null
