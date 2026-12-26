@@ -18,6 +18,7 @@ class MockNoticeRepository implements NoticeRepository {
   static NoticeBoard _sample(DateTime now) {
     final monthEnd = DateTime(now.year, now.month + 1, 0);
     final dayOff = DateTime(now.year, now.month + 1, 2);
+    final lastMonth = DateTime(now.year, now.month - 1);
     return NoticeBoard(
       modifiedAt: DateTime(now.year, now.month, now.day - 2),
       notices: [
@@ -29,12 +30,20 @@ class MockNoticeRepository implements NoticeRepository {
         StoreNotice(
           id: 'sample-2',
           content: '${now.month}월 한 달간 음료 주문 시 쿠키를 드려요.',
+          startDate: DateTime(now.year, now.month),
           endDate: monthEnd,
         ),
         StoreNotice(
           id: 'sample-3',
           content: '${dayOff.month}월 2일은 가게 정비로 하루 쉬어요.',
+          startDate: DateTime(now.year, now.month, now.day),
           endDate: dayOff,
+        ),
+        StoreNotice(
+          id: 'sample-4',
+          content: '${lastMonth.month}월에는 텀블러를 가져오시면 할인해 드려요.',
+          startDate: lastMonth,
+          endDate: DateTime(now.year, now.month, 0),
         ),
       ],
     );

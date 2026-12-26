@@ -8,13 +8,13 @@ class NoticeEmptyCard extends StatelessWidget {
   const NoticeEmptyCard({
     super.key,
     required this.title,
-    required this.description,
+    this.description,
     this.actionLabel,
     this.onAction,
   });
 
   final String title;
-  final String description;
+  final String? description;
   final String? actionLabel;
   final VoidCallback? onAction;
 
@@ -40,12 +40,14 @@ class NoticeEmptyCard extends StatelessWidget {
           textAlign: TextAlign.center,
           style: ReplyTextStyles.bodyMBold.copyWith(color: ReplyColors.black),
         ),
-        const SizedBox(height: ReplySpacing.s6),
-        Text(
-          description,
-          textAlign: TextAlign.center,
-          style: ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600),
-        ),
+        if (description case final description?) ...[
+          const SizedBox(height: ReplySpacing.s6),
+          Text(
+            description,
+            textAlign: TextAlign.center,
+            style: ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600),
+          ),
+        ],
         if (actionLabel case final label?) ...[
           const SizedBox(height: ReplySpacing.s20),
           ReplyButton.pill(

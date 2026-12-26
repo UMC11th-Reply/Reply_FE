@@ -27,7 +27,7 @@ class NoticeBoardViewModel extends AsyncNotifier<NoticeBoard> {
     (notices) => [...notices.where((notice) => notice.id != id)],
   );
 
-  /// newIndex는 옮길 공지를 뺀 목록에서의 위치다.
+  /// 두 위치는 화면에 보이는 순서로 세고, newIndex는 옮길 공지를 뺀 목록에서의 위치다.
   Future<bool?> move(int oldIndex, int newIndex) => _commitNotices((notices) {
     final moved = [...notices];
     moved.insert(newIndex, moved.removeAt(oldIndex));
@@ -36,17 +36,13 @@ class NoticeBoardViewModel extends AsyncNotifier<NoticeBoard> {
 
   Future<bool?> _commitNotices(
     List<StoreNotice> Function(List<StoreNotice> notices) change,
-  ) => _commit(
-    (board) => board.copyWith(
-      notices: _pinnedFirst(change(board.notices)),
+  ) => _commit((board) {
+    final today = ref.read(todayProvider);
+    return board.copyWith(
+      notices: change(board.orderedOn(today)),
       modifiedAt: ref.read(clockProvider)(),
-    ),
-  );
-
-  List<StoreNotice> _pinnedFirst(List<StoreNotice> notices) => [
-    ...notices.where((notice) => notice.isPinned),
-    ...notices.where((notice) => !notice.isPinned),
-  ];
+    );
+  });
 
   Future<bool?> _commit(NoticeBoard Function(NoticeBoard board) change) async {
     final previous = state.value;

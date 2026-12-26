@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/clock.dart';
+import '../../domain/models/store_notice.dart';
 import '../store/view_models/notice_board_view_model.dart';
 import '../store/views/notice_labels.dart';
 
@@ -19,8 +20,8 @@ final homeSummaryProvider = Provider((ref) {
     notices: ref
         .watch(noticeBoardViewModelProvider)
         .value
-        ?.notices
-        .where((notice) => !notice.isExpired(now))
+        ?.orderedOn(now)
+        .where((notice) => notice.statusOn(now) == NoticeStatus.ongoing)
         .map<HomeNotice>(
           (notice) => (
             text: notice.content,

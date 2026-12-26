@@ -2,18 +2,26 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../core/reply_buttons.dart';
 import '../../core/reply_icon.dart';
 import '../../core/reply_tokens.dart';
+import '../view_models/notice_form_view_model.dart';
 import 'notice_labels.dart';
 
 const _dimColor = Color(0x73000000);
 
-/// 끝나는 날을 고르는 시트. 고르지 않고 닫으면 null을 돌려준다.
-Future<DateTime?> showNoticeDateSheet(
+enum NoticeDateEdge { start, end }
+
+/// 노출 기간을 고르는 시트 (837:16439). 고르지 않고 닫으면 null을 돌려준다.
+///
+/// edge는 누른 입력칸이다. 그 날짜부터 고르기 시작한다.
+Future<NoticePeriod?> showNoticeDateSheet(
   BuildContext context, {
   required DateTime today,
-  DateTime? selected,
-}) => showModalBottomSheet<DateTime>(
+  required NoticeDateEdge edge,
+  DateTime? start,
+  DateTime? end,
+}) => showModalBottomSheet<NoticePeriod>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
@@ -22,13 +30,22 @@ Future<DateTime?> showNoticeDateSheet(
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
   ),
-  builder: (_) => NoticeDateSheet(today: today, selected: selected),
+  builder: (_) =>
+      NoticeDateSheet(today: today, edge: edge, start: start, end: end),
 );
 
 class NoticeDateSheet extends StatefulWidget {
-  const NoticeDateSheet({super.key, required this.today, this.selected});
+  const NoticeDateSheet({
+    super.key,
+    required this.today,
+    required this.edge,
+    this.start,
+    this.end,
+  });
   final DateTime today;
-  final DateTime? selected;
+  final NoticeDateEdge edge;
+  final DateTime? start;
+  final DateTime? end;
 
   @override
   State<NoticeDateSheet> createState() => _NoticeDateSheetState();
@@ -40,16 +57,34 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
   static const _gridInset = 14.0;
 
   late DateTime _month;
+  late DateTime? _start = widget.start;
+  late DateTime? _end = widget.end;
+  late NoticeDateEdge _edge = widget.edge;
 
   @override
   void initState() {
     super.initState();
-    final selected = widget.selected;
-    final start = selected == null || selected.isBefore(widget.today)
+    final date = _edge == NoticeDateEdge.start ? _start : _end ?? _start;
+    final shown = date == null || date.isBefore(widget.today)
         ? widget.today
-        : selected;
-    _month = DateTime(start.year, start.month);
+        : date;
+    _month = DateTime(shown.year, shown.month);
   }
+
+  /// 시작하는 날을 고르면 이어서 끝나는 날을 고른다.
+  /// 끝나는 날로 시작하는 날보다 앞을 누르면 그날을 새 시작하는 날로 본다.
+  void _select(DateTime date) => setState(() {
+    final start = _start;
+    if (_edge == NoticeDateEdge.end && start != null && !date.isBefore(start)) {
+      _end = date;
+      return;
+    }
+    if (_edge == NoticeDateEdge.end || (_end?.isBefore(date) ?? false)) {
+      _end = null;
+    }
+    _start = date;
+    _edge = NoticeDateEdge.end;
+  });
 
   void _moveMonth(int offset) =>
       setState(() => _month = DateTime(_month.year, _month.month + offset));
@@ -62,6 +97,10 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
     final canGoBack = _month.isAfter(
       DateTime(widget.today.year, widget.today.month),
     );
+    final start = _start;
+    final end = _end;
+    final canFinish =
+        start != null && end != null && !end.isBefore(widget.today);
     return SingleChildScrollView(
       padding: EdgeInsets.only(
         bottom: max(MediaQuery.paddingOf(context).bottom, _bottomInset),
@@ -148,6 +187,42 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ReplySpacing.s20,
+              ReplySpacing.s14,
+              ReplySpacing.s20,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ReplySpacing.s8,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    switch ((start, end)) {
+                      (null, _) => '시작하는 날을 골라 주세요',
+                      (_, null) => '끝나는 날을 골라 주세요',
+                      (final start?, final end?) =>
+                        '${noticeDateRange(start, end, widget.today)}'
+                            ' · ${noticeDayCount(start, end)}일',
+                    },
+                    textAlign: TextAlign.center,
+                    style: ReplyTextStyles.bodySBold.copyWith(
+                      color: ReplyColors.main500,
+                    ),
+                  ),
+                ),
+                ReplyButton.primary(
+                  label: '선택 완료',
+                  onPressed: canFinish
+                      ? () => Navigator.pop(context, (start: start, end: end))
+                      : null,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -158,11 +233,13 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
     final date = DateTime(_month.year, _month.month, day);
     return _DateCell(
       date: date,
-      isSelected: date == widget.selected,
+      isSelected: date == _start || date == _end,
+      isInRange: switch ((_start, _end)) {
+        (final start?, final end?) => date.isAfter(start) && date.isBefore(end),
+        _ => false,
+      },
       isToday: date == widget.today,
-      onPressed: date.isBefore(widget.today)
-          ? null
-          : () => Navigator.pop(context, date),
+      onPressed: date.isBefore(widget.today) ? null : () => _select(date),
     );
   }
 }
@@ -194,27 +271,30 @@ class _MonthButton extends StatelessWidget {
   );
 }
 
-/// 날짜 한 칸 (13:14956). 오늘은 보라 글자, 고른 날은 보라 원, 지난 날은 흐리게.
+/// 날짜 한 칸. 양 끝 날은 보라 원, 그 사이는 연보라 칸, 지난 날은 흐리게 보여 준다.
 class _DateCell extends StatelessWidget {
   const _DateCell({
     required this.date,
     required this.isSelected,
+    required this.isInRange,
     required this.isToday,
     required this.onPressed,
   });
 
   static const _touchExtent = 44.0;
   static const _circleExtent = 40.0;
+  static const _rangeColor = Color(0xFFEDEBFC);
 
   final DateTime date;
   final bool isSelected;
+  final bool isInRange;
   final bool isToday;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: '${noticeFullDate(date)}${isToday ? ', 오늘' : ''}',
-    selected: isSelected,
+    selected: isSelected || isInRange,
     enabled: onPressed != null,
     button: true,
     excludeSemantics: true,
@@ -230,8 +310,14 @@ class _DateCell extends StatelessWidget {
             height: _circleExtent,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: isSelected ? ReplyColors.main500 : null,
-              shape: BoxShape.circle,
+              color: switch ((isSelected, isInRange)) {
+                (true, _) => ReplyColors.main500,
+                (_, true) => _rangeColor,
+                _ => null,
+              },
+              shape: isInRange && !isSelected
+                  ? BoxShape.rectangle
+                  : BoxShape.circle,
             ),
             child: Text(
               '${date.day}',

@@ -8,6 +8,7 @@ import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/history/reply_history_screen.dart';
 import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/home/widgets/recent_replies_section.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/report/views/monthly_report_screen.dart';
 
@@ -107,6 +108,12 @@ final banner = find.descendant(
   matching: find.text('12월 리포트가 도착했어요'),
 );
 
+/// 홈의 공지에도 [전체보기]가 있어 최근 만든 답글의 것만 찾는다.
+final _allReplies = find.descendant(
+  of: find.byType(RecentRepliesSection),
+  matching: find.text('전체보기'),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFont);
@@ -166,8 +173,8 @@ void main() {
     testWidgets('$how: 다른 화면에서 건너뛴 팝업을 홈에 돌아올 때 띄운다', (t) async {
       final app = _Session(t, published.subtract(hour));
       await app.open();
-      await t.scrollUntilVisible(find.text('전체보기'), 250);
-      await app.tap(find.text('전체보기'));
+      await t.scrollUntilVisible(_allReplies, 250);
+      await app.tap(_allReplies);
       expect(find.byType(ReplyHistoryScreen), findsOneWidget);
       await (background ? app.background : app.elapse)(hour);
       expect(find.byType(ReplyDialog), findsNothing);

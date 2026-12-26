@@ -64,9 +64,15 @@ class NoticeScaffold extends StatelessWidget {
 }
 
 class NoticeMessage extends StatelessWidget {
-  const NoticeMessage({super.key, required this.message, this.onRetry});
+  const NoticeMessage({
+    super.key,
+    required this.message,
+    this.actionLabel = '다시 시도',
+    required this.onAction,
+  });
   final String message;
-  final VoidCallback? onRetry;
+  final String actionLabel;
+  final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -81,12 +87,11 @@ class NoticeMessage extends StatelessWidget {
             textAlign: TextAlign.center,
             style: ReplyTextStyles.bodyM.copyWith(color: ReplyColors.gray600),
           ),
-          if (onRetry != null)
-            ReplyButton.pill(
-              label: '다시 시도',
-              type: ReplyPillType.dark,
-              onPressed: onRetry,
-            ),
+          ReplyButton.pill(
+            label: actionLabel,
+            type: ReplyPillType.dark,
+            onPressed: onAction,
+          ),
         ],
       ),
     ),

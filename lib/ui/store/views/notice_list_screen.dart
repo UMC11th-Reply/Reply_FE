@@ -11,6 +11,7 @@ import '../../core/reply_buttons.dart';
 import '../../core/reply_tokens.dart';
 import '../../history/widgets/reply_history_widgets.dart';
 import '../view_models/notice_board_view_model.dart';
+import 'notice_delete_dialog.dart';
 import 'notice_edit_row.dart';
 import 'notice_empty_card.dart';
 import 'notice_labels.dart';
@@ -43,13 +44,14 @@ class _NoticeListScreenState extends ConsumerState<NoticeListScreen> {
   @override
   Widget build(BuildContext context) {
     final board = ref.watch(noticeBoardViewModelProvider);
+    final isFull = board.value?.isFull ?? false;
     return NoticeScaffold(
       title: '가게 공지',
       onBack: () => leaveNotice(context),
       bottom: board.hasValue
           ? ReplyButton.primary(
-              label: '+ 공지 추가하기',
-              onPressed: () => _open('/notices/new'),
+              label: isFull ? noticeFullMessage : '+ 공지 추가하기',
+              onPressed: isFull ? null : () => _open('/notices/new'),
             )
           : null,
       body: switch (board) {
@@ -61,7 +63,7 @@ class _NoticeListScreenState extends ConsumerState<NoticeListScreen> {
         ),
         AsyncError(isLoading: false) => NoticeMessage(
           message: '공지를 불러오지 못했어요',
-          onRetry: () => ref.invalidate(noticeBoardViewModelProvider),
+          onAction: () => ref.invalidate(noticeBoardViewModelProvider),
         ),
         _ => const NoticeLoading(),
       },
@@ -100,9 +102,15 @@ class _NoticeListState extends State<_NoticeList> {
     );
   }
 
+  Future<void> _delete(String id) async {
+    if (!await confirmNoticeDeletion(context) || !mounted) return;
+    await _apply(widget.viewModel.remove(id));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final NoticeBoard(:notices, :isEnabled, :modifiedAt) = widget.board;
+    final NoticeBoard(:isEnabled, :modifiedAt) = widget.board;
+    final notices = widget.board.orderedOn(widget.today);
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       padding: const EdgeInsets.fromLTRB(
@@ -119,47 +127,46 @@ class _NoticeListState extends State<_NoticeList> {
         children: [
           NoticeToggleRow(
             title: '답글에 공지 넣기',
-            description: '새로 만드는 AI 답글 끝에\n공지 내용이 함께 반영돼요',
+            description: '관련 있는 공지가\nAI 답글 끝에 들어가요',
             value: isEnabled,
             onChanged: (value) => _apply(widget.viewModel.setEnabled(value)),
           ),
           const SizedBox(height: ReplySpacing.s24),
-          if (notices.isEmpty)
-            const NoticeEmptyCard(
-              title: '아직 등록한 공지가 없어요',
-              description: '휴무나 이벤트처럼 답글에 함께 넣을 내용을 적어 두세요',
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                ReplySpacing.s4,
-                0,
-                ReplySpacing.s4,
-                ReplySpacing.s10,
-              ),
-              child: Row(
-                spacing: ReplySpacing.s8,
-                children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ReplySpacing.s4,
+              0,
+              ReplySpacing.s4,
+              ReplySpacing.s10,
+            ),
+            child: Row(
+              spacing: ReplySpacing.s8,
+              children: [
+                Expanded(
+                  child: Text(
+                    '공지 ${notices.length}/$noticeMaxCount',
+                    style: ReplyTextStyles.bodyMBold.copyWith(
+                      color: ReplyColors.black,
+                    ),
+                  ),
+                ),
+                if (modifiedAt != null)
                   Expanded(
                     child: Text(
-                      '공지 ${notices.length}개',
-                      style: ReplyTextStyles.bodyMBold.copyWith(
-                        color: ReplyColors.black,
+                      '마지막 수정 ${noticeShortDate(modifiedAt, widget.today)}',
+                      textAlign: TextAlign.end,
+                      style: ReplyTextStyles.caption.copyWith(
+                        color: ReplyColors.gray400,
                       ),
                     ),
                   ),
-                  if (modifiedAt != null)
-                    Expanded(
-                      child: Text(
-                        '마지막 수정 ${noticeShortDate(modifiedAt, widget.today)}',
-                        textAlign: TextAlign.end,
-                        style: ReplyTextStyles.caption.copyWith(
-                          color: ReplyColors.gray400,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              ],
+            ),
+          ),
+          if (notices.isEmpty)
+            const NoticeEmptyCard(
+              title: '아직 등록한 공지가 없어요',
+              description: '휴무나 이벤트처럼 답글에 넣을 내용을 적어 두세요',
             ),
         ],
       ),
@@ -178,14 +185,13 @@ class _NoticeListState extends State<_NoticeList> {
             children: [
               NoticeEditRow(
                 index: index,
-                content: notice.content,
-                period: noticePeriod(notice, widget.today),
-                isPinned: notice.isPinned,
+                notice: notice,
+                today: widget.today,
                 isSwiped: _swipedId == notice.id,
                 onTap: () => widget.onOpen('/notices/${notice.id}'),
                 onSwiped: (swiped) =>
                     setState(() => _swipedId = swiped ? notice.id : null),
-                onDelete: () => _apply(widget.viewModel.remove(notice.id)),
+                onDelete: () => _delete(notice.id),
               ),
               if (!isLast)
                 const Divider(

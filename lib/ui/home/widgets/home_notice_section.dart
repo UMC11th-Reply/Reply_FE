@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../data/clock.dart';
+import '../../../domain/models/store_notice.dart';
 import '../../core/reply_buttons.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
+import '../../history/widgets/reply_history_widgets.dart';
 import '../../store/view_models/notice_board_view_model.dart';
 import '../../store/views/notice_empty_card.dart';
 import '../../store/views/notice_scaffold.dart';
-
 import '../home_view_model.dart';
 
 class HomeNoticeSection extends ConsumerWidget {
@@ -23,10 +25,25 @@ class HomeNoticeSection extends ConsumerWidget {
   final VoidCallback onEdit;
   final VoidCallback onAdd;
 
+  Future<void> _enable(BuildContext context, WidgetRef ref) async {
+    final done = await ref
+        .read(noticeBoardViewModelProvider.notifier)
+        .setEnabled(true);
+    if (done == false && context.mounted) {
+      showReplyToast(context, '바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final board = ref.watch(noticeBoardViewModelProvider).value;
     final hasRegistered = board?.notices.isNotEmpty ?? false;
+    final today = ref.watch(todayProvider);
+    final hasScheduled =
+        board?.notices.any(
+          (notice) => notice.statusOn(today) == NoticeStatus.scheduled,
+        ) ??
+        false;
     final notices = this.notices ?? const <HomeNotice>[];
     final visible = [
       ...notices.where((n) => n.pinned),
@@ -37,20 +54,23 @@ class HomeNoticeSection extends ConsumerWidget {
       children: [
         ReplySectionTitle(
           title: '답글에 함께 들어가는 공지',
-          action: ReplyButton.link(label: '편집', onPressed: onEdit),
+          action: ReplyButton.link(label: '전체보기', onPressed: onEdit),
         ),
         const SizedBox(height: 1),
         if (this.notices == null)
           const _NoticeUnavailable()
         else if (hasRegistered && !board!.isEnabled)
-          const NoticeEmptyCard(
-            title: '답글에 공지를 넣지 않고 있어요',
-            description: '편집에서 답글에 공지 넣기를 켜면 다시 들어가요',
+          NoticeEmptyCard(
+            title: '지금은 답글에 공지를 넣지 않고 있어요',
+            actionLabel: '답글에 공지 넣기 켜기',
+            onAction: () => _enable(context, ref),
           )
         else if (hasRegistered && visible.isEmpty)
           NoticeEmptyCard(
             title: '지금 답글에 들어가는 공지가 없어요',
-            description: '등록한 공지가 모두 끝났어요',
+            description: hasScheduled
+                ? '예정된 공지는 시작하는 날부터 들어가요'
+                : '등록한 공지가 모두 끝났어요',
             actionLabel: '+ 공지 추가하기',
             onAction: onAdd,
           )
@@ -149,7 +169,7 @@ class _NoticeUnavailable extends ConsumerWidget {
     if (board.isLoading || !board.hasError) return const NoticeLoading();
     return NoticeMessage(
       message: '공지를 불러오지 못했어요',
-      onRetry: () => ref.invalidate(noticeBoardViewModelProvider),
+      onAction: () => ref.invalidate(noticeBoardViewModelProvider),
     );
   }
 }

@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import '../../../domain/models/store_notice.dart';
 import '../../core/reply_tokens.dart';
+import 'notice_labels.dart';
+import 'notice_tag.dart';
 
-/// 공지 편집 목록 한 줄 (13:14859).
+/// 공지 목록 한 줄 (839:17034).
 ///
 /// 왼쪽으로 밀면 손잡이 대신 [삭제]가 나오고, 오른쪽으로 밀면 돌아온다.
+/// 끝난 공지는 순서를 바꿀 수 없어 손잡이 자리에 다시 쓰기 아이콘을 둔다.
 class NoticeEditRow extends StatefulWidget {
   const NoticeEditRow({
     super.key,
     required this.index,
-    required this.content,
-    required this.period,
-    required this.isPinned,
+    required this.notice,
+    required this.today,
     required this.isSwiped,
     required this.onTap,
     required this.onSwiped,
@@ -20,9 +23,8 @@ class NoticeEditRow extends StatefulWidget {
   });
 
   final int index;
-  final String content;
-  final String period;
-  final bool isPinned;
+  final StoreNotice notice;
+  final DateTime today;
   final bool isSwiped;
   final VoidCallback onTap;
   final ValueChanged<bool> onSwiped;
@@ -57,106 +59,130 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
     widget.onSwiped(open);
   }
 
+  Widget _handle(bool isEnded) {
+    if (widget.isSwiped) return const SizedBox(width: ReplySpacing.s20);
+    final icon = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s12),
+      child: Image.asset(
+        isEnded ? 'assets/ui/notice_reuse.png' : 'assets/ui/drag.png',
+        width: _iconExtent,
+        height: _iconExtent,
+        semanticLabel: isEnded ? '다시 쓰기' : '순서 바꾸기',
+      ),
+    );
+    if (isEnded) return InkWell(onTap: widget.onTap, child: icon);
+    return ReorderableDelayedDragStartListener(
+      index: widget.index,
+      child: icon,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Material(
-    color: ReplyColors.white,
-    child: GestureDetector(
-      onHorizontalDragUpdate: _drag,
-      onHorizontalDragEnd: _endDrag,
-      onHorizontalDragCancel: () => setState(() => _dragWidth = null),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.isSwiped)
-              const SizedBox(width: ReplySpacing.s20)
-            else
-              ReorderableDelayedDragStartListener(
-                index: widget.index,
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: ReplySpacing.s12),
-                  child: Image(
-                    image: AssetImage('assets/ui/drag.png'),
-                    width: _iconExtent,
-                    height: _iconExtent,
-                    semanticLabel: '순서 바꾸기',
+  Widget build(BuildContext context) {
+    final notice = widget.notice;
+    final status = notice.statusOn(widget.today);
+    final isEnded = status == NoticeStatus.ended;
+    return Material(
+      color: ReplyColors.white,
+      child: GestureDetector(
+        onHorizontalDragUpdate: _drag,
+        onHorizontalDragEnd: _endDrag,
+        onHorizontalDragCancel: () => setState(() => _dragWidth = null),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _handle(isEnded),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  customSemanticsActions: {
+                    const CustomSemanticsAction(label: '삭제'): widget.onDelete,
+                  },
+                  child: InkWell(
+                    onTap: widget.isSwiped
+                        ? () => widget.onSwiped(false)
+                        : widget.onTap,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: ReplySpacing.s14,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: ReplySpacing.s2,
+                              children: [
+                                Text(
+                                  notice.content,
+                                  style: ReplyTextStyles.bodyMMedium.copyWith(
+                                    color: isEnded
+                                        ? ReplyColors.gray600
+                                        : ReplyColors.black,
+                                  ),
+                                ),
+                                Wrap(
+                                  spacing: ReplySpacing.s6,
+                                  runSpacing: ReplySpacing.s4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    NoticeTag.status(status),
+                                    if (notice.insertion ==
+                                        NoticeInsertion.everyReply)
+                                      NoticeTag.everyReply(),
+                                    Text(
+                                      noticePeriod(notice, widget.today),
+                                      style: ReplyTextStyles.caption.copyWith(
+                                        color: isEnded
+                                            ? ReplyColors.gray600
+                                            : ReplyColors.gray400,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (notice.isPinned && !widget.isSwiped)
+                          const Padding(
+                            padding: EdgeInsets.only(left: ReplySpacing.s12),
+                            child: Image(
+                              image: AssetImage('assets/ui/pin.png'),
+                              width: _iconExtent,
+                              height: _iconExtent,
+                              semanticLabel: '맨 위에 고정됨',
+                            ),
+                          ),
+                        const SizedBox(width: ReplySpacing.s16),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            Expanded(
-              child: Semantics(
-                button: true,
-                customSemanticsActions: {
-                  const CustomSemanticsAction(label: '삭제'): widget.onDelete,
-                },
-                child: InkWell(
-                  onTap: widget.isSwiped
-                      ? () => widget.onSwiped(false)
-                      : widget.onTap,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: ReplySpacing.s14,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: ReplySpacing.s2,
-                            children: [
-                              Text(
-                                widget.content,
-                                style: ReplyTextStyles.bodyMMedium.copyWith(
-                                  color: ReplyColors.black,
-                                ),
-                              ),
-                              Text(
-                                widget.period,
-                                style: ReplyTextStyles.caption.copyWith(
-                                  color: ReplyColors.gray400,
-                                ),
-                              ),
-                            ],
-                          ),
+              AnimatedContainer(
+                duration: _dragWidth == null ? _swipeDuration : Duration.zero,
+                curve: Curves.easeOut,
+                width: _width,
+                child: _width > 0
+                    ? TextButton(
+                        onPressed: widget.onDelete,
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          backgroundColor: ReplyColors.error,
+                          foregroundColor: ReplyColors.white,
+                          shape: const RoundedRectangleBorder(),
+                          textStyle: ReplyTextStyles.bodySBold,
                         ),
-                      ),
-                      if (widget.isPinned && !widget.isSwiped)
-                        const Padding(
-                          padding: EdgeInsets.only(left: ReplySpacing.s12),
-                          child: Image(
-                            image: AssetImage('assets/ui/pin.png'),
-                            width: _iconExtent,
-                            height: _iconExtent,
-                            semanticLabel: '맨 위에 고정됨',
-                          ),
-                        ),
-                      const SizedBox(width: ReplySpacing.s16),
-                    ],
-                  ),
-                ),
+                        child: const Text('삭제', softWrap: false),
+                      )
+                    : null,
               ),
-            ),
-            AnimatedContainer(
-              duration: _dragWidth == null ? _swipeDuration : Duration.zero,
-              curve: Curves.easeOut,
-              width: _width,
-              child: _width > 0
-                  ? TextButton(
-                      onPressed: widget.onDelete,
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        backgroundColor: ReplyColors.error,
-                        foregroundColor: ReplyColors.white,
-                        shape: const RoundedRectangleBorder(),
-                        textStyle: ReplyTextStyles.bodySBold,
-                      ),
-                      child: const Text('삭제', softWrap: false),
-                    )
-                  : null,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
