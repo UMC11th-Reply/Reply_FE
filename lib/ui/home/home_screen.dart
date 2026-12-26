@@ -57,6 +57,12 @@ class HomeScreen extends ConsumerWidget {
                     onNotification ??
                     () => showNotificationSheet(
                       context,
+                      onOpenReport: switch (onReport) {
+                        final open? => (month) => open(
+                          YearMonth(month.year, month.month),
+                        ),
+                        null => null,
+                      },
                       onNoticeEdit: onNoticeEdit,
                       onShowUsage: () {
                         final target = usageKey.currentContext;
