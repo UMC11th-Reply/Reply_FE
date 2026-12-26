@@ -133,6 +133,37 @@ void main() {
     expect(find.textContaining('새 가게'), findsWidgets);
   });
 
+  testWidgets('처음부터 Reply 키보드면 글자를 입력해야 준비가 끝난다', (tester) async {
+    await open(tester, '/onboarding/keyboard/switch');
+    await tester.tap(find.byType(TextField));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    // 입력칸을 누르면 두 알림이 모두 올 수 있다.
+    await keyboard(tester, 'keyboardChanged', true);
+    await keyboard(tester, 'keyboardShown', true);
+    expect(find.text('모든 준비가 끝났어요!'), findsNothing);
+    expect(find.text('Reply 키보드예요. 글자를 입력해 보세요'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'ㅇ');
+    await tester.pumpAndSettle();
+    expect(find.text('모든 준비가 끝났어요!'), findsOneWidget);
+  });
+
+  testWidgets('Reply에서 다른 키보드로 바꿨다가 돌아오면 준비가 끝난다', (tester) async {
+    await open(tester, '/onboarding/keyboard/switch');
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    await keyboard(tester, 'keyboardShown', true);
+    await keyboard(tester, 'keyboardChanged', false);
+    expect(find.text('조금 더 길게 눌러 주세요'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'ㅇ');
+    await tester.pumpAndSettle();
+    expect(find.text('모든 준비가 끝났어요!'), findsNothing);
+
+    await keyboard(tester, 'keyboardChanged', true);
+    expect(find.text('모든 준비가 끝났어요!'), findsOneWidget);
+  });
+
   testWidgets('처음 로그인한 뒤 가게 정보 입력을 건너뛰면 홈으로 간다', (tester) async {
     await open(tester, '/onboarding/login');
     await tap(tester, 'Apple로 계속하기');
