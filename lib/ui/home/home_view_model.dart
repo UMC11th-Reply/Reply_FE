@@ -4,6 +4,7 @@ import '../../data/clock.dart';
 import '../../domain/models/store_notice.dart';
 import '../store/view_models/notice_board_view_model.dart';
 import '../store/views/notice_labels.dart';
+import '../store/view_models/store_profile_view_model.dart';
 
 typedef HomeNotice = ({String text, String? period, bool pinned});
 
@@ -12,7 +13,7 @@ final homeSummaryProvider = Provider((ref) {
   final now = ref.watch(todayProvider);
   final next = DateTime(now.year, now.month + 1);
   return (
-    storeName: '모모 카페',
+    storeName: ref.watch(storeNameProvider).value ?? '',
     month: now.month,
     remaining: 21,
     refillDate: '${next.month}월 1일',
