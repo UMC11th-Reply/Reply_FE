@@ -21,6 +21,8 @@ import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/store/views/banned_words_screen.dart';
+import '../ui/usage/views/ad_reward_dialog.dart';
+import '../ui/usage/views/usage_screen.dart';
 
 final _router = GoRouter(
   routes: [
@@ -39,6 +41,7 @@ final _router = GoRouter(
         onBack: () => _popOrGo(context, '/'),
       ),
     ),
+    GoRoute(path: '/usage', builder: (context, state) => const UsageScreen()),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         // 하단 탭이 내용 위에 떠 있도록 본문을 화면 끝까지 넓힌다.
@@ -62,7 +65,11 @@ final _router = GoRouter(
             void open(YearMonth month) => context.push('/reports/$month');
             return ReportArrivalListener(
               onOpenReport: open,
-              child: HomeScreen(onReport: open),
+              child: HomeScreen(
+                onReport: open,
+                onTicket: () => openAdReward(context),
+                onUsage: () => context.push('/usage'),
+              ),
             );
           },
         ),
