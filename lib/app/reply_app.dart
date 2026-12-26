@@ -278,8 +278,7 @@ final _onboardingRoutes = [
           completedSteps:
               int.tryParse(state.uri.queryParameters['done'] ?? '') ?? 0,
           onBack: () => _popOrGo(context, '/onboarding'),
-          // 가게 정보 입력(B101)이 완성되면 홈 대신 그 화면으로 보낸다.
-          onSignedIn: () => context.go('/'),
+          onSignedIn: () => context.go('/onboarding/store'),
         ),
       ),
       GoRoute(
