@@ -15,7 +15,9 @@ class StoreProfileScreen extends ConsumerWidget {
     return StoreFormScaffold<StoreProfile>(
       title: '가게 프로필',
       draft: ref.watch(storeProfileViewModelProvider),
-      onRetry: () => ref.invalidate(storeProfileViewModelProvider),
+      onRetry: () => ref
+        ..invalidate(storeProfileViewModelProvider)
+        ..invalidate(storeNameProvider),
       onSave: viewModel.save,
       builder: (context, profile) => StoreProfileForm(
         profile: profile,

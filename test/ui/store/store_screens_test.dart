@@ -8,6 +8,7 @@ import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/my/my_screen.dart';
 import 'package:reply/ui/onboarding/views/onboarding_store_screen.dart';
+import 'package:reply/ui/store/view_models/store_profile_view_model.dart';
 import 'package:reply/ui/store/views/reward_policy_screen.dart';
 import 'package:reply/ui/store/views/store_menu_screen.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
@@ -132,12 +133,19 @@ void main() {
       repository.failFetch = true;
       await _open(tester, const StoreProfileScreen(), repository);
       expect(find.text('저장'), findsNothing);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(StoreProfileScreen)),
+      );
+      final name = container.listen(storeNameProvider, (_, _) {});
+      await tester.pumpAndSettle();
+      expect(name.read().hasError, isTrue);
       repository.failFetch = false;
       await tester.tap(find.text('다시 시도'));
       await tester.pump();
       expect(find.text('다시 시도'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.text('리플리 카페'), findsOneWidget);
+      expect(name.read().value, '리플리 카페', reason: '홈과 마이의 이름도 다시 불러온다');
     });
 
     testWidgets('저장하지 않고 나갈 때 확인한다', (tester) async {
