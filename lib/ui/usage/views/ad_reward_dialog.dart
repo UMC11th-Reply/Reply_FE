@@ -148,8 +148,8 @@ class _RemainingBox extends StatelessWidget {
               color: ReplyColors.gray600,
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: ReplySpacing.s6,
             children: [
               Text(

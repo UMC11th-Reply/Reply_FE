@@ -217,20 +217,23 @@ class _DayCell extends StatelessWidget {
                 ? Border.all(color: ReplyColors.black, width: 2)
                 : null,
           ),
-          child: Text(
-            '$day',
-            style:
-                (count > 0
-                        ? ReplyTextStyles.bodySBold
-                        : ReplyTextStyles.bodySMedium)
-                    .copyWith(
-                      color: switch (count) {
-                        _ when isFuture => ReplyColors.gray200,
-                        <= 0 => ReplyColors.gray600,
-                        1 => ReplyColors.black,
-                        _ => ReplyColors.white,
-                      },
-                    ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$day',
+              style:
+                  (count > 0
+                          ? ReplyTextStyles.bodySBold
+                          : ReplyTextStyles.bodySMedium)
+                      .copyWith(
+                        color: switch (count) {
+                          _ when isFuture => ReplyColors.gray200,
+                          <= 0 => ReplyColors.gray600,
+                          1 => ReplyColors.black,
+                          _ => ReplyColors.white,
+                        },
+                      ),
+            ),
           ),
         ),
       ),

@@ -26,8 +26,8 @@ class ReplyUsage {
   int get usedCount => dailyCounts.values.fold(0, (sum, count) => sum + count);
   int get remainingCount => baseCount + adCount - usedCount;
 
-  ReplyUsage copyWith({int? adCount}) => ReplyUsage(
-    today: today,
+  ReplyUsage copyWith({DateTime? today, int? adCount}) => ReplyUsage(
+    today: today ?? this.today,
     baseCount: baseCount,
     adCount: adCount ?? this.adCount,
     dailyCounts: dailyCounts,

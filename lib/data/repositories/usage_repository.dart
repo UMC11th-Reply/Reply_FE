@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/reply_usage.dart';
@@ -12,8 +13,9 @@ abstract interface class UsageRepository {
 
 /// 서버 연동 전까지 쓰는 목데이터. 앱을 실행하는 동안에만 값을 기억한다.
 class MockUsageRepository implements UsageRepository {
-  MockUsageRepository(DateTime today) : _usage = _sample(today);
+  MockUsageRepository(this._clock) : _usage = _sample(_clock());
 
+  final DateTime Function() _clock;
   ReplyUsage _usage;
 
   static const _sampleCounts = {
@@ -38,14 +40,25 @@ class MockUsageRepository implements UsageRepository {
     },
   );
 
-  @override
-  Future<ReplyUsage> fetch() async => _usage;
+  // 달이 바뀌면 사용 기록과 광고로 받은 답글을 비우고 새로 시작한다.
+  ReplyUsage _current() {
+    final today = _clock();
+    final isSameMonth = DateUtils.isSameMonth(today, _usage.today);
+    return _usage = isSameMonth
+        ? _usage.copyWith(today: today)
+        : ReplyUsage(today: today);
+  }
 
   @override
-  Future<ReplyUsage> receiveAdReward() async =>
-      _usage = _usage.copyWith(adCount: _usage.adCount + adRewardCount);
+  Future<ReplyUsage> fetch() async => _current();
+
+  @override
+  Future<ReplyUsage> receiveAdReward() async {
+    final usage = _current();
+    return _usage = usage.copyWith(adCount: usage.adCount + adRewardCount);
+  }
 }
 
 final usageRepositoryProvider = Provider<UsageRepository>(
-  (ref) => MockUsageRepository(ref.read(clockProvider)()),
+  (ref) => MockUsageRepository(ref.read(clockProvider)),
 );

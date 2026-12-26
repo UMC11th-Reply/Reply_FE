@@ -34,7 +34,7 @@ class UsageScreen extends ConsumerWidget {
           Expanded(
             child: switch (ref.watch(usageViewModelProvider)) {
               AsyncValue(:final value?) => _UsageBody(usage: value),
-              AsyncError() => _LoadFailure(
+              AsyncError(isLoading: false) => _LoadFailure(
                 onRetry: () => ref.invalidate(usageViewModelProvider),
               ),
               _ => const Center(

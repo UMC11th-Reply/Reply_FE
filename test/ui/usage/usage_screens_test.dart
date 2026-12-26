@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:reply/data/clock.dart';
 import 'package:reply/data/repositories/usage_repository.dart';
 import 'package:reply/data/services/reward_ad_service.dart';
 import 'package:reply/domain/models/reply_usage.dart';
@@ -164,9 +165,77 @@ void main() {
     expect(find.text('AI 답글 5회를 받았어요'), findsOneWidget);
   });
 
+  testWidgets('답글을 못 받고 팝업을 닫아도 다시 열면 광고 없이 받는다', (tester) async {
+    repository.failReward = true;
+    await open(tester);
+    await tap(tester, find.byTooltip('크레딧'));
+    await tester.tap(find.text('광고 보기'));
+    await tester.pump();
+    ad.closed.complete(RewardAdResult.completed);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('다음에 볼게요'));
+    expect(find.text('답글 다시 받기'), findsNothing);
+
+    repository.failReward = false;
+    await tap(tester, find.byTooltip('크레딧'));
+    await tap(tester, find.text('답글 다시 받기'));
+    expect(ad.showCount, 1);
+    expect(repository.usage.adCount, adRewardCount);
+
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    await tap(tester, find.byTooltip('크레딧'));
+    expect(find.text('광고 보기'), findsOneWidget);
+  });
+
+  test('달이 바뀌면 사용 기록과 광고로 받은 답글을 새로 시작한다', () async {
+    var now = DateTime(2026, 11, 30);
+    final repository = MockUsageRepository(() => now);
+    expect((await repository.fetch()).usedCount, isPositive);
+    now = DateTime(2026, 12, 1);
+    final usage = await repository.receiveAdReward();
+    expect(usage.today.month, 12);
+    expect(usage.usedCount, 0);
+    expect(usage.adCount, adRewardCount);
+  });
+
+  testWidgets('앱을 켜 둔 채 달이 바뀌면 다시 열 때 새 달을 보여 준다', (tester) async {
+    var now = DateTime(2026, 11, 30);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [clockProvider.overrideWithValue(() => now)],
+        child: MaterialApp(theme: buildReplyTheme(), home: const UsageScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('11월에 Reply로'), findsOneWidget);
+    now = DateTime(2026, 12, 1);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('12월에는 아직'), findsOneWidget);
+  });
+
+  testWidgets('작은 화면에서 글자를 3배로 키워도 넘치지 않는다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 568)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, location: '/usage');
+    final day = find.text('22');
+    await tester.ensureVisible(day);
+    expect(tester.getRect(day).width, lessThanOrEqualTo(40));
+    openAdReward(tester.element(find.byType(UsageScreen)));
+    await tester.pumpAndSettle();
+    expect(find.text('26회'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('상세의 네 숫자가 서로 맞고, 불러오지 못하면 다시 시도한다', (tester) async {
     repository
-      ..usage = await MockUsageRepository(DateTime(2026, 11, 22)).fetch()
+      ..usage = await MockUsageRepository(() => DateTime(2026, 11, 22)).fetch()
       ..failFetch = true;
     await open(tester, location: '/usage');
     repository.failFetch = false;
