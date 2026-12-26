@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/clock.dart';
+import '../store/view_models/store_profile_view_model.dart';
 import '../usage/view_models/usage_view_model.dart';
 
 typedef HomeNotice = ({String text, String? period, bool pinned});
@@ -10,7 +11,7 @@ final homeSummaryProvider = Provider((ref) {
   final now = ref.watch(todayProvider);
   final next = DateTime(now.year, now.month + 1);
   return (
-    storeName: '모모 카페',
+    storeName: ref.watch(storeNameProvider).value ?? '',
     month: now.month,
     // 불러오는 중이거나 실패하면 null이다.
     remaining: ref.watch(usageViewModelProvider).value?.remainingCount,

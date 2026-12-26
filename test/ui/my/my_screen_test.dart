@@ -80,9 +80,15 @@ void main() {
       tester.getTopLeft(arrow).dx - tester.getTopRight(find.text('친근함')).dx,
       ReplySpacing.s8,
     );
+    expect(tester.getSize(toneRow).height, 56);
     await tester.tap(find.byTooltip('설정'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(
+      tester.getSize(find.widgetWithText(ListTile, '키보드 설정 가이드')).height,
+      76,
+    );
+    expect(tester.getSize(find.widgetWithText(ListTile, '알림 설정')).height, 56);
     final email = tester.widget<Text>(find.text('reply.cafe@example.com'));
     expect(
       email.style,
@@ -100,6 +106,12 @@ void main() {
     SwitchListTile setting(String label) =>
         tester.widget(find.widgetWithText(SwitchListTile, label));
 
+    for (final (label, height) in [('전체 알림', 56.0), ('서비스 공지', 72.0)]) {
+      expect(
+        tester.getSize(find.widgetWithText(SwitchListTile, label)).height,
+        height,
+      );
+    }
     expect(setting('서비스 공지').value, isFalse);
     await tester.tap(find.text('서비스 공지'));
     await tester.pumpAndSettle();
@@ -142,6 +154,7 @@ void main() {
     ]) {
       final entry = find.widgetWithText(ListTile, title);
       await tester.scrollUntilVisible(entry, 140);
+      await tester.pumpAndSettle();
       await tester.tap(entry);
       await tester.pumpAndSettle();
 
