@@ -209,3 +209,13 @@ public struct KoreanKeys: View {
     return down ? .pressedKey : .surface
   }
 }
+
+/// 자판을 숨기는 화면에서 쓰는 키보드 전환 버튼입니다. 자판이 보일 때는 `KeyboardKeysView`의 `globe`를 씁니다.
+public struct NextKeyboardButton: View {
+  let action: () -> Void
+  public init(action: @escaping () -> Void) { self.action = action }
+  public var body: some View {
+    Button(action: action) { KeyboardIcon.globe.tinted(40).foregroundColor(.keyInk) }
+      .buttonStyle(KeyPressStyle()).accessibilityLabel(KeyboardKey.nextKeyboard.name)
+  }
+}
