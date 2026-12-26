@@ -119,7 +119,7 @@ Future<void> launch(
         notificationWindowProvider.overrideWithValue(NotificationWindow(now)),
       ],
       child: realApp
-          ? const ReplyApp()
+          ? const ReplyApp(initialLocation: '/')
           : MaterialApp(
               theme: buildReplyTheme(),
               home: Scaffold(

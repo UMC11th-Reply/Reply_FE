@@ -50,7 +50,9 @@ void main() {
   setUpAll(loadFont);
 
   testWidgets('홈·마이 이동에 맞춰 공통 하단 탭의 선택 상태가 바뀐다', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpWidget(
+      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+    );
     await tester.pumpAndSettle();
 
     final navigation = find.byType(ReplyBottomNavigation);
