@@ -132,18 +132,17 @@ void main() {
     expect(find.text('26회'), findsOneWidget);
   });
 
-  for (final (result, message) in [
-    (RewardAdResult.dismissed, '광고를 끝까지 보지 않아'),
-    (RewardAdResult.failed, '광고를 불러오지 못했어요'),
-  ]) {
-    testWidgets('광고 결과가 ${result.name}이면 답글을 주지 않는다', (tester) async {
+  for (final result in [RewardAdResult.dismissed, RewardAdResult.failed]) {
+    testWidgets('광고 결과가 ${result.name}이면 안내 없이 팝업을 그대로 둔다', (tester) async {
       await open(tester, location: '/usage');
       await tap(tester, find.text('광고 보고 5회 받기'));
       await tester.tap(find.text('광고 보기'));
       await tester.pump();
       ad.closed.complete(result);
       await tester.pumpAndSettle();
-      expect(find.textContaining(message), findsOneWidget);
+      expect(find.text('광고 보기'), findsOneWidget);
+      expect(find.text('광고는 횟수 제한 없이 볼 수 있어요'), findsOneWidget);
+      expect(find.textContaining('못했어요'), findsNothing);
       await tap(tester, find.text('다음에 볼게요'));
       expect(find.text('21회'), findsOneWidget);
       expect(find.text('+0회'), findsOneWidget);

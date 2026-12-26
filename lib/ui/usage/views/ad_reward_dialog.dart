@@ -40,12 +40,7 @@ class AdRewardDialog extends ConsumerWidget {
     final status = ref.watch(adRewardViewModelProvider);
     final remaining = ref.watch(usageViewModelProvider).value?.remainingCount;
     final isLoading = status == AdRewardStatus.loading;
-    final error = switch (status) {
-      AdRewardStatus.dismissed => '광고를 끝까지 보지 않아 답글을 받지 못했어요',
-      AdRewardStatus.adFailed => '광고를 불러오지 못했어요\n잠시 후 다시 시도해 주세요',
-      AdRewardStatus.rewardFailed => '답글을 받지 못했어요\n광고를 다시 보지 않아도 받을 수 있어요',
-      _ => null,
-    };
+    final rewardFailed = status == AdRewardStatus.rewardFailed;
     return PopScope(
       canPop: !isLoading,
       child: Dialog(
@@ -86,14 +81,16 @@ class AdRewardDialog extends ConsumerWidget {
                 const SizedBox(height: _captionGap),
               ],
               Semantics(
-                liveRegion: error != null,
+                liveRegion: rewardFailed,
                 child: Text(
-                  error ?? '광고는 횟수 제한 없이 볼 수 있어요',
+                  rewardFailed
+                      ? '답글을 받지 못했어요\n광고를 다시 보지 않아도 받을 수 있어요'
+                      : '광고는 횟수 제한 없이 볼 수 있어요',
                   textAlign: TextAlign.center,
                   style: ReplyTextStyles.caption.copyWith(
-                    color: error == null
-                        ? ReplyColors.gray400
-                        : ReplyColors.error,
+                    color: rewardFailed
+                        ? ReplyColors.error
+                        : ReplyColors.gray400,
                   ),
                 ),
               ),
