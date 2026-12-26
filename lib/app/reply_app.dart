@@ -85,6 +85,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                 onReport: open,
                 onTicket: () => openAdReward(context),
                 onUsage: () => context.push('/usage'),
+                onKeyboardSetup: () => context.push('/keyboard-guide'),
               ),
             );
           },
@@ -125,6 +126,15 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
           ),
         ),
       ],
+    ),
+    GoRoute(
+      path: '/keyboard-guide',
+      builder: (context, state) => KeyboardGuideScreen(
+        location: state.matchedLocation,
+        resumed: state.uri.queryParameters.containsKey('resumed'),
+        onSkip: () => _popOrGo(context, '/'),
+        onEnabled: () => _popOrGo(context, '/'),
+      ),
     ),
     GoRoute(
       path: '/onboarding/store',
@@ -273,8 +283,7 @@ final _onboardingRoutes = [
           completedSteps:
               int.tryParse(state.uri.queryParameters['done'] ?? '') ?? 0,
           onBack: () => _popOrGo(context, '/onboarding'),
-          // 가게 정보 입력(B101)이 완성되면 홈 대신 그 화면으로 보낸다.
-          onSignedIn: () => context.go('/'),
+          onSignedIn: () => context.go('/onboarding/store'),
         ),
       ),
       GoRoute(
@@ -304,7 +313,11 @@ Future<String> findStartLocation() async {
   final guide = await keyboard.takeResumeLocation();
   if (guide == null) return '/onboarding';
   if (!await keyboard.isReplyEnabled()) return guide;
-  return guide.startsWith('/my/') ? '/my/settings' : _keyboardSwitch;
+  return switch (Uri.parse(guide).path) {
+    '/keyboard-guide' => '/',
+    '/my/settings/keyboard-guide' => '/my/settings',
+    _ => _keyboardSwitch,
+  };
 }
 
 class ReplyApp extends StatefulWidget {
