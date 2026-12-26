@@ -138,6 +138,35 @@ void main() {
     expect(find.text('완료'), findsNothing);
   });
 
+  testWidgets('꺼져 있다고 알린 뒤 직접 켜고 돌아와도 다음 화면으로 간다', (tester) async {
+    await open(tester, '/onboarding/keyboard');
+    await tap(tester, '다음');
+    await tap(tester, '다음');
+    await tap(tester, '설정 열기');
+    await returnFromSettings(tester);
+    expect(find.text('Reply 키보드가 꺼져 있어요'), findsOneWidget);
+
+    enabled = true;
+    await returnFromSettings(tester);
+    expect(find.byType(KeyboardSwitchScreen), findsOneWidget);
+  });
+
+  testWidgets('건너뛰고 로그인하는 동안에는 키보드를 확인하지 않는다', (tester) async {
+    await open(tester, '/onboarding/keyboard');
+    await tap(tester, '다음');
+    await tap(tester, '다음');
+    await tap(tester, '설정 열기');
+    await returnFromSettings(tester);
+    await tap(tester, '다시 보기');
+    await tap(tester, '건너뛰기');
+
+    enabled = true;
+    calls.clear();
+    await returnFromSettings(tester);
+    expect(calls, isEmpty);
+    expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
   testWidgets('설정에 다녀오는 동안 앱이 종료돼도 하던 곳에서 이어간다', (tester) async {
     for (final (start, next) in [
       ('/onboarding/keyboard', KeyboardSwitchScreen),

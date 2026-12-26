@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+
+import '../../core/reply_buttons.dart';
+import '../../core/reply_navigation.dart';
+import '../../core/reply_tokens.dart';
+
+import '../home_view_model.dart';
+
+class HomeNoticeSection extends StatelessWidget {
+  const HomeNoticeSection({
+    super.key,
+    required this.notices,
+    required this.onEdit,
+  });
+  final List<HomeNotice> notices;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = [
+      ...notices.where((n) => n.pinned),
+      ...notices.where((n) => !n.pinned),
+    ].take(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ReplySectionTitle(
+          title: '답글에 함께 들어가는 공지',
+          action: ReplyButton.link(label: '편집', onPressed: onEdit),
+        ),
+        const SizedBox(height: 1),
+        Container(
+          decoration: BoxDecoration(
+            color: ReplyColors.white,
+            borderRadius: ReplyRadius.r16,
+            border: Border.all(color: ReplyColors.gray100, width: 1.5),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+          child: Column(
+            children: [
+              for (final (index, notice) in visible.indexed)
+                Container(
+                  foregroundDecoration: index == visible.length - 1
+                      ? null
+                      : const BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: ReplyColors.gray100),
+                          ),
+                        ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 10,
+                    children: [
+                      if (notice.pinned)
+                        Semantics(
+                          label: '고정',
+                          child: const CustomPaint(
+                            size: Size(20, 22),
+                            painter: _PinPainter(),
+                          ),
+                        )
+                      else
+                        const SizedBox(
+                          width: 20,
+                          height: 14,
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: ReplyColors.main500,
+                                shape: BoxShape.circle,
+                              ),
+                              child: SizedBox.square(dimension: 5),
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(
+                              notice.text,
+                              style: ReplyTextStyles.bodyMMedium.copyWith(
+                                color: ReplyColors.black,
+                              ),
+                            ),
+                            if (!notice.pinned && notice.period != null)
+                              Text(
+                                notice.period!,
+                                style: ReplyTextStyles.caption.copyWith(
+                                  color: ReplyColors.gray600,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// Figma Icon/Pin의 24×24 벡터를 20×20 공지 아이콘에 맞춘다.
+class _PinPainter extends CustomPainter {
+  const _PinPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(0, 2);
+    canvas.scale(size.width / 24);
+    final paint = Paint()
+      ..color = ReplyColors.gray400
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.8;
+    final pin = Path()
+      ..moveTo(9, 3)
+      ..lineTo(15, 3)
+      ..lineTo(14, 8)
+      ..lineTo(17, 11)
+      ..lineTo(17, 13)
+      ..lineTo(7, 13)
+      ..lineTo(7, 11)
+      ..lineTo(10, 8)
+      ..close();
+    canvas.drawPath(pin, paint);
+    canvas.drawPath(pin, paint..style = PaintingStyle.stroke);
+    canvas.drawLine(const Offset(12, 13), const Offset(12, 20), paint);
+  }
+
+  @override
+  bool shouldRepaint(_PinPainter oldDelegate) => false;
+}

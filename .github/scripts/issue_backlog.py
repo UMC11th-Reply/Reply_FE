@@ -14,7 +14,10 @@ from urllib.request import Request, urlopen
 STATUS_LABELS = ("status:todo", "status:in-progress", "status:review")
 PART_SECTION = "담당 파트"
 FEATURE_SECTION = "기능 ID"
+FEATURE_ID_PATTERN = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*|공통")
 PART_LABELS = {"FE": "part:fe", "KBD": "part:kbd"}
+DOMAIN_SECTION = "작업 도메인"
+DOMAIN_LABELS = ("home", "my", "onboarding", "keyboard", "core", "ios", "infra")
 INTAKE_COMMENT = "<!-- reply-issue-intake -->"
 OWNER_SECTION = "담당자 GitHub ID"
 # "개발 환경" is what issues made with the old single form contain.
@@ -60,6 +63,28 @@ def requested_owner(issue):
 def issue_part(issue):
     part = issue_sections(issue).get(PART_SECTION)
     return part if part in PART_LABELS else None
+
+
+def issue_domains(issue):
+    # A multi-select dropdown in the issue form renders as "home, my".
+    picked = issue_sections(issue).get(DOMAIN_SECTION, "").split(",")
+    return {name.strip() for name in picked} & set(DOMAIN_LABELS)
+
+
+def pr_domains(body):
+    section = re.search(rf"(?ms)^## {DOMAIN_SECTION}[ \t]*$(.*?)(?=^## |\Z)", body.replace("\r\n", "\n"))
+    checked = re.findall(r"(?m)^[ \t]*- \[[xX]\] `([a-z]+)`", section[1] if section else "")
+    return set(checked) & set(DOMAIN_LABELS)
+
+
+def replace_domain_labels(github, path, current, domains):
+    """Nothing picked leaves labels added by hand alone."""
+    if not domains:
+        return
+    if domains - current:
+        github("POST", f"{path}/labels", {"labels": sorted(domains - current)})
+    for name in sorted(current.intersection(DOMAIN_LABELS) - domains):
+        github("DELETE", f"{path}/labels/{quote(name, safe='')}")
 
 
 def missing_requirements(issue):
@@ -151,6 +176,7 @@ def update_github_labels(github, path, issue, event):
         github("POST", f"{path}/labels", {"labels": sorted(desired - current)})
     for name in sorted(obsolete):
         github("DELETE", f"{path}/labels/{quote(name, safe='')}")
+    replace_domain_labels(github, path, current, issue_domains(issue))
     return phase
 
 
@@ -243,12 +269,19 @@ def main():
     def github(method, path, payload=None):
         return request("https://api.github.com", gh_headers, method, path, payload)
 
+    if sys.argv[1:] == ["label-pr"]:
+        pull_request = event["pull_request"]
+        current = {label["name"] for label in pull_request["labels"]}
+        path = f"/repos/{repository}/issues/{pull_request['number']}"
+        replace_domain_labels(github, path, current, pr_domains(pull_request.get("body") or ""))
+        return
+
     if sys.argv[1:] == ["check-pr"]:
         pull_request = event["pull_request"]
         if not PR_TITLE.match(pull_request.get("title") or ""):
             raise ValueError("PR 제목은 [Feature], [Bug], [Refactor], [Task], [Document] 중 하나로 시작하세요. 예: [Feature] 말투 선택 추가")
         branch = pull_request["head"]["ref"]
-        match = re.fullmatch(r"(?:feat|fix|docs|chore|refactor)/([1-9][0-9]*)-([^/]+)", branch)
+        match = re.fullmatch(r"(?:feat|fix|docs|chore|refactor)/([1-9][0-9]*)-([^/,\s]+)", branch)
         if not match:
             raise ValueError("작업 브랜치는 유형/이슈번호-기능ID-작업명 형식을 사용하세요. 예: fix/12-C104-reply-insert")
 
@@ -274,11 +307,27 @@ def main():
                     if sections["작업 유형"] in {"기능", "버그"}:
                         raise ValueError(f"이슈 #{number}의 기능 ID를 입력하세요. 공통 기능이라면 공통을 입력하세요.")
                     feature_id = "공통"
-                prefix = f"{feature_id}-"
-                feature_and_name = match.group(2)
-                if not feature_and_name.startswith(prefix) or feature_and_name == prefix:
+                feature_ids = [value.strip() for value in feature_id.split(",")]
+                if not all(FEATURE_ID_PATTERN.fullmatch(value) for value in feature_ids):
                     raise ValueError(
-                        f"이슈 #{number} 작업 브랜치는 유형/{number}-{feature_id}-작업명 형식을 사용하세요."
+                        f"이슈 #{number}의 기능 ID를 수정해 주세요. "
+                        "대표 ID 한 개를 공백 없이 입력하세요. 예시는 NAV-1 또는 KBD-03입니다."
+                    )
+                feature_and_name = match.group(2)
+                # F101과 F101-0이 모두 있으면 더 긴 ID를 먼저 해석한다.
+                branch_feature = max(
+                    (
+                        value for value in feature_ids
+                        if feature_and_name == value or feature_and_name.startswith(f"{value}-")
+                    ),
+                    key=len,
+                    default=None,
+                )
+                if branch_feature is None or feature_and_name in {branch_feature, f"{branch_feature}-"}:
+                    raise ValueError(
+                        f"이슈 #{number}의 기능 ID 중 하나({', '.join(feature_ids)})를 "
+                        "작업 브랜치에 사용하세요. "
+                        f"형식 예시는 유형/{number}-{feature_ids[0]}-작업명입니다."
                     )
         return
 

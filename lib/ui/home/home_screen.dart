@@ -1,57 +1,167 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/reply_card.dart';
-import '../core/reply_theme.dart';
+import '../../domain/models/monthly_report.dart';
+import '../core/reply_icon.dart';
+import '../core/reply_navigation.dart';
+import '../core/reply_tokens.dart';
+import '../history/widgets/reply_history_widgets.dart';
+import '../report/view_models/report_view_model.dart';
+import 'home_view_model.dart';
+import 'widgets/home_notice_section.dart';
+import 'widgets/home_usage_cards.dart';
+import 'widgets/recent_replies_section.dart';
 
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({
+    super.key,
+    this.onTicket,
+    this.onNotification,
+    this.onUsage,
+    this.onReport,
+    this.onNoticeEdit,
+    this.onKeyboardGuide,
+    this.notificationBadge,
+  });
+  final VoidCallback? onTicket;
+  final VoidCallback? onNotification;
+  final VoidCallback? onUsage;
+  final ValueChanged<YearMonth>? onReport;
+  final VoidCallback? onNoticeEdit;
+  final VoidCallback? onKeyboardGuide;
+  final Widget? notificationBadge;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-
+  Widget build(BuildContext context, WidgetRef ref) {
+    final home = ref.watch(homeSummaryProvider);
+    // 배너는 부가 안내이므로 조회 중이거나 실패하면 표시하지 않는다.
+    final report = ref.watch(reportBannerProvider).value;
+    void pending() => showReplyToast(context, '준비 중인 기능이에요.');
+    final name = home.storeName.trim();
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.only(
+        top: 8,
+        bottom: 40 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
-        Text('Reply', style: text.titleLarge?.copyWith(color: replyPrimary)),
-        const SizedBox(height: 24),
-        Text('사장님,', style: text.bodyMedium),
-        Text('오늘도 답글 걱정 없이!', style: text.titleLarge),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: ReplyCard(
-                color: replyPrimary,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '남은 AI 답글',
-                      style: text.bodyMedium?.copyWith(color: Colors.white),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '—',
-                      style: text.titleLarge?.copyWith(color: Colors.white),
-                    ),
-                  ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ReplyAppBar.home(
+                onTicket: onTicket ?? pending,
+                onNotification: onNotification ?? pending,
+                notificationBadge: notificationBadge,
+              ),
+              const SizedBox(height: 18),
+              Text(
+                name.isEmpty ? '사장님,' : '$name 사장님,',
+                style: ReplyTextStyles.bodyML.copyWith(
+                  color: ReplyColors.gray800,
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            const Expanded(child: ReplyCard(child: Text('다음 충전일\n—'))),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                '${home.month}월도 답글 걱정 없이!',
+                style: ReplyTextStyles.titleSBold.copyWith(
+                  color: ReplyColors.black,
+                ),
+              ),
+              const SizedBox(height: 24),
+              HomeUsageCards(
+                remaining: home.remaining,
+                refillDate: home.refillDate,
+                onUsage: onUsage ?? pending,
+              ),
+              if (report != null) ...[
+                const SizedBox(height: 24),
+                _ReportBanner(
+                  month: report.month,
+                  onTap: () => switch (onReport) {
+                    final open? => open(report),
+                    null => pending(),
+                  },
+                ),
+              ],
+            ],
+          ),
         ),
-        const SizedBox(height: 24),
-        Text('답글에 함께 들어가는 공지', style: text.titleMedium),
-        const SizedBox(height: 8),
-        const ReplyCard(child: Text('등록한 공지가 없어요.')),
-        const SizedBox(height: 24),
-        Text('최근 만든 답글', style: text.titleMedium),
-        const SizedBox(height: 8),
-        const ReplyCard(child: Text('아직 만든 답글이 없어요.')),
+        const SizedBox(height: 32),
+        const ColoredBox(
+          color: ReplyColors.gray100,
+          child: SizedBox(height: 13),
+        ),
+        // 링크 터치 영역이 원본 제목보다 위아래로 7씩 크다.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 25, 20, 0),
+          child: HomeNoticeSection(
+            notices: home.notices,
+            onEdit: onNoticeEdit ?? pending,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 21, 20, 0),
+          child: RecentRepliesSection(onGuide: onKeyboardGuide ?? pending),
+        ),
       ],
     );
   }
+}
+
+class _ReportBanner extends StatelessWidget {
+  const _ReportBanner({required this.month, required this.onTap});
+  final int month;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: ReplyColors.black,
+    borderRadius: ReplyRadius.r20,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          spacing: 16,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(
+                    '$month월 리포트가 도착했어요',
+                    style: ReplyTextStyles.bodyLBold.copyWith(
+                      color: ReplyColors.white,
+                    ),
+                  ),
+                  Text(
+                    '한 달 동안 받은 칭찬과 아쉬운 점을 정리했어요',
+                    style: ReplyTextStyles.bodyS.copyWith(
+                      color: ReplyColors.gray200,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                color: ReplyColors.white,
+                shape: BoxShape.circle,
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: ReplyIcon(
+                  ReplyGlyph.chevron,
+                  size: 20,
+                  color: ReplyColors.black,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

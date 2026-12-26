@@ -59,9 +59,10 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
     );
   }
 
-  /// 설정에서 돌아왔을 때만 확인한다.
+  /// 설정을 연 뒤에는 키보드가 켜질 때까지 앱으로 돌아올 때마다 확인한다.
   Future<void> _check() async {
-    if (!_waiting) return;
+    // 건너뛰어 다른 화면이 위에 있으면 확인하지 않는다.
+    if (!_waiting || ModalRoute.isCurrentOf(context) == false) return;
     _waiting = false;
     // 앱이 종료되지 않고 돌아왔으면 남겨 둔 경로를 지운다.
     await _keyboard.takeResumeLocation();
@@ -71,6 +72,7 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
     if (enabled) {
       widget.onEnabled();
     } else {
+      _waiting = true;
       showOnboardingToast(context, 'Reply 키보드가 꺼져 있어요');
     }
   }

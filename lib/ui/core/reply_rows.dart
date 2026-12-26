@@ -134,10 +134,12 @@ class ReplyCountRow extends StatelessWidget {
     required this.label,
     required this.count,
     this.showDot = true,
+    this.dotColor = ReplyColors.main500,
   });
   final String label;
   final String count;
   final bool showDot;
+  final Color dotColor;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -146,12 +148,9 @@ class ReplyCountRow extends StatelessWidget {
       spacing: ReplySpacing.s8,
       children: [
         if (showDot)
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              color: ReplyColors.main500,
-              shape: BoxShape.circle,
-            ),
-            child: SizedBox.square(dimension: 8),
+          DecoratedBox(
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+            child: const SizedBox.square(dimension: 8),
           ),
         Expanded(
           child: Text(
@@ -191,7 +190,9 @@ class ReplyRankRow extends StatelessWidget {
   final String title;
   final String count;
   final ReplyRankChange change;
-  final String changeText;
+
+  /// 비교할 지난달 자료가 없으면 null이며 증감 줄을 표시하지 않는다.
+  final String? changeText;
   final Widget action;
 
   @override
@@ -228,12 +229,13 @@ class ReplyRankRow extends StatelessWidget {
                         Text(count, style: style),
                       ],
                     ),
-                    Text(
-                      changeText,
-                      style: ReplyTextStyles.caption.copyWith(
-                        color: change.color,
+                    if (changeText case final text?)
+                      Text(
+                        text,
+                        style: ReplyTextStyles.caption.copyWith(
+                          color: change.color,
+                        ),
                       ),
-                    ),
                     if (compact) action,
                   ],
                 ),
