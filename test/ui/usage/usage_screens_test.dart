@@ -215,6 +215,21 @@ void main() {
     expect(find.textContaining('12월에는 아직'), findsOneWidget);
   });
 
+  testWidgets('앱을 켜 둔 채 자정이 지나면 새 달을 보여 준다', (tester) async {
+    var now = DateTime(2026, 11, 30, 23, 59);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [clockProvider.overrideWithValue(() => now)],
+        child: MaterialApp(theme: buildReplyTheme(), home: const UsageScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    now = DateTime(2026, 12, 1, 0, 0, 1);
+    await tester.pump(const Duration(minutes: 2));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('12월에는 아직'), findsOneWidget);
+  });
+
   testWidgets('작은 화면에서 글자를 3배로 키워도 넘치지 않는다', (tester) async {
     tester.view
       ..physicalSize = const Size(320, 568)
