@@ -8,6 +8,7 @@ import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_guide_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_switch_screen.dart';
 import 'package:reply/ui/onboarding/login_screen.dart';
+import 'package:reply/ui/onboarding/views/onboarding_store_screen.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 
@@ -91,7 +92,7 @@ void main() {
       .widget<TextButton>(find.widgetWithText(TextButton, '동의하고 시작하기'))
       .onPressed;
 
-  testWidgets('키보드를 켜고 전환한 뒤 로그인해 홈으로 간다', (tester) async {
+  testWidgets('키보드를 켜고 전환한 뒤 로그인해 가게 정보를 입력한다', (tester) async {
     await open(tester, '/onboarding');
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
@@ -117,6 +118,31 @@ void main() {
     await tap(tester, '로그인하고 시작하기');
     expect(find.text('완료'), findsNWidgets(2));
 
+    await tap(tester, '카카오로 계속하기');
+    await tap(tester, '전체 동의');
+    await tap(tester, '동의하고 시작하기');
+    expect(find.byType(OnboardingStoreScreen), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '새 가게');
+    await tester.pump();
+    await tap(tester, '숙박');
+    await tap(tester, '저장하고 시작하기');
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.textContaining('새 가게'), findsWidgets);
+  });
+
+  testWidgets('처음 로그인한 뒤 가게 정보 입력을 건너뛰면 홈으로 간다', (tester) async {
+    await open(tester, '/onboarding/login');
+    await tap(tester, 'Apple로 계속하기');
+    await tap(tester, '전체 동의');
+    await tap(tester, '동의하고 시작하기');
+    expect(find.byType(OnboardingStoreScreen), findsOneWidget);
+    await tap(tester, '건너뛰기');
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('기존 회원은 로그인하면 바로 홈으로 간다', (tester) async {
+    await open(tester, '/onboarding/welcome-back');
     await tap(tester, '카카오로 계속하기');
     await tap(tester, '전체 동의');
     await tap(tester, '동의하고 시작하기');
