@@ -40,10 +40,12 @@ public struct ReviewToolbar: View {
     }.padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 6)
       .overlay(alignment: .bottom) {
         if let notice {
-          Text(notice).labelStyle(14, 500, .white)
+          Text(notice).labelStyle(14, 500, .white).multilineTextAlignment(.center)
             .padding(.horizontal, 18).padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 12).fill(Color.primaryInk))
             .opacity(0.92).padding(.bottom, 8).allowsHitTesting(false)
+            // 두 줄 안내는 Figma처럼 자판 첫 줄에 걸치게 내려 말투 버튼을 덜 가립니다.
+            .offset(y: notice.contains("\n") ? 45 : 0)
         }
       }
   }
