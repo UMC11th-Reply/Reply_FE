@@ -2,17 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/clock.dart';
 import 'package:reply/data/repositories/notice_repository.dart';
 import 'package:reply/domain/models/store_notice.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/report/widgets/report_sections.dart';
 import 'package:reply/ui/store/views/notice_edit_row.dart';
 import 'package:reply/ui/store/views/notice_empty_card.dart';
 import 'package:reply/ui/store/views/notice_form_screen.dart';
 import 'package:reply/ui/store/views/notice_list_screen.dart';
 import 'package:reply/ui/store/views/notice_switch.dart';
+// 테스트용 메모리 저장소만 쓰므로 직접 의존성으로 추가하지 않는다.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../core/widget_support.dart';
 
@@ -414,6 +421,35 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('다시 시도'), findsOneWidget);
+  });
+
+  testWidgets('월별 리포트의 추천 문구를 채워서 공지 추가를 연다', (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 22, 3)),
+        ],
+        child: const ReplyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+    addTearDown(() => router.go('/'));
+    router.push('/reports/2026-12');
+    await tester.pumpAndSettle();
+    final suggestion = tester
+        .widget<ReportImprovementCard>(find.byType(ReportImprovementCard))
+        .improvement
+        .suggestedNotice;
+    await _tap(tester, find.text('공지 추가하기'));
+    expect(find.byType(NoticeFormScreen), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      suggestion,
+    );
   });
 
   testWidgets('불러오지 못하면 다시 시도한다', (tester) async {

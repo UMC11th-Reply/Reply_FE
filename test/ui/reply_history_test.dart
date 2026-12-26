@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/mock_reply_repository.dart';
+import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/domain/models/reply_record.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_rows.dart';
@@ -16,6 +17,7 @@ import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/home/home_view_model.dart';
 import 'package:reply/ui/my/my_screen.dart';
+import 'package:reply/ui/report/view_models/report_view_model.dart';
 
 import 'core/widget_support.dart';
 
@@ -35,6 +37,21 @@ class _FailingRepository extends MockReplyRepository {
   Future<void> deleteReply(String id) async => throw StateError('삭제 실패');
   @override
   Future<void> deleteAllReplies() async => throw StateError('삭제 실패');
+}
+
+class _SlowDeleteRepository extends MockReplyRepository {
+  final gate = Completer<void>();
+  @override
+  Future<void> deleteReply(String id) async {
+    await gate.future;
+    await super.deleteReply(id);
+  }
+
+  @override
+  Future<void> deleteAllReplies() async {
+    await gate.future;
+    await super.deleteAllReplies();
+  }
 }
 
 Future<void> open(WidgetTester t, MockReplyRepository repo, Widget page) async {
@@ -183,6 +200,69 @@ void main() {
     await tap(t, '취소');
   });
 
+  for (final all in [false, true]) {
+    testWidgets('${all ? '전체' : '개별'} 삭제가 끝나기 전에 연 상세는 삭제 후 내용을 지운다', (
+      t,
+    ) async {
+      final repo = _SlowDeleteRepository();
+      final review = (await repo.fetchReply('sample-1')).review;
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [replyRepositoryProvider.overrideWithValue(repo)],
+          child: const ReplyApp(),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.text('전체보기'), 250);
+      await tap(t, '전체보기');
+      if (all) {
+        await tap(t, '전체 삭제');
+        await tap(t, '삭제하기');
+      } else {
+        await tap(t, review);
+        await tap(t, '이 기록 삭제하기');
+        await tap(t, '삭제하기');
+        await t.tap(find.byTooltip('뒤로가기'));
+        await t.pumpAndSettle();
+      }
+      await tap(t, review);
+      expect(find.byType(ReplyDetailScreen), findsOneWidget);
+      expect(find.text(review), findsOneWidget);
+
+      repo.gate.complete();
+      await t.pumpAndSettle();
+      expect(find.byType(ReplyDetailScreen), findsOneWidget);
+      expect(find.text(review), findsNothing);
+      expect(find.text('답글 기록을 찾을 수 없어요.'), findsOneWidget);
+
+      for (var i = 0; i < 2; i++) {
+        await t.tap(find.byTooltip('뒤로가기'));
+        await t.pumpAndSettle();
+      }
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+  }
+
+  testWidgets('삭제 후 닫히는 상세에 오류 문구가 잠깐 보이지 않는다', (t) async {
+    await open(t, MockReplyRepository(), const ReplyHistoryScreen());
+    await t.pumpAndSettle();
+    Navigator.of(t.element(find.byType(ReplyHistoryScreen))).push<void>(
+      MaterialPageRoute(
+        builder: (_) => const ReplyDetailScreen(replyId: 'sample-1'),
+      ),
+    );
+    await t.pumpAndSettle();
+    await tap(t, '이 기록 삭제하기');
+    await t.tap(find.text('삭제하기'));
+    var frames = 0;
+    while (find.byType(ReplyDetailScreen).evaluate().isNotEmpty) {
+      expect(find.text('답글 기록을 찾을 수 없어요.'), findsNothing);
+      await t.pump(const Duration(milliseconds: 30));
+      expect(++frames, lessThan(100));
+    }
+    expect(find.text('답글 3개'), findsOneWidget);
+  });
+
   testWidgets('없는 상세 기록 오류 표시', (t) async {
     await open(
       t,
@@ -302,13 +382,15 @@ void main() {
             month: 1,
             remaining: 21,
             refillDate: '2월 1일',
-            reportMonth: 12,
             notices: <HomeNotice>[
               for (final name in ['첫째', '둘째', '셋째'])
                 (text: name, period: '1월 31일까지', pinned: false),
               (text: '고정 공지', period: null, pinned: true),
             ],
           )),
+          reportBannerProvider.overrideWithValue(
+            const AsyncData(YearMonth(2026, 12)),
+          ),
         ],
         child: MaterialApp(
           theme: buildReplyTheme(),
@@ -317,7 +399,7 @@ void main() {
               onTicket: () => calls.add('크레딧'),
               onNotification: () => calls.add('알림'),
               onUsage: () => calls.add('사용량'),
-              onReport: () => calls.add('리포트'),
+              onReport: (month) => calls.add('$month 리포트'),
               onNoticeEdit: () => calls.add('편집'),
             ),
           ),
@@ -338,7 +420,7 @@ void main() {
     await tap(t, '남은 AI 답글');
     await tap(t, '12월 리포트가 도착했어요');
     await tap(t, '편집');
-    expect(calls, ['크레딧', '알림', '사용량', '리포트', '편집']);
+    expect(calls, ['크레딧', '알림', '사용량', '2026-12 리포트', '편집']);
   });
 
   testWidgets('마이 탭의 연결 지점에서 공용 히스토리를 열고 마이로 복귀', (t) async {
