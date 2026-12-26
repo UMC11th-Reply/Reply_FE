@@ -104,6 +104,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                 onReport: open,
                 onNoticeEdit: () => context.push('/notices'),
                 onNoticeAdd: () => context.push('/notices/new'),
+                onKeyboardSetup: () => context.push('/keyboard-guide'),
               ),
             );
           },
@@ -144,6 +145,15 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
           ),
         ),
       ],
+    ),
+    GoRoute(
+      path: '/keyboard-guide',
+      builder: (context, state) => KeyboardGuideScreen(
+        location: state.matchedLocation,
+        resumed: state.uri.queryParameters.containsKey('resumed'),
+        onSkip: () => _popOrGo(context, '/'),
+        onEnabled: () => _popOrGo(context, '/'),
+      ),
     ),
     GoRoute(
       path: '/onboarding/store',
@@ -322,7 +332,11 @@ Future<String> findStartLocation() async {
   final guide = await keyboard.takeResumeLocation();
   if (guide == null) return '/onboarding';
   if (!await keyboard.isReplyEnabled()) return guide;
-  return guide.startsWith('/my/') ? '/my/settings' : _keyboardSwitch;
+  return switch (Uri.parse(guide).path) {
+    '/keyboard-guide' => '/',
+    '/my/settings/keyboard-guide' => '/my/settings',
+    _ => _keyboardSwitch,
+  };
 }
 
 class ReplyApp extends StatefulWidget {

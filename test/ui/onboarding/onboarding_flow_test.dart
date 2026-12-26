@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/services/keyboard_service.dart';
+import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_guide_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_switch_screen.dart';
 import 'package:reply/ui/onboarding/login_screen.dart';
 import 'package:reply/ui/onboarding/views/onboarding_store_screen.dart';
+import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 
@@ -197,6 +199,7 @@ void main() {
     for (final (start, next) in [
       ('/onboarding/keyboard', KeyboardSwitchScreen),
       ('/my/settings/keyboard-guide', SettingsScreen),
+      ('/keyboard-guide', HomeScreen),
     ]) {
       enabled = false;
       await tester.pumpWidget(const SizedBox());
@@ -271,6 +274,38 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
+  testWidgets('키보드가 꺼져 있을 때만 홈에서 설정을 안내한다', (tester) async {
+    await open(tester, '/');
+    await tap(tester, '키보드 설정을 확인해 주세요');
+    expect(find.byType(KeyboardGuideScreen), findsOneWidget);
+    await tap(tester, '건너뛰기');
+    expect(find.text('키보드 설정을 확인해 주세요'), findsOneWidget);
+
+    enabled = true;
+    await returnFromSettings(tester);
+    expect(find.text('키보드 설정을 확인해 주세요'), findsNothing);
+
+    enabled = false;
+    await returnFromSettings(tester);
+    expect(find.text('키보드 설정을 확인해 주세요'), findsOneWidget);
+  });
+
+  testWidgets('리포트 배너와 함께 뜨면 키보드 안내가 먼저 보인다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          reportBannerProvider.overrideWith((ref) => YearMonth(2026, 12)),
+        ],
+        child: const ReplyApp(initialLocation: '/'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(find.text('키보드 설정을 확인해 주세요')).dy,
+      lessThan(tester.getTopLeft(find.text('12월 리포트가 도착했어요')).dy),
+    );
+  });
+
   testWidgets('작은 화면과 큰 글자에서도 주요 버튼을 누를 수 있다', (tester) async {
     for (final (location, button) in [
       ('/onboarding/keyboard', '다음'),
@@ -285,6 +320,14 @@ void main() {
     }
     await tap(tester, '카카오로 계속하기');
     await tester.ensureVisible(find.text('동의하고 시작하기'));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, '/', size: const Size(320, 568), textScale: 2);
+    await tester.scrollUntilVisible(find.text('키보드 설정을 확인해 주세요'), 100);
+    await tester.pumpAndSettle();
+    await tap(tester, '키보드 설정을 확인해 주세요');
+    expect(find.byType(KeyboardGuideScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
