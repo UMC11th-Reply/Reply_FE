@@ -4,10 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
+import '../domain/models/feedback.dart';
 import '../domain/models/monthly_report.dart';
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
 import '../ui/core/reply_tokens.dart';
+import '../ui/feedback/views/customer_support_screen.dart';
+import '../ui/feedback/views/feedback_detail_screen.dart';
+import '../ui/feedback/views/feedback_form_screen.dart';
+import '../ui/feedback/views/my_feedback_screen.dart';
 import '../ui/history/reply_detail_screen.dart';
 import '../ui/history/reply_history_screen.dart';
 import '../ui/history/reply_history_view_model.dart';
@@ -108,11 +113,43 @@ final _router = GoRouter(
       path: '/my/settings',
       builder: (context, state) => SettingsScreen(
         onBack: () => _popOrGo(context, '/my'),
+        onCustomerSupport: () => context.push(CustomerSupportScreen.path),
         onNotifications: () => context.push('/my/settings/notifications'),
         onPrivacyPolicy: () => context.push('/my/settings/privacy-policy'),
         onTerms: () => context.push('/my/settings/terms'),
       ),
       routes: [
+        GoRoute(
+          path: 'support',
+          builder: (_, _) => const CustomerSupportScreen(),
+          routes: [
+            GoRoute(
+              path: 'new/:type',
+              redirect: (_, state) =>
+                  FeedbackType.values.asNameMap().containsKey(
+                    state.pathParameters['type'],
+                  )
+                  ? null
+                  : CustomerSupportScreen.path,
+              builder: (_, state) => FeedbackFormScreen(
+                key: ValueKey(state.pathParameters['type']),
+                type: FeedbackType.values.byName(state.pathParameters['type']!),
+              ),
+            ),
+            GoRoute(
+              path: 'inquiries',
+              builder: (_, _) => const MyFeedbackScreen(),
+              routes: [
+                GoRoute(
+                  path: ':feedbackId',
+                  builder: (_, state) => FeedbackDetailScreen(
+                    feedbackId: state.pathParameters['feedbackId']!,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
         GoRoute(
           path: 'notifications',
           builder: (context, state) => NotificationSettingsScreen(
