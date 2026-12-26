@@ -1,0 +1,5 @@
+included:
+  - ios/ReplyKeyboard
+
+only_rules:
+  - force_unwrapping

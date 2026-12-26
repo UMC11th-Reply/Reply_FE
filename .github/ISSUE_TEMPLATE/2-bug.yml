@@ -53,7 +53,7 @@ body:
     id: feature
     attributes:
       label: 기능 ID
-      description: "기능명세의 ID. 공통 작업은 공통"
+      description: "NAV-1이나 KBD-03처럼 대표 ID 하나만 공백 없이 입력하세요. 여러 기능이면 나머지 ID는 재현 방법에 적고, 공통 작업은 공통을 입력하세요."
       placeholder: "C103"
     validations:
       required: true

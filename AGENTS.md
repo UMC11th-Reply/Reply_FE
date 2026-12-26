@@ -31,7 +31,7 @@
 ## 이슈와 PR
 
 1. 작업 이슈는 Feature · Bug · Refactor · Task · Document 양식 중 하나로 등록합니다. FE/KBD, 개발 단계, 기능 ID(Feature·Bug), 완료 조건, 관련 Figma 프레임 또는 참고 링크와 GitHub 담당자 한 명을 확인합니다. 작업 상태는 GitHub 이슈에서 갱신합니다. Notion `작업 티켓 관리`는 연결된 GitHub 이슈를 조회하는 데 사용합니다.
-2. GitHub 이슈를 먼저 만들고, `dev`에서 `<유형>/<이슈번호>-<작업명>` 브랜치를 만듭니다. 유형은 `feat`, `fix`, `docs`, `chore`, `refactor`를 사용합니다. PR 제목은 `[Feature]`, `[Bug]`, `[Refactor]`, `[Task]`, `[Document]` 중 하나로 시작합니다. PR 대상은 `dev`로 지정하고, `main`과 `dev`에 직접 푸시하지 않습니다. 커밋은 README의 `<type>(<scope>): <변경 요약>` 형식을 따르며 scope는 선택입니다.
+2. GitHub 이슈를 먼저 만들고, `dev`에서 `<유형>/<이슈번호>-<기능ID>-<작업명>` 브랜치를 만듭니다. 유형은 `feat`, `fix`, `docs`, `chore`, `refactor`를 사용합니다. 기능 ID는 이슈 양식과 일치해야 하며 Refactor·Task·Document 양식처럼 기능 ID가 없는 작업은 `공통`을 사용합니다. PR 제목은 `[Feature]`, `[Bug]`, `[Refactor]`, `[Task]`, `[Document]` 중 하나로 시작합니다. PR 대상은 `dev`로 지정하고, `main`과 `dev`에 직접 푸시하지 않습니다. 커밋은 README의 `<type>(<scope>): <변경 요약>` 형식을 따르며 scope는 선택입니다.
 3. PR 템플릿의 **변경 내용**, **관련 이슈**, **Figma**, **검증**을 작성합니다. 관련 이슈에는 브랜치에 사용한 번호를 `Closes #12` 또는 `Refs #12`로 한 줄에 적습니다. 머지 후 QA가 남으면 `Refs`를 사용합니다. 화면 변경이 없으면 Figma 항목에 `해당 없음`을 적습니다.
 4. 머지에는 팀원 1명 이상의 GitHub `Approve`와 필수 체크 통과가 필요합니다. CodeRabbit의 한국어 리뷰를 활용하고, AI 제안은 작성자가 변경 범위와 근거를 확인해 반영합니다.
 
@@ -43,8 +43,10 @@ Flutter 코드나 의존성을 변경하면 CI와 같은 검사를 실행합니�
 fvm flutter pub get --enforce-lockfile
 fvm dart format --output=none --set-exit-if-changed lib
 fvm flutter analyze
+fvm flutter test --no-pub
 ```
 
-- 관련 Flutter 테스트가 있으면 `fvm flutter test`로 확인합니다. iOS 빌드에 영향이 있으면 `fvm flutter build ios --simulator --debug`와 변경된 Xcode 타깃을 확인합니다.
+- iOS 빌드에 영향이 있으면 `fvm flutter build ios --simulator --debug`와 변경된 Xcode 타깃을 확인합니다.
+- 키보드 Swift 파일이 있으면 CI에서 `.swiftlint.yml`의 강제 언래핑 규칙을 검사합니다. 로컬에서는 SwiftLint 0.65.1로 `swiftlint lint --config .swiftlint.yml --strict --no-cache`를 실행합니다.
 - KBD의 외부 앱·Safari 입력과 전체 접근 관련 동작은 실제 iPhone에서 확인합니다. 시뮬레이터 결과와 실기기 QA 결과를 구분합니다.
 - PR이나 작업 보고에 실행한 검사와 결과를 적고, 실행하지 못한 항목에는 이유를 적습니다. 문서만 수정할 때는 내용의 근거, 참조 경로, 변경 범위를 확인합니다.
