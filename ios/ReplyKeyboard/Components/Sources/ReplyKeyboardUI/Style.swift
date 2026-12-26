@@ -7,13 +7,33 @@ extension Color {
       .sRGB, red: Double(rgb >> 16 & 255) / 255,
       green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
   }
-  package static let ink = Color(rgb: 0x2E2B2C)
+  /// 라이트와 다크에서 다르게 보이는 색입니다. 키보드 배경은 시스템이 그립니다.
+  private init(_ light: Int, dark: Int, darkAlpha: CGFloat = 1) {
+    self.init(
+      UIColor {
+        $0.userInterfaceStyle == .dark
+          ? UIColor(Color(rgb: dark)).withAlphaComponent(darkAlpha) : UIColor(Color(rgb: light))
+      })
+  }
+
+  package static let ink = Color(0x2E2B2C, dark: 0xFFFFFF)
   package static let primaryInk = Color(rgb: 0x1A1A1A)
   package static let violet = Color(rgb: 0x4A2FE8)
   package static let lavender = Color(rgb: 0xF5F3FF)
-  package static let hint = Color(rgb: 0x9EA0A8)
-  package static let secondaryInk = Color(rgb: 0x75767B)
+  package static let hint = Color(0x9EA0A8, dark: 0xCCCED3)
+  package static let secondaryInk = Color(0x75767B, dark: 0xCCCED3)
   package static let fog = Color(rgb: 0xEDEEF0)
+
+  static let surface = Color(0xFFFFFF, dark: 0xFFFFFF, darkAlpha: 0.16)
+  static let popover = Color(0xFFFFFF, dark: 0x6A6A6A)
+  static let dropdown = Color(0xFFFFFF, dark: 0x434343)
+  static let accent = Color(0x4A2FE8, dark: 0xB4A8FF)
+  static let emptyStar = Color(0xD2D3D9, dark: 0x8E9096)
+  static let keyInk = Color(0x000000, dark: 0xFFFFFF)
+  static let specialKey = Color(0xABB0BC, dark: 0xFFFFFF, darkAlpha: 0.08)
+  static let pressedKey = Color(0xE5E5E5, dark: 0x797979)
+  static let pressedSpace = Color(0xC4C5C8, dark: 0x797979)
+  static let pressedSpecialKey = Color(0xFFFFFF, dark: 0x797979)
 }
 
 enum KeyboardType {
@@ -44,7 +64,7 @@ extension View {
   }
 
   func panel(
-    _ color: Color = .white, radius: CGFloat = 10, shadow: Double = 0.15, blur: CGFloat = 3.5
+    _ color: Color = .surface, radius: CGFloat = 10, shadow: Double = 0.15, blur: CGFloat = 3.5
   ) -> some View {
     background(
       RoundedRectangle(cornerRadius: radius).fill(color)
@@ -63,6 +83,12 @@ public enum KeyboardIcon: String, CaseIterable {
 
   public func sized(_ size: CGFloat) -> some View {
     image.resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+  }
+
+  /// 한 가지 색으로 그린 아이콘에 현재 글자색을 입힙니다.
+  func tinted(_ size: CGFloat) -> some View {
+    image.renderingMode(.template).resizable().scaledToFit().frame(width: size, height: size)
+      .accessibilityHidden(true)
   }
 }
 

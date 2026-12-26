@@ -38,16 +38,7 @@ public struct ReviewToolbar: View {
         }
       }.disabled(review.isEmpty || picking).padding(.top, 1).padding(.bottom, 3)
     }.padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 6)
-      .overlay(alignment: .bottom) {
-        if let notice {
-          Text(notice).labelStyle(14, 500, .white).multilineTextAlignment(.center)
-            .padding(.horizontal, 18).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.primaryInk))
-            .opacity(0.92).padding(.bottom, 8).allowsHitTesting(false)
-            // 두 줄 안내는 Figma처럼 자판 첫 줄에 걸치게 내려 말투 버튼을 덜 가립니다.
-            .offset(y: notice.contains("\n") ? 45 : 0)
-        }
-      }
+      .overlay(alignment: .bottom) { NoticeToast(notice) }
   }
 }
 
@@ -65,12 +56,17 @@ public struct RatingPicker: View {
   }
 
   public var body: some View {
-    ZStack(alignment: .topTrailing) {
-      Color.black.opacity(0.18).padding(.top, top)
-        .contentShape(Rectangle()).onTapGesture(perform: onClose)
-        .accessibilityElement().accessibilityLabel("별점 선택 닫기")
-        .accessibilityAddTraits(.isButton).accessibilityAction(.default, onClose)
-      StarDropdown(rating: rating, onSelect: onSelect).padding(.top, top).padding(.trailing, 9)
+    GeometryReader { area in
+      ZStack(alignment: .topTrailing) {
+        Color.black.opacity(0.18).padding(.top, top)
+          .contentShape(Rectangle()).onTapGesture(perform: onClose)
+          .accessibilityElement().accessibilityLabel("별점 선택 닫기")
+          .accessibilityAddTraits(.isButton).accessibilityAction(.default, onClose)
+        // 가로 방향에서는 키보드가 낮아 초기화 버튼까지 보이도록 줄 높이를 줄입니다.
+        StarDropdown(
+          rating: rating, rowHeight: min(36, max(20, (area.size.height - top - 67) / 5)), onSelect: onSelect
+        ).padding(.top, top).padding(.trailing, 9)
+      }
     }
   }
 }
