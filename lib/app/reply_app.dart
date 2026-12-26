@@ -35,6 +35,8 @@ import '../ui/store/views/banned_words_screen.dart';
 import '../ui/store/views/reward_policy_screen.dart';
 import '../ui/store/views/store_menu_screen.dart';
 import '../ui/store/views/store_profile_screen.dart';
+import '../ui/usage/views/ad_reward_dialog.dart';
+import '../ui/usage/views/usage_screen.dart';
 
 GoRouter _createRouter(String initialLocation) => GoRouter(
   initialLocation: initialLocation,
@@ -55,6 +57,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
         onBack: () => _popOrGo(context, '/'),
       ),
     ),
+    GoRoute(path: '/usage', builder: (context, state) => const UsageScreen()),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         // 하단 탭이 내용 위에 떠 있도록 본문을 화면 끝까지 넓힌다.
@@ -80,6 +83,8 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
               onOpenReport: open,
               child: HomeScreen(
                 onReport: open,
+                onTicket: () => openAdReward(context),
+                onUsage: () => context.push('/usage'),
                 onKeyboardSetup: () => context.push('/keyboard-guide'),
               ),
             );
