@@ -1,0 +1,30 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../domain/models/store_info.dart';
+import '../view_models/store_profile_view_model.dart';
+import 'store_form_scaffold.dart';
+import 'store_profile_form.dart';
+
+class StoreProfileScreen extends ConsumerWidget {
+  const StoreProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final viewModel = ref.read(storeProfileViewModelProvider.notifier);
+    return StoreFormScaffold<StoreProfile>(
+      title: '가게 프로필',
+      draft: ref.watch(storeProfileViewModelProvider),
+      onRetry: () => ref
+        ..invalidate(storeProfileViewModelProvider)
+        ..invalidate(storeNameProvider),
+      onSave: viewModel.save,
+      builder: (context, profile) => StoreProfileForm(
+        profile: profile,
+        onNameChanged: viewModel.changeName,
+        onCategorySelected: viewModel.selectCategory,
+        onAppToggled: viewModel.toggleApp,
+      ),
+    );
+  }
+}

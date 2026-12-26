@@ -23,7 +23,10 @@ class ReplyInputField extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.maxLines = 1,
-  }) : _kind = _FieldKind.standard;
+    this.keyboardType,
+    this.inputFormatters = const [],
+  }) : _kind = _FieldKind.standard,
+       enabled = true;
 
   const ReplyInputField.add({
     super.key,
@@ -34,7 +37,10 @@ class ReplyInputField extends StatefulWidget {
     this.focusNode,
     this.counterBuilder,
     this.onChanged,
+    this.enabled = true,
   }) : _kind = _FieldKind.add,
+       keyboardType = null,
+       inputFormatters = const [],
        showCounter = true,
        maxLines = 1,
        onSubmitted = onConfirm;
@@ -47,6 +53,9 @@ class ReplyInputField extends StatefulWidget {
     this.focusNode,
     this.onChanged,
   }) : _kind = _FieldKind.search,
+       enabled = true,
+       keyboardType = null,
+       inputFormatters = const [],
        showCounter = false,
        maxLines = 1,
        counterBuilder = null,
@@ -63,6 +72,9 @@ class ReplyInputField extends StatefulWidget {
   final String Function(int count)? counterBuilder;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter> inputFormatters;
+  final bool enabled;
 
   @override
   State<ReplyInputField> createState() => _ReplyInputFieldState();
@@ -104,11 +116,14 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
       final editor = TextField(
         controller: widget.controller,
         focusNode: _focus,
+        enabled: widget.enabled,
+        keyboardType: widget.keyboardType,
         onChanged: widget.onChanged,
         onSubmitted: _submit,
         textInputAction: search ? TextInputAction.search : null,
         maxLines: widget.maxLines,
         inputFormatters: [
+          ...widget.inputFormatters,
           if (limit != null)
             LengthLimitingTextInputFormatter(
               limit,
@@ -134,7 +149,7 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
       final field = GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        onTap: _focus.requestFocus,
+        onTap: widget.enabled ? _focus.requestFocus : null,
         child: Container(
           constraints: standard ? null : BoxConstraints(minHeight: height),
           padding: EdgeInsets.symmetric(
@@ -171,7 +186,9 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
         child: Row(
           spacing: ReplySpacing.s8,
           children: [
-            Expanded(child: field),
+            Expanded(
+              child: Opacity(opacity: widget.enabled ? 1 : 0.4, child: field),
+            ),
             if (focused)
               TextButton(
                 onPressed: value.isEmpty || _exceedsLimit(count, limit)
