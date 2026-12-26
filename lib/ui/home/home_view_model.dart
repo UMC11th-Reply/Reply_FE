@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/clock.dart';
+import '../../domain/models/store_notice.dart';
+import '../store/view_models/notice_board_view_model.dart';
+import '../store/views/notice_labels.dart';
 import '../store/view_models/store_profile_view_model.dart';
 import '../usage/view_models/usage_view_model.dart';
 
@@ -16,18 +19,19 @@ final homeSummaryProvider = Provider((ref) {
     // 불러오는 중이거나 실패하면 null이다.
     remaining: ref.watch(usageViewModelProvider).value?.remainingCount,
     refillDate: '${next.month}월 1일',
-    notices: <HomeNotice>[
-      (text: '단체 주문은 하루 전에 전화로 말씀해 주세요.', period: null, pinned: true),
-      (
-        text: '이달 한 달간 음료 주문 시 쿠키를 드려요.',
-        period: '${now.month}월 ${DateTime(now.year, now.month + 1, 0).day}일까지',
-        pinned: false,
-      ),
-      (
-        text: '다음 달 첫날은 매장 정비로 하루 쉬어요.',
-        period: '${next.month}월 1일까지',
-        pinned: false,
-      ),
-    ],
+    // 불러오는 중이거나 실패하면 null이다.
+    notices: ref
+        .watch(noticeBoardViewModelProvider)
+        .value
+        ?.orderedOn(now)
+        .where((notice) => notice.statusOn(now) == NoticeStatus.ongoing)
+        .map<HomeNotice>(
+          (notice) => (
+            text: notice.content,
+            period: noticePeriod(notice, now),
+            pinned: notice.isPinned,
+          ),
+        )
+        .toList(),
   );
 });

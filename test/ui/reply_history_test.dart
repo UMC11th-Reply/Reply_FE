@@ -16,6 +16,7 @@ import 'package:reply/ui/history/reply_history_screen.dart';
 import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/home/home_view_model.dart';
+import 'package:reply/ui/home/widgets/recent_replies_section.dart';
 import 'package:reply/ui/my/my_screen.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
 
@@ -67,8 +68,10 @@ Future<void> open(WidgetTester t, MockReplyRepository repo, Widget page) async {
   await t.pump();
 }
 
-Future<void> tap(WidgetTester t, String label) async {
-  final target = find.text(label).first;
+Future<void> tap(WidgetTester t, String label) =>
+    tapOn(t, find.text(label).first);
+
+Future<void> tapOn(WidgetTester t, Finder target) async {
   await t.ensureVisible(target);
   await t.pumpAndSettle();
   await t.tap(target.hitTestable());
@@ -84,6 +87,12 @@ void small(WidgetTester t) {
     t.platformDispatcher.clearTextScaleFactorTestValue();
   });
 }
+
+/// 홈의 공지에도 [전체보기]가 있어 최근 만든 답글의 것만 찾는다.
+final _allReplies = find.descendant(
+  of: find.byType(RecentRepliesSection),
+  matching: find.text('전체보기'),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -108,10 +117,10 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    await t.scrollUntilVisible(find.text('전체보기'), 250);
+    await t.scrollUntilVisible(_allReplies, 250);
     await t.pumpAndSettle();
     expect(find.byType(ReplyHistoryRow), findsNWidgets(3));
-    await tap(t, '전체보기');
+    await tapOn(t, _allReplies);
     expect(find.text('답글 4개'), findsOneWidget);
     await tap(t, first.review);
     expect(find.text('고객님 리뷰'), findsOneWidget);
@@ -213,8 +222,8 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.scrollUntilVisible(find.text('전체보기'), 250);
-      await tap(t, '전체보기');
+      await t.scrollUntilVisible(_allReplies, 250);
+      await tapOn(t, _allReplies);
       if (all) {
         await tap(t, '전체 삭제');
         await tap(t, '삭제하기');
@@ -288,12 +297,12 @@ void main() {
     );
     await t.pumpAndSettle();
     await tap(t, '남은 AI 답글');
-    for (final label in ['편집', '키보드 사용법 보기']) {
+    for (final label in ['전체보기', '키보드 사용법 보기']) {
       await t.scrollUntilVisible(find.text(label), 200);
       await t.pumpAndSettle();
       await tap(t, label);
     }
-    expect(find.text('전체보기'), findsNothing);
+    expect(_allReplies, findsNothing);
     expect(hits, ['사용량', '편집', '도움말']);
     expect(t.takeException(), isNull);
   });
@@ -363,7 +372,7 @@ void main() {
       await t.pumpAndSettle();
       final visible = records.take(3);
       expect(find.byType(ReplyHistoryRow), findsNWidgets(visible.length));
-      expect(find.text('전체보기'), count == 0 ? findsNothing : findsOneWidget);
+      expect(_allReplies, count == 0 ? findsNothing : findsOneWidget);
       final last = count == 0
           ? find.text('키보드 사용법 보기')
           : find.text(visible.last.reply);
@@ -419,7 +428,7 @@ void main() {
     }
     await tap(t, '남은 AI 답글');
     await tap(t, '12월 리포트가 도착했어요');
-    await tap(t, '편집');
+    await tap(t, '전체보기');
     expect(calls, ['크레딧', '알림', '사용량', '2026-12 리포트', '편집']);
   });
 

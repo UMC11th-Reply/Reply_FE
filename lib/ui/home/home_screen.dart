@@ -21,6 +21,7 @@ class HomeScreen extends ConsumerWidget {
     this.onUsage,
     this.onReport,
     this.onNoticeEdit,
+    this.onNoticeAdd,
     this.onKeyboardSetup,
     this.onKeyboardGuide,
     this.notificationBadge,
@@ -30,6 +31,7 @@ class HomeScreen extends ConsumerWidget {
   final VoidCallback? onUsage;
   final ValueChanged<YearMonth>? onReport;
   final VoidCallback? onNoticeEdit;
+  final VoidCallback? onNoticeAdd;
 
   /// 키보드 꺼짐 배너에서 여는 키보드 설정 안내.
   final VoidCallback? onKeyboardSetup;
@@ -106,6 +108,7 @@ class HomeScreen extends ConsumerWidget {
           child: HomeNoticeSection(
             notices: home.notices,
             onEdit: onNoticeEdit ?? pending,
+            onAdd: onNoticeAdd ?? pending,
           ),
         ),
         Padding(
