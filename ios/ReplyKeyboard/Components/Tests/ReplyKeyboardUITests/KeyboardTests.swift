@@ -236,6 +236,32 @@ final class KeyboardTests: XCTestCase {
     XCTAssertEqual(typing.sent.suffix(2), [.shift, .character("ㅂ")])
   }
 
+  // "께서"를 빠르게 치면 앞 글자를 떼기 전에 다음 글자가 닿습니다.
+  @MainActor
+  func testRolloverAfterShift() {
+    for holding in [false, true] {
+      let typing = Typing()
+      let record = typing.view.onKey
+      // 컨트롤러처럼 Shift를 누르고 있지 않으면 한 글자 뒤에 풉니다.
+      typing.view.onKey = { [view = typing.view] key, count in
+        record(key, count)
+        if key == .shift { view.shifted.toggle() } else if !view.holdsShift { view.shifted = false }
+      }
+      let shift = typing.down(.shift)
+      if !holding { typing.up(shift, .shift) }
+      typing.view.layoutIfNeeded()
+
+      let letters = "ㄱㅔㅅ".map(KeyboardKey.character)
+      let touches = letters.map { typing.down($0) }
+      for (touch, letter) in zip(touches, letters) { typing.up(touch, letter) }
+      if holding { typing.up(shift, .shift) }
+
+      let expected = (holding ? "ㄲㅖㅆ" : "ㄲㅔㅅ").map(KeyboardKey.character)
+      XCTAssertEqual(typing.sent, [.shift] + expected + (holding ? [.shift] : []))
+      XCTAssertFalse(typing.view.shifted)
+    }
+  }
+
   // 화면이 바뀐 직후에 닿은 손가락은 좌표가 45pt 어긋날 수 있습니다.
   @MainActor
   func testKeyWaitsForSettledPosition() {

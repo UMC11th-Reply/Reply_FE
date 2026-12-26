@@ -10,7 +10,13 @@ public final class KeyboardKeysView: UIView {
   /// 두 번째 값은 삭제를 누르고 있는 동안 반복한 횟수입니다. 처음 누를 때와 다른 키는 0입니다.
   public var onKey: (KeyboardKey, Int) -> Void = { _, _ in }
   public var page = KeyboardPage.korean { didSet { if page != oldValue { setNeedsLayout() } } }
-  public var shifted = false { didSet { if shifted != oldValue { setNeedsLayout() } } }
+  public var shifted = false {
+    didSet {
+      guard shifted != oldValue else { return }
+      updateLayout()
+      setNeedsLayout()
+    }
+  }
   /// 시스템이 지구본을 보여 주지 않는 기종에서만 켭니다.
   public var showsGlobe = false { didSet { if showsGlobe != oldValue { setNeedsLayout() } } }
   /// 자판 안 지구본 자리에 놓이는 버튼입니다. 컨트롤러가 시스템의 키보드 전환 동작을 연결합니다.
@@ -69,8 +75,7 @@ public final class KeyboardKeysView: UIView {
       resizedAt = ProcessInfo.processInfo.systemUptime
     }
     let frame = keysFrame
-    layout = KeyLayout(
-      page: page, shifted: shifted, globe: showsGlobe, compact: compact, width: frame.width)
+    updateLayout()
     host.view.frame = frame
     let keys = layout.rows.flatMap { $0 }
     globe.isHidden = !showsGlobe
@@ -81,6 +86,11 @@ public final class KeyboardKeysView: UIView {
       key.id == .nextKeyboard ? globe : element(key, offset: frame.origin)
     }
     draw()
+  }
+
+  private func updateLayout() {
+    layout = KeyLayout(
+      page: page, shifted: shifted, globe: showsGlobe, compact: compact, width: keysFrame.width)
   }
 
   private func draw() {
@@ -195,7 +205,15 @@ public final class KeyboardKeysView: UIView {
 
   private func send(_ key: KeyboardKey) {
     if holdsShift { typedWithShift = true }
+    let (oldPage, wasShifted, oldRows) = (page, shifted, layout.rows)
     onKey(key, 0)
+    guard shifted != wasShifted, page == oldPage else { return }
+    // 글자를 입력해 Shift가 풀리면, 이미 닿아 있던 손가락의 키도 바뀐 자판의 같은 자리로 맞춥니다.
+    let changed = zip(oldRows.joined(), layout.rows.joined())
+    for index in presses.indices where !presses[index].sent {
+      guard let key = presses[index].key else { continue }
+      presses[index].key = changed.first { $0.0.id == key }?.1.id ?? key
+    }
   }
 
   private func start(_ key: KeyboardKey) {
