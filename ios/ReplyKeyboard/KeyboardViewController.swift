@@ -7,6 +7,7 @@ final class KeyboardViewController: UIInputViewController {
     private let sampleReply = "소중한 리뷰 감사합니다. 앞으로도 만족하실 수 있도록 노력하겠습니다."
     private let keyboard = UIStackView()
     private let reviewBar = UIHostingController(rootView: AnyView(EmptyView()))
+    private var generationHost: UIHostingController<ReplyGenerationView>?
     private var ratingPicker: UIViewController?
     private var height: NSLayoutConstraint?
     private var writingReply = false
@@ -56,6 +57,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         finishComposition()
         resetReview()
+        closeGeneration()
         super.viewWillDisappear(animated)
     }
 
@@ -98,9 +100,73 @@ final class KeyboardViewController: UIInputViewController {
                 onBack: { [weak self] in self?.resetReview() },
                 onPaste: { [weak self] in self?.pasteReview() },
                 onRating: { [weak self] in self?.showRatingPicker() },
-                onTone: { _ in } // C103(#58)의 답글 생성 화면을 연결할 자리입니다.
+                onTone: { [weak self] in self?.showGeneration($0) }
             ).ignoresSafeArea()
         )
+    }
+
+    private func showGeneration(_ name: String) {
+        guard generationHost == nil, !review.isEmpty, let tone = ReplyTone(rawValue: name) else { return }
+        finishComposition()
+        numbers = false
+        shifted = false
+        let panel = ReplyGenerationView(
+            example: ReviewExample(review: review, rating: rating),
+            tone: tone, showsGlobe: needsInputModeSwitchKey,
+            onBack: { [weak self] in self?.closeGeneration() },
+            onInsert: { [weak self] text in
+                self?.insert(text)
+                self?.resetReview()
+            },
+            onKey: { [weak self] in self?.handleKey($0) },
+            onHeight: { [weak self] in self?.height?.constant = $0 },
+            onGenerate: { [weak self] in
+                self?.closeGeneration()
+                self?.showReviewBar(true)
+            }
+        )
+        let host = UIHostingController(rootView: panel)
+        generationHost = host
+        reviewBar.view.isHidden = true
+        keyboard.isHidden = true
+        addChild(host)
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        host.view.backgroundColor = .clear
+        view.addSubview(host.view)
+        NSLayoutConstraint.activate([
+            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            host.view.topAnchor.constraint(equalTo: view.topAnchor),
+            host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        host.didMove(toParent: self)
+    }
+
+    private func closeGeneration() {
+        guard let host = generationHost else { return }
+        host.willMove(toParent: nil)
+        host.view.removeFromSuperview()
+        host.removeFromParent()
+        generationHost = nil
+        showReviewBar(writingReply)
+        keyboard.isHidden = false
+        renderKeys()
+    }
+
+    private func handleKey(_ key: KeyboardKey) {
+        switch key {
+        case .character(let character): type(character)
+        case .delete: deleteKey()
+        case .space: insert(" ")
+        case .enter: insert("\n")
+        case .number:
+            finishComposition()
+            resetReview()
+            numbers = true
+            closeGeneration()
+        case .emoji, .nextKeyboard: advanceToNextInputMode()
+        case .shift: break // KoreanKeys에서 변환한 문자를 받습니다.
+        }
     }
 
     private func renderKeys() {

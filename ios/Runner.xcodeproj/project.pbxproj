@@ -17,6 +17,8 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		AC1030000000000000000003 /* ReplyGeneration.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1030000000000000000001 /* ReplyGeneration.swift */; };
+		AC1030000000000000000004 /* ReplyGenerationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1030000000000000000002 /* ReplyGenerationView.swift */; };
 		EC2267BAA7D24425C94C8E2D /* HangulComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1777FD748AFDEB82754F5F74 /* HangulComposer.swift */; };
 		FCB70893B45E2BC40EEBD520 /* ReplyKeyboard.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A309FFA4A28F37561DB63FFF /* ReplyKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B7C1016101000000000000A1 /* ReplyKeyboardUI in Frameworks */ = {isa = PBXBuildFile; productRef = B7C1016101000000000000A3 /* ReplyKeyboardUI */; };
@@ -66,6 +68,8 @@
 /* Begin PBXFileReference section */
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
+		AC1030000000000000000001 /* ReplyGeneration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/ReplyGeneration.swift; sourceTree = "<group>"; };
+		AC1030000000000000000002 /* ReplyGenerationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/ReplyGenerationView.swift; sourceTree = "<group>"; };
 		1777FD748AFDEB82754F5F74 /* HangulComposer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HangulComposer.swift; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -119,6 +123,8 @@
 			isa = PBXGroup;
 			children = (
 				A87DB0D3A8EF2D3008D16B1A /* Info.plist */,
+				AC1030000000000000000001 /* ReplyGeneration.swift */,
+				AC1030000000000000000002 /* ReplyGenerationView.swift */,
 				1777FD748AFDEB82754F5F74 /* HangulComposer.swift */,
 				C10639719943055B337CA99A /* KeyboardViewController.swift */,
 			);
@@ -351,6 +357,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AC1030000000000000000003 /* ReplyGeneration.swift in Sources */,
+				AC1030000000000000000004 /* ReplyGenerationView.swift in Sources */,
 				EC2267BAA7D24425C94C8E2D /* HangulComposer.swift in Sources */,
 				29D75ADCF2035FBAEC61EB77 /* KeyboardViewController.swift in Sources */,
 			);
