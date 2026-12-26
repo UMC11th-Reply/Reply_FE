@@ -1,29 +1,80 @@
 import SwiftUI
 
+/// `unavailable`에 이유를 넣으면 흐리게 보이지만 누를 수 있어, 누른 사람에게 이유를 알려 줄 수 있습니다.
 public struct ToolbarIconButton: View {
   let icon: KeyboardIcon
   let label: String
   let selected: Bool
+  let unavailable: String?
   let action: () -> Void
   @Environment(\.isEnabled) private var enabled
 
   public init(
-    _ icon: KeyboardIcon, label: String, selected: Bool = false, action: @escaping () -> Void
+    _ icon: KeyboardIcon, label: String, selected: Bool = false, unavailable: String? = nil,
+    action: @escaping () -> Void
   ) {
     self.icon = icon
     self.label = label
     self.selected = selected
+    self.unavailable = unavailable
     self.action = action
   }
 
   public var body: some View {
     Button(action: action) {
-      icon.sized(22).opacity(enabled ? 1 : 0.3)
+      icon.tinted(22).foregroundColor(.ink).opacity(enabled && unavailable == nil ? 1 : 0.3)
         .frame(width: 36, height: 36)
         .panel(
-          selected && enabled ? Color(rgb: 0xE7E2FE) : .white, shadow: selected ? 0 : 0.1, blur: 2)
+          selected && enabled ? Color(rgb: 0xE7E2FE) : .surface, shadow: selected ? 0 : 0.1, blur: 2)
     }.buttonStyle(KeyPressStyle()).accessibilityLabel(label)
+      .accessibilityValue(unavailable ?? "")
       .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+/// 키보드를 열면 처음 보이는 툴바입니다. 연결되지 않은 기능은 `onNotice`로 안내합니다.
+public struct MainToolbar: View {
+  let notice: String?
+  let onGenerate: () -> Void
+  let onNotice: (String) -> Void
+
+  public init(
+    notice: String?, onGenerate: @escaping () -> Void, onNotice: @escaping (String) -> Void
+  ) {
+    self.notice = notice
+    self.onGenerate = onGenerate
+    self.onNotice = onNotice
+  }
+
+  public var body: some View {
+    HStack(spacing: 8) {
+      KeyboardIcon.logo.image.resizable().frame(width: 38, height: 36.84)
+        .accessibilityLabel("Reply")
+      Spacer(minLength: 0)
+      ToolbarIconButton(.generate, label: "AI 정중 변환", unavailable: "준비 중") {
+        onNotice("AI 정중 변환은 준비 중이에요")
+      }
+      ToolbarIconButton(.phrases, label: "기본 문구", unavailable: "준비 중") {
+        onNotice("기본 문구는 준비 중이에요")
+      }
+      ToolbarIconButton(.polish, label: "답글 자동 생성", action: onGenerate)
+    }.padding(.horizontal, 14).frame(height: 54)
+      .overlay(alignment: .bottom) { NoticeToast(notice) }
+  }
+}
+
+/// 툴바 아래쪽에 잠깐 보이는 안내입니다. 뒤쪽 버튼과 자판 입력을 막지 않습니다.
+struct NoticeToast: View {
+  let message: String?
+  init(_ message: String?) { self.message = message }
+
+  var body: some View {
+    if let message {
+      Text(message).lineLimit(2).labelStyle(14, 500, .white).multilineTextAlignment(.center)
+        .padding(.horizontal, 18).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.primaryInk))
+        .opacity(0.92).padding(.bottom, 8).allowsHitTesting(false)
+    }
   }
 }
 
@@ -44,7 +95,7 @@ public struct CategoryTab: View {
     Button(action: action) {
       Text(title).lineLimit(1).labelStyle(14, active ? 600 : 500, active ? .white : .ink)
         .padding(.horizontal, 14).frame(height: 36)
-        .panel(active ? .violet : .white, shadow: active ? 0 : 0.15)
+        .panel(active ? .violet : .surface, shadow: active ? 0 : 0.15)
     }.buttonStyle(KeyPressStyle()).opacity(enabled ? 1 : 0.4)
       .accessibilityAddTraits(selected ? .isSelected : [])
   }
@@ -99,7 +150,7 @@ public struct ReviewPasteField: View {
         .accessibilityValue("비어 있음")
     } else {
       // Button 안에서는 스크롤과 탭이 겹쳐 탭 제스처로 받습니다.
-      field(.violet) {
+      field(.accent) {
         ScrollView(.horizontal, showsIndicators: false) {
           Text(review.components(separatedBy: .newlines).joined(separator: " "))
             .lineLimit(1).labelStyle(14, 400).fixedSize()
