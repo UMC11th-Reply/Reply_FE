@@ -19,10 +19,16 @@ final class KeyboardViewController: UIInputViewController {
     private var lastEdit = Date.distantPast
     private var shifted = false
     private var numbers = false
+    private lazy var nextKey: UIButton = {
+        let key = button("🌐")
+        key.accessibilityLabel = "다음 키보드"
+        key.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        return key
+    }()
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemGray5
+        view.backgroundColor = .clear // 시스템 키보드 배경과 이어지게 합니다.
         keyboard.axis = .vertical
         keyboard.spacing = 6
         keyboard.translatesAutoresizingMaskIntoConstraints = false
@@ -39,6 +45,12 @@ final class KeyboardViewController: UIInputViewController {
         ])
         setUpReviewBar()
         renderKeys()
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        // iOS가 지구본을 직접 보여 주는 기종에서는 겹치지 않게 숨깁니다.
+        nextKey.isHidden = !needsInputModeSwitchKey
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -134,11 +146,13 @@ final class KeyboardViewController: UIInputViewController {
         let space = button("스페이스") { [weak self] in self?.insert(" ") }
         let enter = button("↵") { [weak self] in self?.insert("\n") }
         enter.accessibilityLabel = "줄 바꿈"
-        let next = button("🌐")
-        next.accessibilityLabel = "다음 키보드"
-        next.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        addRow([mode, next, space, enter], equalWidths: false)
-        space.widthAnchor.constraint(greaterThanOrEqualTo: keyboard.widthAnchor, multiplier: 0.40).isActive = true
+        addRow([mode, nextKey, space, enter], equalWidths: false)
+        // 지구본을 숨기면 그 자리는 스페이스가 차지합니다.
+        for key in [mode, nextKey, enter] {
+            let width = key.widthAnchor.constraint(equalTo: keyboard.widthAnchor, multiplier: 0.19)
+            width.priority = .defaultHigh
+            width.isActive = true
+        }
     }
 
     private var hangulRows: [String] {
@@ -163,7 +177,7 @@ final class KeyboardViewController: UIInputViewController {
     private func addRow(_ keys: [UIButton], equalWidths: Bool = true) {
         let row = UIStackView(arrangedSubviews: keys)
         row.spacing = 4
-        row.distribution = equalWidths ? .fillEqually : .fillProportionally
+        row.distribution = equalWidths ? .fillEqually : .fill
         keyboard.addArrangedSubview(row)
         if let first = keyboard.arrangedSubviews.first, first !== row {
             row.heightAnchor.constraint(equalTo: first.heightAnchor).isActive = true
