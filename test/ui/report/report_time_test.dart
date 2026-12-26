@@ -51,7 +51,10 @@ class _Session {
     // 라우터가 앱 전체에서 하나라 앞 테스트의 화면을 먼저 비운다.
     await t.pumpWidget(const SizedBox());
     await t.pumpWidget(
-      UncontrolledProviderScope(container: container, child: const ReplyApp()),
+      UncontrolledProviderScope(
+        container: container,
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await t.pumpAndSettle();
   }

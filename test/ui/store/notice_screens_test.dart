@@ -694,12 +694,11 @@ void main() {
         overrides: [
           clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 22, 3)),
         ],
-        child: const ReplyApp(),
+        child: const ReplyApp(initialLocation: '/'),
       ),
     );
     await tester.pumpAndSettle();
     final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
-    addTearDown(() => router.go('/'));
     router.push('/reports/2026-12');
     await tester.pumpAndSettle();
     final suggestion = tester

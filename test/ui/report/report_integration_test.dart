@@ -63,7 +63,7 @@ Future<void> openApp(WidgetTester t, {DateTime? now}) async {
     ProviderScope(
       key: UniqueKey(),
       overrides: [clockProvider.overrideWithValue(() => now ?? january)],
-      child: const ReplyApp(),
+      child: const ReplyApp(initialLocation: '/'),
     ),
   );
   await t.pumpAndSettle();

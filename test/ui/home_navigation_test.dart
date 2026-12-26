@@ -33,7 +33,7 @@ Future<void> openApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [replyRepositoryProvider.overrideWithValue(repository)],
-      child: const ReplyApp(),
+      child: const ReplyApp(initialLocation: '/'),
     ),
   );
   await tester.pumpAndSettle();
