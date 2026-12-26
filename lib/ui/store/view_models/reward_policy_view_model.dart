@@ -15,8 +15,11 @@ class RewardPolicyViewModel extends StoreDraftViewModel<RewardPolicy> {
       ref.read(storeRepositoryProvider).saveRewardPolicy(value);
 
   @override
-  RewardPolicy normalize(RewardPolicy value) =>
-      RewardPolicy(policy: value.policy.trim(), contact: value.contact.trim());
+  RewardPolicy normalize(RewardPolicy value) => RewardPolicy(
+    // 답글에 한 줄로 들어가도록 줄바꿈을 띄어쓰기로 바꾼다.
+    policy: value.policy.trim().replaceAll(RegExp(r'\s*\n\s*'), ' '),
+    contact: value.contact.trim(),
+  );
 
   @override
   bool isValid(RewardPolicy value) =>

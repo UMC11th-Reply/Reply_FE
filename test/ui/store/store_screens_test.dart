@@ -318,6 +318,15 @@ void main() {
     });
   });
 
+  testWidgets('보상 정책의 줄바꿈은 띄어쓰기로 저장한다', (tester) async {
+    await _open(tester, const RewardPolicyScreen(), repository);
+    await tester.enterText(find.byType(TextField).first, '첫 줄\n둘째 줄');
+    await tester.pump();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect((await repository.fetchRewardPolicy()).policy, '첫 줄 둘째 줄');
+  });
+
   testWidgets('보상 정책과 연락처를 비워도 저장한다', (tester) async {
     await _open(tester, const RewardPolicyScreen(), repository);
     await tester.enterText(find.byType(TextField).first, '');

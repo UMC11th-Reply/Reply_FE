@@ -66,6 +66,7 @@ class _RewardPolicyFormState extends State<_RewardPolicyForm> {
           controller: _policy,
           placeholder: '예) 누락되면 다음 주문 때 서비스로 챙겨 드려요',
           maxLength: rewardPolicyMaxLength,
+          maxLines: null,
           onChanged: widget.onPolicyChanged,
         ),
       ),
