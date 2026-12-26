@@ -3,59 +3,56 @@ import SwiftUI
 import UIKit
 
 final class KeyboardViewController: UIInputViewController {
-    private let primary = UIColor(red: 74 / 255, green: 47 / 255, blue: 232 / 255, alpha: 1)
-    private let sampleReply = "소중한 리뷰 감사합니다. 앞으로도 만족하실 수 있도록 노력하겠습니다."
-    private let keyboard = UIStackView()
-    private let reviewBar = UIHostingController(rootView: AnyView(EmptyView()))
-    private var ratingPicker: UIViewController?
+    private enum Screen {
+        case main, review
+
+        var toolbarHeight: CGFloat { self == .main ? 54 : 99 }
+    }
+
+    private let keys = KeyboardKeysView()
+    private let toolbar = UIHostingController(rootView: AnyView(EmptyView()))
+    private var toolbarHeight: NSLayoutConstraint?
+    private var toolbarBottom: NSLayoutConstraint?
     private var height: NSLayoutConstraint?
-    private var writingReply = false
+    private var ratingPicker: UIViewController?
+    private var screen = Screen.main
     private var review = ""
     private var rating: Int?
     private var notice: String?
     private var noticeTimer: Timer?
     private var composer = HangulComposer()
     private var composingDocument: UUID?
+    private var hostReportsText = false
+    private var textAfterCursor = ""
     private var lastEdit = Date.distantPast
-    private var shifted = false
-    private var numbers = false
-    private lazy var nextKey: UIButton = {
-        let key = button("🌐")
-        key.accessibilityLabel = "다음 키보드"
-        key.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        return key
-    }()
+    private var typedOnPage = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear // 시스템 키보드 배경과 이어지게 합니다.
-        keyboard.axis = .vertical
-        keyboard.spacing = 6
-        keyboard.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(keyboard)
-        let height = view.heightAnchor.constraint(equalToConstant: 254)
+        setUpToolbar()
+        setUpKeys()
+        let height = view.heightAnchor.constraint(equalToConstant: 0)
         height.priority = .defaultHigh
+        height.isActive = true
         self.height = height
-        NSLayoutConstraint.activate([
-            height,
-            keyboard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
-            keyboard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
-            keyboard.heightAnchor.constraint(equalToConstant: 238),
-            keyboard.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
-        ])
-        setUpReviewBar()
-        renderKeys()
+        updateHeight()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        returnToMain()
     }
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         // iOS가 지구본을 직접 보여 주는 기종에서는 겹치지 않게 숨깁니다.
-        nextKey.isHidden = !needsInputModeSwitchKey
+        keys.showsGlobe = needsInputModeSwitchKey
+        updateHeight()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        finishComposition()
-        resetReview()
+        returnToMain()
         super.viewWillDisappear(animated)
     }
 
@@ -66,123 +63,105 @@ final class KeyboardViewController: UIInputViewController {
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
-    private func setUpReviewBar() {
-        let bar: UIView = reviewBar.view
+    // MARK: 화면
+
+    private func setUpKeys() {
+        keys.onKey = { [weak self] key, repeats in self?.press(key, repeats: repeats) }
+        keys.globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        // 누른 글자를 크게 보여 주는 말풍선이 툴바 위에 그려지도록 툴바보다 나중에 추가합니다.
+        keys.frame = view.bounds
+        keys.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(keys)
+    }
+
+    private func setUpToolbar() {
+        let bar: UIView = toolbar.view
         bar.backgroundColor = .clear
-        bar.isHidden = true
         bar.translatesAutoresizingMaskIntoConstraints = false
-        addChild(reviewBar)
+        addChild(toolbar)
         view.addSubview(bar)
+        let height = bar.heightAnchor.constraint(equalToConstant: 0)
+        // 시스템은 바뀐 높이를 조금 늦게 반영합니다. 그 사이에도 어긋나지 않도록 자판과 툴바를 아래쪽부터 놓습니다.
+        let bottom = bar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
         NSLayoutConstraint.activate([
-            bar.bottomAnchor.constraint(equalTo: keyboard.topAnchor, constant: 49),
-            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            bar.heightAnchor.constraint(equalToConstant: 99),
+            height,
+            bottom,
+            bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
         ])
-        reviewBar.didMove(toParent: self)
+        toolbarHeight = height
+        toolbarBottom = bottom
+        toolbar.didMove(toParent: self)
     }
 
-    // 시스템은 바뀐 높이를 조금 늦게 반영합니다. 그 사이 키가 어긋나지 않도록 자판은 아래에 고정하고 첫 줄만 바꿉니다.
-    private func showReviewBar(_ shows: Bool) {
-        writingReply = shows
-        reviewBar.view.isHidden = !shows
-        keyboard.arrangedSubviews.first?.alpha = shows ? 0 : 1
-        height?.constant = shows ? 296 : 254
-        renderReviewBar()
+    private func updateHeight() {
+        toolbarHeight?.constant = screen.toolbarHeight
+        toolbarBottom?.constant = -keys.keysHeight
+        height?.constant = screen.toolbarHeight + keys.keysHeight
     }
 
-    private func renderReviewBar() {
-        reviewBar.rootView = AnyView(
-            ReviewToolbar(
-                review: review, rating: rating, picking: ratingPicker != nil, notice: notice,
-                onBack: { [weak self] in self?.resetReview() },
-                onPaste: { [weak self] in self?.pasteReview() },
-                onRating: { [weak self] in self?.showRatingPicker() },
-                onTone: { _ in } // C103(#58)의 답글 생성 화면을 연결할 자리입니다.
-            ).ignoresSafeArea()
-        )
+    private func show(_ screen: Screen) {
+        self.screen = screen
+        updateHeight()
+        renderToolbar()
     }
 
-    private func renderKeys() {
-        keyboard.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        let write = button("답글 자동 생성") { [weak self] in self?.showReviewBar(true) }
-        let reply = button("예시 답글 넣기", emphasized: true) { [weak self] in
-            guard let self else { return }
-            self.insert(self.sampleReply)
-        }
-        addRow([write, reply])
-        keyboard.arrangedSubviews.first?.alpha = writingReply ? 0 : 1
-
-        let rows = numbers ? ["1234567890", "-/:;()₩&@", ".,?!'\""] : hangulRows
-        for (index, characters) in rows.enumerated() {
-            var keys = characters.map { character in
-                button(String(character)) { [weak self] in self?.type(character) }
-            }
-            if index == rows.count - 1 {
-                if !numbers {
-                    let shift = button(shifted ? "⬆" : "⇧") { [weak self] in
-                        guard let self else { return }
-                        self.shifted.toggle()
-                        self.renderKeys()
-                    }
-                    shift.accessibilityLabel = "Shift"
-                    keys.insert(shift, at: 0)
-                }
-                let delete = button("⌫") { [weak self] in self?.deleteKey() }
-                delete.accessibilityLabel = "지우기"
-                keys.append(delete)
-            }
-            addRow(keys)
-        }
-
-        let mode = button(numbers ? "한글" : "123") { [weak self] in
-            guard let self else { return }
-            self.finishComposition()
-            self.shifted = false
-            self.numbers.toggle()
-            self.renderKeys()
-        }
-        let space = button("스페이스") { [weak self] in self?.insert(" ") }
-        let enter = button("↵") { [weak self] in self?.insert("\n") }
-        enter.accessibilityLabel = "줄 바꿈"
-        addRow([mode, nextKey, space, enter], equalWidths: false)
-        // 지구본을 숨기면 그 자리는 스페이스가 차지합니다.
-        for key in [mode, nextKey, enter] {
-            let width = key.widthAnchor.constraint(equalTo: keyboard.widthAnchor, multiplier: 0.19)
-            width.priority = .defaultHigh
-            width.isActive = true
+    private func renderToolbar() {
+        switch screen {
+        case .main:
+            toolbar.rootView = AnyView(
+                MainToolbar(
+                    notice: notice,
+                    onGenerate: { [weak self] in self?.show(.review) },
+                    onNotice: { [weak self] in self?.showNotice($0) }
+                ).ignoresSafeArea()
+            )
+        case .review:
+            toolbar.rootView = AnyView(
+                ReviewToolbar(
+                    review: review, rating: rating, picking: ratingPicker != nil, notice: notice,
+                    onBack: { [weak self] in self?.returnToMain() },
+                    onPaste: { [weak self] in self?.pasteReview() },
+                    onRating: { [weak self] in self?.showRatingPicker() },
+                    // C103(#58)의 답글 생성 화면을 연결할 자리입니다.
+                    onTone: { [weak self] _ in self?.showNotice("답글 만들기는 준비 중이에요") }
+                ).ignoresSafeArea()
+            )
         }
     }
 
-    private var hangulRows: [String] {
-        shifted ? ["ㅃㅉㄸㄲㅆㅛㅕㅑㅒㅖ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ"]
-            : ["ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ"]
+    /// 메인 툴바와 한글 자판으로 돌아가고, 입력하던 리뷰와 별점을 비웁니다.
+    private func returnToMain() {
+        finishComposition()
+        keys.cancelPresses()
+        keys.shifted = false
+        showPage(.korean)
+        review = ""
+        rating = nil
+        clearNotice()
+        closeRatingPicker()
+        show(.main)
     }
 
-    private func button(_ title: String, emphasized: Bool = false, action: (() -> Void)? = nil) -> UIButton {
-        let key = UIButton(type: .system)
-        key.setTitle(title, for: .normal)
-        key.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-        key.titleLabel?.lineBreakMode = .byTruncatingTail
-        key.setTitleColor(emphasized ? .white : .label, for: .normal)
-        key.backgroundColor = emphasized ? primary : .systemBackground
-        key.layer.cornerRadius = 7
-        if let action {
-            key.addAction(UIAction { _ in action() }, for: .touchUpInside)
+    private func showNotice(_ message: String) {
+        clearNotice()
+        notice = message
+        renderToolbar()
+        UIAccessibility.post(notification: .announcement, argument: message)
+        noticeTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            self?.clearNotice()
         }
-        return key
     }
 
-    private func addRow(_ keys: [UIButton], equalWidths: Bool = true) {
-        let row = UIStackView(arrangedSubviews: keys)
-        row.spacing = 4
-        row.distribution = equalWidths ? .fillEqually : .fill
-        keyboard.addArrangedSubview(row)
-        if let first = keyboard.arrangedSubviews.first, first !== row {
-            row.heightAnchor.constraint(equalTo: first.heightAnchor).isActive = true
-        }
+    private func clearNotice() {
+        noticeTimer?.invalidate()
+        noticeTimer = nil
+        guard notice != nil else { return }
+        notice = nil
+        renderToolbar()
     }
+
+    // MARK: 리뷰
 
     private func pasteReview() {
         // Clipboard access is triggered only by the paste button.
@@ -200,28 +179,8 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         review = String(text.prefix(1000))
-        if text.count > 1000 {
-            showNotice("앞 1,000자만 사용해요")
-        } else {
-            clearNotice()
-        }
-    }
-
-    private func showNotice(_ message: String) {
         clearNotice()
-        notice = message
-        renderReviewBar()
-        UIAccessibility.post(notification: .announcement, argument: message)
-        noticeTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
-            self?.clearNotice()
-        }
-    }
-
-    private func clearNotice() {
-        noticeTimer?.invalidate()
-        noticeTimer = nil
-        notice = nil
-        renderReviewBar()
+        if text.count > 1000 { showNotice("앞 1,000자만 사용해요") } else { renderToolbar() }
     }
 
     private func showRatingPicker() {
@@ -237,53 +196,71 @@ final class KeyboardViewController: UIInputViewController {
             ).ignoresSafeArea()
         )
         picker.view.backgroundColor = .clear
-        picker.view.accessibilityViewIsModal = true
-        picker.view.frame = view.bounds
-        picker.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let overlay = RatingPickerOverlay(picker: picker.view, globe: keys.globe)
+        overlay.frame = view.bounds
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addChild(picker)
-        view.addSubview(picker.view)
+        view.addSubview(overlay)
         picker.didMove(toParent: self)
         ratingPicker = picker
-        renderReviewBar()
+        renderToolbar()
     }
 
     private func closeRatingPicker() {
-        ratingPicker?.willMove(toParent: nil)
-        ratingPicker?.view.removeFromSuperview()
-        ratingPicker?.removeFromParent()
+        guard let picker = ratingPicker else { return }
+        picker.willMove(toParent: nil)
+        picker.view.superview?.removeFromSuperview()
+        picker.removeFromParent()
         ratingPicker = nil
-        renderReviewBar()
+        renderToolbar()
     }
 
-    private func resetReview() {
-        guard writingReply else { return }
-        review = ""
-        rating = nil
-        clearNotice()
-        closeRatingPicker()
-        showReviewBar(false)
+    // MARK: 입력
+
+    private func press(_ key: KeyboardKey, repeats: Int) {
+        switch key {
+        case .character(let character): type(character)
+        case .delete: repeats > KeyboardKeysView.characterRepeats ? deleteWords() : deleteKey()
+        case .space:
+            insert(" ")
+            // iOS 기본 자판처럼 숫자나 기호를 쓴 뒤 띄어쓰면 한글로 돌아갑니다.
+            if typedOnPage { showPage(.korean) }
+        case .enter: insert("\n")
+        case .shift: keys.shifted.toggle()
+        case .korean: showPage(.korean)
+        case .number: showPage(.number)
+        case .symbol: showPage(.symbol)
+        case .emoji: showNotice("이모지는 준비 중이에요") // 이모지 패널은 #64에서 연결합니다.
+        // 보통은 지구본 버튼이 받습니다. 키보드 높이가 막 바뀌어 자판이 대신 받은 터치만 여기로 옵니다.
+        case .nextKeyboard: advanceToNextInputMode()
+        }
+    }
+
+    private func showPage(_ page: KeyboardPage) {
+        if page != .korean || keys.page != .korean { finishComposition() }
+        keys.page = page
+        keys.shifted = false
+        typedOnPage = false
     }
 
     private func type(_ key: Character) {
-        if numbers {
+        guard keys.page == .korean else {
             insert(String(key))
+            typedOnPage = true
             return
         }
         let proxy = textDocumentProxy
-        if composingDocument != proxy.documentIdentifier { finishComposition() }
+        checkComposition()
         let previous = composer.text
         let completed = composer.append(key)
         composingDocument = proxy.documentIdentifier
         replace(previous, with: completed + composer.text, in: proxy)
-        if shifted {
-            shifted = false
-            renderKeys()
-        }
+        if !keys.holdsShift { keys.shifted = false }
     }
 
     private func deleteKey() {
         let proxy = textDocumentProxy
-        if composingDocument != proxy.documentIdentifier { finishComposition() }
+        checkComposition()
         let previous = composer.text
         if previous.isEmpty {
             proxy.deleteBackward()
@@ -293,11 +270,41 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// iOS 기본 자판처럼 두 단어와 그 앞의 띄어쓰기를 지웁니다.
+    private func deleteWords() {
+        finishComposition()
+        let before = Array((textDocumentProxy.documentContextBeforeInput ?? "").reversed())
+        var rest = before[...]
+        for _ in 0..<2 {
+            rest = rest.drop { $0.isWhitespace }.drop { !$0.isWhitespace }.drop { $0 == " " }
+        }
+        for _ in 0..<max(1, before.count - rest.count) { textDocumentProxy.deleteBackward() }
+    }
+
     // Marked text hides cursor moves from the keyboard, so the syllable is rewritten instead.
     private func replace(_ previous: String, with text: String, in proxy: UITextDocumentProxy) {
-        if !previous.isEmpty { proxy.deleteBackward() }
-        if !text.isEmpty { proxy.insertText(text) }
+        if text.hasPrefix(previous) {
+            proxy.insertText(String(text.dropFirst(previous.count)))
+        } else {
+            proxy.deleteBackward()
+            if !text.isEmpty { proxy.insertText(text) }
+        }
         lastEdit = Date()
+        hostReportsText = proxy.documentContextBeforeInput != nil
+        textAfterCursor = proxy.documentContextAfterInput ?? ""
+    }
+
+    /// 입력란이나 커서가 바뀌었거나 글자를 선택했으면 조합하던 글자를 더 고치지 않습니다.
+    private func checkComposition() {
+        guard !composer.text.isEmpty else { return }
+        let proxy = textDocumentProxy
+        // 커서가 맨 앞이면 앞 글자가 nil입니다. 앞 글자를 아예 알려 주지 않는 앱과는 구분합니다.
+        // 같은 글자가 이어진 곳에서는 앞 글자만으로 알 수 없어, 조합 중에 바뀌지 않는 뒤 글자도 비교합니다.
+        let moved = proxy.documentContextBeforeInput.map { !$0.hasSuffix(composer.text) } ?? hostReportsText
+        let passed = (proxy.documentContextAfterInput ?? "") != textAfterCursor
+        if moved || passed || composingDocument != proxy.documentIdentifier || proxy.selectedText?.isEmpty == false {
+            finishComposition()
+        }
     }
 
     private func finishComposition() {
@@ -308,5 +315,27 @@ final class KeyboardViewController: UIInputViewController {
     private func insert(_ value: String) {
         finishComposition()
         textDocumentProxy.insertText(value)
+    }
+}
+
+/// 별점 창을 화면 전체에 덮습니다. 창이 열려 있어도 자판의 지구본으로는 키보드를 바꿀 수 있습니다.
+private final class RatingPickerOverlay: UIView {
+    private let globe: UIView
+
+    init(picker: UIView, globe: UIView) {
+        self.globe = globe
+        super.init(frame: .zero)
+        picker.frame = bounds
+        picker.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(picker)
+        accessibilityViewIsModal = true
+        accessibilityElements = globe.isHidden ? [picker] : [picker, globe]
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        globe.isHidden || !globe.bounds.contains(convert(point, to: globe))
     }
 }
