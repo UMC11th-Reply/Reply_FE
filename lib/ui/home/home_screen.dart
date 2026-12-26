@@ -10,6 +10,7 @@ import '../report/view_models/report_view_model.dart';
 import 'home_view_model.dart';
 import 'widgets/home_notice_section.dart';
 import 'widgets/home_usage_cards.dart';
+import 'widgets/notification_sheet.dart';
 import 'widgets/recent_replies_section.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -33,6 +34,7 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final usageKey = GlobalKey();
     final home = ref.watch(homeSummaryProvider);
     // 배너는 부가 안내이므로 조회 중이거나 실패하면 표시하지 않는다.
     final report = ref.watch(reportBannerProvider).value;
@@ -51,8 +53,29 @@ class HomeScreen extends ConsumerWidget {
             children: [
               ReplyAppBar.home(
                 onTicket: onTicket ?? pending,
-                onNotification: onNotification ?? pending,
-                notificationBadge: notificationBadge,
+                onNotification:
+                    onNotification ??
+                    () => showNotificationSheet(
+                      context,
+                      onOpenReport: switch (onReport) {
+                        final open? => (month) => open(
+                          YearMonth(month.year, month.month),
+                        ),
+                        null => null,
+                      },
+                      onNoticeEdit: onNoticeEdit,
+                      onShowUsage: () {
+                        final target = usageKey.currentContext;
+                        if (target != null) {
+                          Scrollable.ensureVisible(
+                            target,
+                            duration: const Duration(milliseconds: 250),
+                          );
+                        }
+                      },
+                    ),
+                notificationBadge:
+                    notificationBadge ?? const NotificationBadge(),
               ),
               const SizedBox(height: 18),
               Text(
@@ -70,6 +93,7 @@ class HomeScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 24),
               HomeUsageCards(
+                key: usageKey,
                 remaining: home.remaining,
                 refillDate: home.refillDate,
                 onUsage: onUsage ?? pending,
