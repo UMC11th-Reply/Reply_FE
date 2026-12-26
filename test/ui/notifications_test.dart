@@ -15,6 +15,7 @@ import 'package:reply/ui/core/reply_navigation.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/home/home_view_model.dart';
 import 'package:reply/ui/home/view_models/notification_view_model.dart';
 import 'package:reply/ui/home/widgets/home_usage_cards.dart';
 import 'package:reply/ui/home/widgets/notification_item.dart';
@@ -704,6 +705,94 @@ void main() {
       expect(badge, findsNothing);
     });
   }
+
+  for (final type in [
+    NotificationType.adReward,
+    NotificationType.monthlyRefill,
+    NotificationType.creditLow,
+    NotificationType.creditExhausted,
+  ]) {
+    testWidgets('사용량 회귀: $type 시트가 열린 동안 홈이 재빌드돼도 카드로 이동한다', (t) async {
+      final repo = _Repo([
+        AppNotification(
+          id: 'usage',
+          type: type,
+          title: '사용량 알림',
+          description: '남은 답글 확인',
+          occurredAt: now,
+        ),
+      ])..gate = Completer<void>();
+      await launch(
+        t,
+        repo,
+        realApp: true,
+        size: const Size(390, 568),
+        arrival: _ArrivalStore()..ready.complete(true),
+      );
+      final card = find.byType(HomeUsageCards, skipOffstage: false);
+      final viewport = find
+          .descendant(
+            of: find.byType(HomeScreen),
+            matching: find.byType(ListView),
+          )
+          .first;
+      final scroll = Scrollable.of(t.element(card)).position;
+      final top = t.getTopLeft(viewport).dy;
+      final target = scroll.pixels + t.getTopLeft(card).dy - top;
+      scroll.jumpTo(target + t.getSize(card).height + 8);
+      await t.pumpAndSettle();
+      expect(t.getBottomLeft(card).dy, lessThan(top));
+
+      // 종도 함께 스크롤되므로 홈 앱바에 연결된 실제 동작으로 시트를 연다.
+      t
+          .widget<ReplyAppBar>(find.byType(ReplyAppBar, skipOffstage: false))
+          .onNotification!();
+      await t.pumpAndSettle();
+      expect(sheet, findsOneWidget);
+      final before = t.widget<HomeUsageCards>(card);
+      ProviderScope.containerOf(
+        t.element(card),
+        listen: false,
+      ).invalidate(homeSummaryProvider);
+      await t.pumpAndSettle();
+      expect(t.widget<HomeUsageCards>(card), isNot(same(before)));
+      expect(t.getBottomLeft(card).dy, lessThan(top));
+
+      await t.tap(find.text('사용량 알림'));
+      await t.tap(find.text('사용량 알림'));
+      expect(repo.requests, 1);
+      repo.gate!.complete();
+      await t.pumpAndSettle();
+      expect((await repo.fetch()).single.unread, isFalse);
+      expect(sheet, findsNothing);
+      expect(scroll.pixels, closeTo(target, 1));
+      expect(t.getTopLeft(card).dy, closeTo(top, 1));
+      expect(
+        t.getBottomLeft(card).dy,
+        lessThan(t.getTopLeft(find.byType(ReplyBottomNavigation)).dy),
+      );
+      // 두 카드 사이의 여백을 피해 왼쪽 사용량 카드의 터치 영역을 확인한다.
+      expect(card.hitTestable(at: const Alignment(-0.5, 0)), findsOneWidget);
+    });
+  }
+
+  testWidgets('사용량 회귀: 읽음 처리 중 홈을 떠나면 뒤늦게 이동하지 않는다', (t) async {
+    final repo = _Repo([sample(0)])..gate = Completer<void>();
+    await launch(
+      t,
+      repo,
+      realApp: true,
+      arrival: _ArrivalStore()..ready.complete(true),
+    );
+    await open(t);
+    await t.tap(find.text('알림 0'));
+    expect(repo.requests, 1);
+    await t.pumpWidget(const SizedBox.shrink());
+    repo.gate!.complete();
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(sheet, findsNothing);
+  });
 
   testWidgets('홈에서 공지 종료는 편집 콜백을 호출하고 광고 보상은 사용량 카드로 이동한다', (t) async {
     var edits = 0;
