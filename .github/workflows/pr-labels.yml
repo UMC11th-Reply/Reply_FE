@@ -1,8 +1,7 @@
 name: PR labels
 
-# pull_request_target runs the base branch's script, never code from the PR.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened]
     branches: [dev]
 
@@ -16,11 +15,15 @@ concurrency:
 
 jobs:
   label:
+    # Fork and Dependabot PRs get a read-only token.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
         with:
+          # Run the script from the base branch, not from the PR.
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
       - name: Apply domain labels checked in the PR body
         env:
