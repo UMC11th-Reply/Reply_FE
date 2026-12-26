@@ -31,13 +31,15 @@
 
 | FE 합성 유형 | 아이콘 | 선택 시 동작 |
 | --- | --- | --- |
-| monthlyReport | Report | `onOpenReport(DateTime(year, month))`로 해당 월 전달 |
+| monthlyReport | Report | `onOpenReport(DateTime(year, month))`로 받은 연월을 `YearMonth`로 변환해 홈의 `onReport`로 `/reports/:yearMonth` 이동 |
 | adReward | Refill | `onShowUsage`로 홈 남은 AI 답글 카드 표시 |
 | monthlyRefill | Refill | `onShowUsage`로 홈 남은 AI 답글 카드 표시 |
 | noticeExpired | Megaphone | `onNoticeEdit`로 가게 공지 편집 연결 |
 | creditLow | Refill (임시) | `onShowUsage`로 홈 남은 AI 답글 카드 표시 |
 | creditExhausted | Refill (임시) | `onShowUsage`로 홈 남은 AI 답글 카드 표시 |
 | serviceNotice | Megaphone (임시) | 읽음만 처리. 화면 이동과 대상 부재 안내 없음 |
+
+리포트 알림을 읽어도 도착 팝업의 월별 노출 기록을 변경하지 않는다. 팝업이 표시돼도 알림은 읽음으로 바뀌지 않는다. 시트가 열려 있으면 기존 `ReportArrivalListener`가 팝업을 보류한다.
 
 ### 임시 디자인과 이동 정책
 
