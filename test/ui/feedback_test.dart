@@ -291,7 +291,7 @@ void main() {
             feedbackRepositoryProvider.overrideWithValue(repo),
             screenshotPickerProvider.overrideWithValue(() async => png),
           ],
-          child: const ReplyApp(),
+          child: const ReplyApp(initialLocation: '/'),
         ),
       );
       await tester.pumpAndSettle();
@@ -339,7 +339,7 @@ void main() {
         overrides: [
           screenshotPickerProvider.overrideWithValue(() => pending.future),
         ],
-        child: const ReplyApp(),
+        child: const ReplyApp(initialLocation: '/'),
       ),
     );
     await tester.pumpAndSettle();
@@ -379,7 +379,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [feedbackRepositoryProvider.overrideWithValue(repo)],
-        child: const ReplyApp(),
+        child: const ReplyApp(initialLocation: '/'),
       ),
     );
     await tester.pumpAndSettle();
@@ -419,7 +419,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpWidget(
+      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+    );
     await tester.pumpAndSettle();
     Future<void> tap(String label) => _tap(tester, find.text(label));
     Future<void> back() => _tap(tester, find.byTooltip('뒤로가기'));
