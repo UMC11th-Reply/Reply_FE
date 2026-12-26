@@ -357,7 +357,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.text('모모 카페 사장님,'), findsOneWidget);
+      expect(find.text('리플리 카페 사장님,'), findsOneWidget);
       expect(t.getTopLeft(find.text('남은 AI 답글')).dy, closeTo(227, 3));
       await t.drag(find.byType(ListView), const Offset(0, -650));
       await t.pumpAndSettle();

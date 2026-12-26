@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../store/view_models/store_profile_view_model.dart';
+
 typedef HomeNotice = ({String text, String? period, bool pinned});
 
 // 각 기능에서 표시 데이터를 제공하기 전까지 사용하는 합성 예시.
@@ -7,7 +9,7 @@ final homeSummaryProvider = Provider((ref) {
   final now = DateTime.now();
   final next = DateTime(now.year, now.month + 1);
   return (
-    storeName: '모모 카페',
+    storeName: ref.watch(storeNameProvider).value ?? '',
     month: now.month,
     remaining: 21,
     refillDate: '${next.month}월 1일',

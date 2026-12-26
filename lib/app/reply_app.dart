@@ -4,15 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
+import '../domain/models/feedback.dart';
 import '../domain/models/monthly_report.dart';
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
 import '../ui/core/reply_tokens.dart';
+import '../ui/feedback/views/customer_support_screen.dart';
+import '../ui/feedback/views/feedback_detail_screen.dart';
+import '../ui/feedback/views/feedback_form_screen.dart';
+import '../ui/feedback/views/my_feedback_screen.dart';
 import '../ui/history/reply_detail_screen.dart';
 import '../ui/history/reply_history_screen.dart';
 import '../ui/history/reply_history_view_model.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
+import '../ui/onboarding/views/onboarding_store_screen.dart';
 import '../ui/report/views/monthly_report_screen.dart';
 import '../ui/report/widgets/report_arrival_listener.dart';
 import '../ui/settings/account_confirmation.dart';
@@ -21,6 +27,9 @@ import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/store/views/banned_words_screen.dart';
+import '../ui/store/views/reward_policy_screen.dart';
+import '../ui/store/views/store_menu_screen.dart';
+import '../ui/store/views/store_profile_screen.dart';
 
 final _router = GoRouter(
   routes: [
@@ -76,6 +85,11 @@ final _router = GoRouter(
                 historySummary: count == null ? '' : '$count건',
                 onSettings: () => context.push('/my/settings'),
                 destinations: {
+                  MyDestination.storeProfile: () =>
+                      context.push('/my/store-profile'),
+                  MyDestination.menu: () => context.push('/my/store-menus'),
+                  MyDestination.rewards: () =>
+                      context.push('/my/reward-policy'),
                   MyDestination.report: () => context.push('/my/reports'),
                   MyDestination.history: () => context.push('/replies'),
                   MyDestination.blockedWords: () =>
@@ -95,6 +109,23 @@ final _router = GoRouter(
       ],
     ),
     GoRoute(
+      path: '/onboarding/store',
+      builder: (context, state) =>
+          OnboardingStoreScreen(onFinished: () => context.go('/')),
+    ),
+    GoRoute(
+      path: '/my/store-profile',
+      builder: (context, state) => const StoreProfileScreen(),
+    ),
+    GoRoute(
+      path: '/my/store-menus',
+      builder: (context, state) => const StoreMenuScreen(),
+    ),
+    GoRoute(
+      path: '/my/reward-policy',
+      builder: (context, state) => const RewardPolicyScreen(),
+    ),
+    GoRoute(
       path: '/my/banned-words',
       builder: (context, state) =>
           BannedWordsScreen(onBack: () => _popOrGo(context, '/my')),
@@ -108,11 +139,43 @@ final _router = GoRouter(
       path: '/my/settings',
       builder: (context, state) => SettingsScreen(
         onBack: () => _popOrGo(context, '/my'),
+        onCustomerSupport: () => context.push(CustomerSupportScreen.path),
         onNotifications: () => context.push('/my/settings/notifications'),
         onPrivacyPolicy: () => context.push('/my/settings/privacy-policy'),
         onTerms: () => context.push('/my/settings/terms'),
       ),
       routes: [
+        GoRoute(
+          path: 'support',
+          builder: (_, _) => const CustomerSupportScreen(),
+          routes: [
+            GoRoute(
+              path: 'new/:type',
+              redirect: (_, state) =>
+                  FeedbackType.values.asNameMap().containsKey(
+                    state.pathParameters['type'],
+                  )
+                  ? null
+                  : CustomerSupportScreen.path,
+              builder: (_, state) => FeedbackFormScreen(
+                key: ValueKey(state.pathParameters['type']),
+                type: FeedbackType.values.byName(state.pathParameters['type']!),
+              ),
+            ),
+            GoRoute(
+              path: 'inquiries',
+              builder: (_, _) => const MyFeedbackScreen(),
+              routes: [
+                GoRoute(
+                  path: ':feedbackId',
+                  builder: (_, state) => FeedbackDetailScreen(
+                    feedbackId: state.pathParameters['feedbackId']!,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
         GoRoute(
           path: 'notifications',
           builder: (context, state) => NotificationSettingsScreen(

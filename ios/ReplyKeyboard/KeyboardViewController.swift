@@ -18,6 +18,7 @@ final class KeyboardViewController: UIInputViewController {
     private var screen = Screen.main
     private var review = ""
     private var rating: Int?
+    private let hasRepliesLeft = true // 예시 값입니다. 서버 API가 생기면 이번 달에 남은 답글이 있는지로 바꿉니다.
     private var notice: String?
     private var noticeTimer: Timer?
     private var composer = HangulComposer()
@@ -107,6 +108,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func renderToolbar() {
+        // 두 줄 안내는 자판 첫 줄에 걸치므로 보이는 동안만 자판을 툴바 뒤에 그립니다. 터치 순서는 바뀌지 않습니다.
+        keys.layer.zPosition = notice?.contains("\n") == true ? -1 : 0
         switch screen {
         case .main:
             toolbar.rootView = AnyView(
@@ -123,8 +126,11 @@ final class KeyboardViewController: UIInputViewController {
                     onBack: { [weak self] in self?.returnToMain() },
                     onPaste: { [weak self] in self?.pasteReview() },
                     onRating: { [weak self] in self?.showRatingPicker() },
-                    // C103(#58)의 답글 생성 화면을 연결할 자리입니다.
-                    onTone: { [weak self] _ in self?.showNotice("답글 만들기는 준비 중이에요") }
+                    onTone: { [weak self] _ in
+                        guard let self, self.checkRepliesLeft() else { return }
+                        // C103(#58)의 답글 생성 화면을 연결할 자리입니다.
+                        self.showNotice("답글 만들기는 준비 중이에요")
+                    }
                 ).ignoresSafeArea()
             )
         }
@@ -181,6 +187,13 @@ final class KeyboardViewController: UIInputViewController {
         review = String(text.prefix(1000))
         clearNotice()
         if text.count > 1000 { showNotice("앞 1,000자만 사용해요") } else { renderToolbar() }
+    }
+
+    private func checkRepliesLeft() -> Bool {
+        if !hasRepliesLeft {
+            showNotice("이번 달 무료 AI 답글을 다 썼어요.\n기본 문구를 사용하거나, 앱에서 충전해 주세요")
+        }
+        return hasRepliesLeft
     }
 
     private func showRatingPicker() {

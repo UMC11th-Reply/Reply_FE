@@ -74,6 +74,8 @@ struct NoticeToast: View {
         .padding(.horizontal, 18).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.primaryInk))
         .opacity(0.92).padding(.bottom, 8).allowsHitTesting(false)
+        // 두 줄 안내는 Figma처럼 자판 첫 줄에 걸치게 내려 말투 버튼을 덜 가립니다.
+        .offset(y: message.contains("\n") ? 45 : 0)
     }
   }
 }
