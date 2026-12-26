@@ -34,19 +34,30 @@ public struct StarButton: View {
 public struct StarDropdown: View {
   let rating: Int?
   let select: (Int?) -> Void
+  @GestureState private var dragY: CGFloat?
 
   public init(rating: Int?, onSelect: @escaping (Int?) -> Void) {
     self.rating = rating
     select = onSelect
   }
 
+  /// 끌고 있는 높이에 해당하는 별점입니다. 초기화 칸은 nil, 드롭다운 밖은 기존 별점입니다.
+  func rating(at y: CGFloat) -> Int? {
+    switch y {
+    case 0..<210: return min(5, Int(max(0, y - 10) / 40) + 1)
+    case 210...243: return nil
+    default: return rating
+    }
+  }
+
   public var body: some View {
+    let shown = dragY == nil ? rating : rating(at: dragY ?? 0)
     VStack(spacing: 4) {
       ForEach(1...5, id: \.self) { value in
         Button {
           select(value)
         } label: {
-          Star(selected: value <= (rating ?? 0), size: 28)
+          Star(selected: value <= (shown ?? 0), size: 28)
             .frame(width: 36, height: 36).contentShape(Rectangle())
         }.accessibilityLabel("\(value)점")
           .accessibilityAddTraits(rating == value ? .isSelected : [])
@@ -60,7 +71,13 @@ public struct StarDropdown: View {
     }.buttonStyle(KeyPressStyle()).padding(10)
       .background(
         RoundedRectangle(cornerRadius: 14).fill(Color.white)
-          .shadow(color: .black.opacity(0.16), radius: 10, y: 6))
+          .shadow(color: .black.opacity(0.16), radius: 10, y: 6)
+      )
+      .contentShape(Rectangle())
+      .highPriorityGesture(
+        DragGesture()
+          .updating($dragY) { value, y, _ in y = value.location.y }
+          .onEnded { select(rating(at: $0.location.y)) })
   }
 }
 

@@ -19,6 +19,7 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		EC2267BAA7D24425C94C8E2D /* HangulComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1777FD748AFDEB82754F5F74 /* HangulComposer.swift */; };
 		FCB70893B45E2BC40EEBD520 /* ReplyKeyboard.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A309FFA4A28F37561DB63FFF /* ReplyKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B7C1016101000000000000A1 /* ReplyKeyboardUI in Frameworks */ = {isa = PBXBuildFile; productRef = B7C1016101000000000000A3 /* ReplyKeyboardUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +100,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B7C1016101000000000000A1 /* ReplyKeyboardUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -231,6 +233,9 @@
 			dependencies = (
 			);
 			name = ReplyKeyboard;
+			packageProductDependencies = (
+				B7C1016101000000000000A3 /* ReplyKeyboardUI */,
+			);
 			productName = ReplyKeyboard;
 			productReference = A309FFA4A28F37561DB63FFF /* ReplyKeyboard.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -266,6 +271,7 @@
 			mainGroup = 97C146E51CF9000F007C117D;
 			packageReferences = (
 				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "FlutterGeneratedPluginSwiftPackage" */,
+				B7C1016101000000000000A2 /* XCLocalSwiftPackageReference "Components" */,
 			);
 			productRefGroup = 97C146EF1CF9000F007C117D /* Products */;
 			projectDirPath = "";
@@ -802,12 +808,20 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage;
 		};
+		B7C1016101000000000000A2 /* XCLocalSwiftPackageReference "Components" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ReplyKeyboard/Components;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FlutterGeneratedPluginSwiftPackage;
+		};
+		B7C1016101000000000000A3 /* ReplyKeyboardUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ReplyKeyboardUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

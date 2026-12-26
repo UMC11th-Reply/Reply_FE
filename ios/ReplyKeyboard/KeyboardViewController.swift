@@ -1,10 +1,19 @@
+import ReplyKeyboardUI
+import SwiftUI
 import UIKit
 
 final class KeyboardViewController: UIInputViewController {
     private let primary = UIColor(red: 74 / 255, green: 47 / 255, blue: 232 / 255, alpha: 1)
     private let sampleReply = "소중한 리뷰 감사합니다. 앞으로도 만족하실 수 있도록 노력하겠습니다."
     private let keyboard = UIStackView()
-    private var pasteButton: UIButton?
+    private let reviewBar = UIHostingController(rootView: AnyView(EmptyView()))
+    private var ratingPicker: UIViewController?
+    private var height: NSLayoutConstraint?
+    private var writingReply = false
+    private var review = ""
+    private var rating: Int?
+    private var notice: String?
+    private var noticeTimer: Timer?
     private var composer = HangulComposer()
     private var composingDocument: UUID?
     private var lastEdit = Date.distantPast
@@ -20,19 +29,21 @@ final class KeyboardViewController: UIInputViewController {
         view.addSubview(keyboard)
         let height = view.heightAnchor.constraint(equalToConstant: 254)
         height.priority = .defaultHigh
+        self.height = height
         NSLayoutConstraint.activate([
             height,
             keyboard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
             keyboard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
-            keyboard.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
+            keyboard.heightAnchor.constraint(equalToConstant: 238),
             keyboard.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
         ])
+        setUpReviewBar()
         renderKeys()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         finishComposition()
-        pasteButton?.setTitle("리뷰 붙여넣기", for: .normal)
+        resetReview()
         super.viewWillDisappear(animated)
     }
 
@@ -43,17 +54,53 @@ final class KeyboardViewController: UIInputViewController {
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
+    private func setUpReviewBar() {
+        let bar: UIView = reviewBar.view
+        bar.backgroundColor = .clear
+        bar.isHidden = true
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        addChild(reviewBar)
+        view.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.bottomAnchor.constraint(equalTo: keyboard.topAnchor, constant: 49),
+            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 99),
+        ])
+        reviewBar.didMove(toParent: self)
+    }
+
+    // 시스템은 바뀐 높이를 조금 늦게 반영합니다. 그 사이 키가 어긋나지 않도록 자판은 아래에 고정하고 첫 줄만 바꿉니다.
+    private func showReviewBar(_ shows: Bool) {
+        writingReply = shows
+        reviewBar.view.isHidden = !shows
+        keyboard.arrangedSubviews.first?.alpha = shows ? 0 : 1
+        height?.constant = shows ? 296 : 254
+        renderReviewBar()
+    }
+
+    private func renderReviewBar() {
+        reviewBar.rootView = AnyView(
+            ReviewToolbar(
+                review: review, rating: rating, picking: ratingPicker != nil, notice: notice,
+                onBack: { [weak self] in self?.resetReview() },
+                onPaste: { [weak self] in self?.pasteReview() },
+                onRating: { [weak self] in self?.showRatingPicker() },
+                onTone: { _ in } // C103(#58)의 답글 생성 화면을 연결할 자리입니다.
+            ).ignoresSafeArea()
+        )
+    }
+
     private func renderKeys() {
-        let pasteTitle = pasteButton?.title(for: .normal) ?? "리뷰 붙여넣기"
         keyboard.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
-        let paste = button(pasteTitle) { [weak self] in self?.pasteReview() }
+        let write = button("답글 자동 생성") { [weak self] in self?.showReviewBar(true) }
         let reply = button("예시 답글 넣기", emphasized: true) { [weak self] in
             guard let self else { return }
             self.insert(self.sampleReply)
         }
-        pasteButton = paste
-        addRow([paste, reply])
+        addRow([write, reply])
+        keyboard.arrangedSubviews.first?.alpha = writingReply ? 0 : 1
 
         let rows = numbers ? ["1234567890", "-/:;()₩&@", ".,?!'\""] : hangulRows
         for (index, characters) in rows.enumerated() {
@@ -126,15 +173,81 @@ final class KeyboardViewController: UIInputViewController {
     private func pasteReview() {
         // Clipboard access is triggered only by the paste button.
         guard hasFullAccess else {
-            pasteButton?.setTitle("전체 접근 필요", for: .normal)
+            showNotice("전체 접근 필요")
             return
         }
-        guard let review = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !review.isEmpty else {
-            pasteButton?.setTitle("복사한 리뷰가 없어요", for: .normal)
+        guard let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else {
+            showNotice("리뷰를 먼저 복사해 주세요")
             return
         }
-        pasteButton?.setTitle("리뷰 붙여넣음", for: .normal)
+        guard text.count >= 5 else {
+            showNotice("리뷰 내용을 복사해 주세요")
+            return
+        }
+        review = String(text.prefix(1000))
+        if text.count > 1000 {
+            showNotice("앞 1,000자만 사용해요")
+        } else {
+            clearNotice()
+        }
+    }
+
+    private func showNotice(_ message: String) {
+        clearNotice()
+        notice = message
+        renderReviewBar()
+        UIAccessibility.post(notification: .announcement, argument: message)
+        noticeTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            self?.clearNotice()
+        }
+    }
+
+    private func clearNotice() {
+        noticeTimer?.invalidate()
+        noticeTimer = nil
+        notice = nil
+        renderReviewBar()
+    }
+
+    private func showRatingPicker() {
+        guard ratingPicker == nil else { return }
+        let picker = UIHostingController(
+            rootView: RatingPicker(
+                rating: rating,
+                onSelect: { [weak self] value in
+                    self?.rating = value
+                    self?.closeRatingPicker()
+                },
+                onClose: { [weak self] in self?.closeRatingPicker() }
+            ).ignoresSafeArea()
+        )
+        picker.view.backgroundColor = .clear
+        picker.view.accessibilityViewIsModal = true
+        picker.view.frame = view.bounds
+        picker.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addChild(picker)
+        view.addSubview(picker.view)
+        picker.didMove(toParent: self)
+        ratingPicker = picker
+        renderReviewBar()
+    }
+
+    private func closeRatingPicker() {
+        ratingPicker?.willMove(toParent: nil)
+        ratingPicker?.view.removeFromSuperview()
+        ratingPicker?.removeFromParent()
+        ratingPicker = nil
+        renderReviewBar()
+    }
+
+    private func resetReview() {
+        guard writingReply else { return }
+        review = ""
+        rating = nil
+        clearNotice()
+        closeRatingPicker()
+        showReviewBar(false)
     }
 
     private func type(_ key: Character) {
