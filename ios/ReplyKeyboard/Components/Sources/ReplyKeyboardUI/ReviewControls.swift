@@ -8,7 +8,11 @@ public struct Star: View {
     self.size = size
   }
   public var body: some View {
-    (selected ? KeyboardIcon.starOn : .starOff).sized(size)
+    if selected {
+      KeyboardIcon.starOn.sized(size)
+    } else {
+      KeyboardIcon.starOff.tinted(size).foregroundColor(.emptyStar)
+    }
   }
 }
 
@@ -33,19 +37,23 @@ public struct StarButton: View {
 
 public struct StarDropdown: View {
   let rating: Int?
+  let rowHeight: CGFloat
   let select: (Int?) -> Void
   @GestureState private var dragY: CGFloat?
 
-  public init(rating: Int?, onSelect: @escaping (Int?) -> Void) {
+  public init(rating: Int?, rowHeight: CGFloat = 36, onSelect: @escaping (Int?) -> Void) {
     self.rating = rating
+    self.rowHeight = rowHeight
     select = onSelect
   }
 
   /// 끌고 있는 높이에 해당하는 별점입니다. 초기화 칸은 nil, 드롭다운 밖은 기존 별점입니다.
   func rating(at y: CGFloat) -> Int? {
+    let step = rowHeight + 4
+    let end = 10 + step * 5
     switch y {
-    case 0..<210: return min(5, Int(max(0, y - 10) / 40) + 1)
-    case 210...243: return nil
+    case 0..<end: return min(5, Int(max(0, y - 10) / step) + 1)
+    case end...(end + 33): return nil
     default: return rating
     }
   }
@@ -57,12 +65,12 @@ public struct StarDropdown: View {
         Button {
           select(value)
         } label: {
-          Star(selected: value <= (shown ?? 0), size: 28)
-            .frame(width: 36, height: 36).contentShape(Rectangle())
+          Star(selected: value <= (shown ?? 0), size: min(28, rowHeight - 4))
+            .frame(width: 36, height: rowHeight).contentShape(Rectangle())
         }.accessibilityLabel("\(value)점")
           .accessibilityAddTraits(rating == value ? .isSelected : [])
       }
-      Color.fog.frame(width: 28, height: 1)
+      Color.ink.opacity(0.1).frame(width: 28, height: 1)
       Button {
         select(nil)
       } label: {
@@ -70,7 +78,7 @@ public struct StarDropdown: View {
       }
     }.buttonStyle(KeyPressStyle()).padding(10)
       .background(
-        RoundedRectangle(cornerRadius: 14).fill(Color.white)
+        RoundedRectangle(cornerRadius: 14).fill(Color.dropdown)
           .shadow(color: .black.opacity(0.16), radius: 10, y: 6)
       )
       .contentShape(Rectangle())
@@ -92,7 +100,7 @@ public struct ContextTag: View {
   public var body: some View {
     Text(title).labelStyle(14, danger ? 600 : 500, Color(rgb: danger ? 0xE5484D : 0x56565B))
       .padding(.horizontal, 10).frame(height: 30)
-      .panel(danger ? Color(rgb: 0xFDECEC) : .white, radius: 8, shadow: 0)
+      .panel(danger ? Color(rgb: 0xFDECEC) : .surface, radius: 8, shadow: 0)
   }
 }
 
