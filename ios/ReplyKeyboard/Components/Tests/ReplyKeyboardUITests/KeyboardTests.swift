@@ -24,6 +24,32 @@ final class KeyboardTests: XCTestCase {
     check(ReplyInput(text: .constant("")), width: 390, height: 60)
   }
 
+  @MainActor
+  func testReviewToolbarSize() {
+    for width: CGFloat in [320, 390, 440] {
+      for review in ["", String(repeating: "긴 리뷰 ", count: 200)] {
+        let toolbar = ReviewToolbar(
+          review: review, rating: 5, picking: false, notice: "리뷰를 먼저 복사해 주세요",
+          onBack: {}, onPaste: {}, onRating: {}, onTone: { _ in })
+        let size = UIHostingController(rootView: toolbar)
+          .sizeThatFits(in: CGSize(width: width, height: 900))
+        XCTAssertEqual(size.height, 99, accuracy: 1)
+        XCTAssertLessThanOrEqual(size.width, width)
+      }
+    }
+  }
+
+  func testRatingDrag() {
+    let dropdown = StarDropdown(rating: 2) { _ in }
+    let centers: [CGFloat] = [28, 68, 108, 148, 188]
+    XCTAssertEqual(centers.map { dropdown.rating(at: $0) }, [1, 2, 3, 4, 5])
+    XCTAssertEqual(dropdown.rating(at: 0), 1)
+    XCTAssertEqual(dropdown.rating(at: 209), 5)
+    XCTAssertNil(dropdown.rating(at: 224))
+    XCTAssertEqual(dropdown.rating(at: -20), 2)
+    XCTAssertEqual(dropdown.rating(at: 300), 2)
+  }
+
   func testRows() {
     XCTAssertEqual(KoreanKeys.rows(shifted: false), ["ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ"])
     XCTAssertEqual(KoreanKeys.rows(shifted: true).first, "ㅃㅉㄸㄲㅆㅛㅕㅑㅒㅖ")

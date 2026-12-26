@@ -89,15 +89,42 @@ public struct ReviewPasteField: View {
   }
 
   public var body: some View {
-    Button(action: action) {
-      HStack(spacing: 6) {
-        KeyboardIcon.paste.image.renderingMode(.template).resizable()
-          .frame(width: 18, height: 18).foregroundColor(review.isEmpty ? .ink : .violet)
-        Text(review.isEmpty ? "리뷰를 꾹 눌러 복사한 뒤 눌러 주세요" : review)
-          .lineLimit(1).labelStyle(14, 400, review.isEmpty ? .hint : .ink)
-          .frame(maxWidth: .infinity, alignment: .leading)
-      }.padding(.leading, 10).padding(.trailing, 12).frame(height: 36).panel()
-    }.buttonStyle(KeyPressStyle()).accessibilityLabel("리뷰 붙여넣기")
-      .accessibilityValue(review.isEmpty ? "비어 있음" : review)
+    if review.isEmpty {
+      Button(action: action) {
+        field(.ink) {
+          Text("리뷰를 꾹 눌러 복사한 뒤 눌러 주세요").lineLimit(1).labelStyle(14, 400, .hint)
+            .minimumScaleFactor(0.8)
+        }
+      }.buttonStyle(KeyPressStyle()).accessibilityLabel("리뷰 붙여넣기")
+        .accessibilityValue("비어 있음")
+    } else {
+      // Button 안에서는 스크롤과 탭이 겹쳐 탭 제스처로 받습니다.
+      field(.violet) {
+        ScrollView(.horizontal, showsIndicators: false) {
+          Text(review.components(separatedBy: .newlines).joined(separator: " "))
+            .lineLimit(1).labelStyle(14, 400).fixedSize()
+        }.id(review).crispEdges()
+      }.onTapGesture(perform: action)
+        .accessibilityElement(children: .ignore).accessibilityLabel("리뷰 붙여넣기")
+        .accessibilityValue(review).accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, action)
+    }
+  }
+
+  private func field<Content: View>(_ tint: Color, @ViewBuilder content: () -> Content)
+    -> some View
+  {
+    HStack(spacing: 6) {
+      KeyboardIcon.paste.image.renderingMode(.template).resizable()
+        .frame(width: 18, height: 18).foregroundColor(tint)
+      content().frame(maxWidth: .infinity, alignment: .leading)
+    }.padding(.leading, 10).padding(.trailing, 12).frame(height: 36).panel()
+  }
+}
+
+extension View {
+  /// iOS 26부터 ScrollView 가장자리에 붙는 흐림 효과가 한 줄 글자를 가려서 끕니다.
+  @ViewBuilder fileprivate func crispEdges() -> some View {
+    if #available(iOS 26.0, *) { scrollEdgeEffectHidden() } else { self }
   }
 }
