@@ -1,22 +1,50 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../data/clock.dart';
+import '../../../domain/models/store_notice.dart';
 import '../../core/reply_buttons.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
-
+import '../../history/widgets/reply_history_widgets.dart';
+import '../../store/view_models/notice_board_view_model.dart';
+import '../../store/views/notice_empty_card.dart';
+import '../../store/views/notice_scaffold.dart';
 import '../home_view_model.dart';
 
-class HomeNoticeSection extends StatelessWidget {
+class HomeNoticeSection extends ConsumerWidget {
   const HomeNoticeSection({
     super.key,
     required this.notices,
     required this.onEdit,
+    required this.onAdd,
   });
-  final List<HomeNotice> notices;
+
+  /// 불러오는 중이거나 실패하면 null이다.
+  final List<HomeNotice>? notices;
   final VoidCallback onEdit;
+  final VoidCallback onAdd;
+
+  Future<void> _enable(BuildContext context, WidgetRef ref) async {
+    final done = await ref
+        .read(noticeBoardViewModelProvider.notifier)
+        .setEnabled(true);
+    if (done == false && context.mounted) {
+      showReplyToast(context, '바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final board = ref.watch(noticeBoardViewModelProvider).value;
+    final hasRegistered = board?.notices.isNotEmpty ?? false;
+    final today = ref.watch(todayProvider);
+    final hasScheduled =
+        board?.notices.any(
+          (notice) => notice.statusOn(today) == NoticeStatus.scheduled,
+        ) ??
+        false;
+    final notices = this.notices ?? const <HomeNotice>[];
     final visible = [
       ...notices.where((n) => n.pinned),
       ...notices.where((n) => !n.pinned),
@@ -26,83 +54,122 @@ class HomeNoticeSection extends StatelessWidget {
       children: [
         ReplySectionTitle(
           title: '답글에 함께 들어가는 공지',
-          action: ReplyButton.link(label: '편집', onPressed: onEdit),
+          action: ReplyButton.link(label: '전체보기', onPressed: onEdit),
         ),
         const SizedBox(height: 1),
-        Container(
-          decoration: BoxDecoration(
-            color: ReplyColors.white,
-            borderRadius: ReplyRadius.r16,
-            border: Border.all(color: ReplyColors.gray100, width: 1.5),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-          child: Column(
-            children: [
-              for (final (index, notice) in visible.indexed)
-                Container(
-                  foregroundDecoration: index == visible.length - 1
-                      ? null
-                      : const BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(color: ReplyColors.gray100),
-                          ),
-                        ),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 10,
-                    children: [
-                      if (notice.pinned)
-                        Semantics(
-                          label: '고정',
-                          child: const CustomPaint(
-                            size: Size(20, 22),
-                            painter: _PinPainter(),
-                          ),
-                        )
-                      else
-                        const SizedBox(
-                          width: 20,
-                          height: 14,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: ReplyColors.main500,
-                                shape: BoxShape.circle,
-                              ),
-                              child: SizedBox.square(dimension: 5),
+        if (this.notices == null)
+          const _NoticeUnavailable()
+        else if (hasRegistered && !board!.isEnabled)
+          NoticeEmptyCard(
+            title: '지금은 답글에 공지를 넣지 않고 있어요',
+            actionLabel: '답글에 공지 넣기 켜기',
+            onAction: () => _enable(context, ref),
+          )
+        else if (hasRegistered && visible.isEmpty)
+          NoticeEmptyCard(
+            title: '지금 답글에 들어가는 공지가 없어요',
+            description: hasScheduled
+                ? '예정된 공지는 시작하는 날부터 들어가요'
+                : '등록한 공지가 모두 끝났어요',
+            actionLabel: '+ 공지 추가하기',
+            onAction: onAdd,
+          )
+        else if (visible.isEmpty)
+          NoticeEmptyCard(
+            title: '아직 등록한 공지가 없어요',
+            description: '휴무나 이벤트처럼 답글에 함께 넣을 내용을 적어 두세요',
+            actionLabel: '+ 공지 추가하기',
+            onAction: onAdd,
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: ReplyColors.white,
+              borderRadius: ReplyRadius.r16,
+              border: Border.all(color: ReplyColors.gray100, width: 1.5),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: Column(
+              children: [
+                for (final (index, notice) in visible.indexed)
+                  Container(
+                    foregroundDecoration: index == visible.length - 1
+                        ? null
+                        : const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: ReplyColors.gray100),
                             ),
                           ),
-                        ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 2,
-                          children: [
-                            Text(
-                              notice.text,
-                              style: ReplyTextStyles.bodyMMedium.copyWith(
-                                color: ReplyColors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 10,
+                      children: [
+                        if (notice.pinned)
+                          Semantics(
+                            label: '고정',
+                            child: const CustomPaint(
+                              size: Size(20, 22),
+                              painter: _PinPainter(),
+                            ),
+                          )
+                        else
+                          const SizedBox(
+                            width: 20,
+                            height: 14,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: ReplyColors.main500,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: SizedBox.square(dimension: 5),
                               ),
                             ),
-                            if (!notice.pinned && notice.period != null)
+                          ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 2,
+                            children: [
                               Text(
-                                notice.period!,
-                                style: ReplyTextStyles.caption.copyWith(
-                                  color: ReplyColors.gray600,
+                                notice.text,
+                                style: ReplyTextStyles.bodyMMedium.copyWith(
+                                  color: ReplyColors.black,
                                 ),
                               ),
-                          ],
+                              if (!notice.pinned && notice.period != null)
+                                Text(
+                                  notice.period!,
+                                  style: ReplyTextStyles.caption.copyWith(
+                                    color: ReplyColors.gray600,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
       ],
+    );
+  }
+}
+
+class _NoticeUnavailable extends ConsumerWidget {
+  const _NoticeUnavailable();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final board = ref.watch(noticeBoardViewModelProvider);
+    if (board.isLoading || !board.hasError) return const NoticeLoading();
+    return NoticeMessage(
+      message: '공지를 불러오지 못했어요',
+      onAction: () => ref.invalidate(noticeBoardViewModelProvider),
     );
   }
 }

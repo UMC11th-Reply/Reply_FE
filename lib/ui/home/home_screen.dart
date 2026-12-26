@@ -20,6 +20,7 @@ class HomeScreen extends ConsumerWidget {
     this.onUsage,
     this.onReport,
     this.onNoticeEdit,
+    this.onNoticeAdd,
     this.onKeyboardGuide,
     this.notificationBadge,
   });
@@ -28,6 +29,7 @@ class HomeScreen extends ConsumerWidget {
   final VoidCallback? onUsage;
   final ValueChanged<YearMonth>? onReport;
   final VoidCallback? onNoticeEdit;
+  final VoidCallback? onNoticeAdd;
   final VoidCallback? onKeyboardGuide;
   final Widget? notificationBadge;
 
@@ -98,6 +100,7 @@ class HomeScreen extends ConsumerWidget {
           child: HomeNoticeSection(
             notices: home.notices,
             onEdit: onNoticeEdit ?? pending,
+            onAdd: onNoticeAdd ?? pending,
           ),
         ),
         Padding(

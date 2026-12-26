@@ -21,6 +21,8 @@ import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/store/views/banned_words_screen.dart';
+import '../ui/store/views/notice_form_screen.dart';
+import '../ui/store/views/notice_list_screen.dart';
 
 final _router = GoRouter(
   routes: [
@@ -37,7 +39,27 @@ final _router = GoRouter(
         initialMonth: YearMonth.tryParse(state.pathParameters['yearMonth']!),
         showImprovement: true,
         onBack: () => _popOrGo(context, '/'),
+        onAddNotice: (text) => context.push('/notices/new', extra: text),
       ),
+    ),
+    GoRoute(
+      path: '/notices',
+      builder: (context, state) => const NoticeListScreen(),
+    ),
+    // extra로 월별 리포트의 추천 문구를 받으면 내용을 채운 채 연다.
+    GoRoute(
+      path: '/notices/new',
+      builder: (context, state) => NoticeFormScreen(
+        recommended: switch (state.extra) {
+          final String text => text,
+          _ => '',
+        },
+      ),
+    ),
+    GoRoute(
+      path: '/notices/:id',
+      builder: (context, state) =>
+          NoticeFormScreen(noticeId: state.pathParameters['id']),
     ),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
@@ -62,7 +84,11 @@ final _router = GoRouter(
             void open(YearMonth month) => context.push('/reports/$month');
             return ReportArrivalListener(
               onOpenReport: open,
-              child: HomeScreen(onReport: open),
+              child: HomeScreen(
+                onReport: open,
+                onNoticeEdit: () => context.push('/notices'),
+                onNoticeAdd: () => context.push('/notices/new'),
+              ),
             );
           },
         ),
