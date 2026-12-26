@@ -5,6 +5,7 @@ import '../../domain/models/store_notice.dart';
 import '../store/view_models/notice_board_view_model.dart';
 import '../store/views/notice_labels.dart';
 import '../store/view_models/store_profile_view_model.dart';
+import '../usage/view_models/usage_view_model.dart';
 
 typedef HomeNotice = ({String text, String? period, bool pinned});
 
@@ -15,7 +16,8 @@ final homeSummaryProvider = Provider((ref) {
   return (
     storeName: ref.watch(storeNameProvider).value ?? '',
     month: now.month,
-    remaining: 21,
+    // 불러오는 중이거나 실패하면 null이다.
+    remaining: ref.watch(usageViewModelProvider).value?.remainingCount,
     refillDate: '${next.month}월 1일',
     // 불러오는 중이거나 실패하면 null이다.
     notices: ref

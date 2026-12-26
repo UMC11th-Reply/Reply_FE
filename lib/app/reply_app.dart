@@ -37,6 +37,8 @@ import '../ui/store/views/notice_list_screen.dart';
 import '../ui/store/views/reward_policy_screen.dart';
 import '../ui/store/views/store_menu_screen.dart';
 import '../ui/store/views/store_profile_screen.dart';
+import '../ui/usage/views/ad_reward_dialog.dart';
+import '../ui/usage/views/usage_screen.dart';
 
 GoRouter _createRouter(String initialLocation) => GoRouter(
   initialLocation: initialLocation,
@@ -77,6 +79,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
       builder: (context, state) =>
           NoticeFormScreen(noticeId: state.pathParameters['id']),
     ),
+    GoRoute(path: '/usage', builder: (context, state) => const UsageScreen()),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         // 하단 탭이 내용 위에 떠 있도록 본문을 화면 끝까지 넓힌다.
@@ -104,6 +107,8 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                 onReport: open,
                 onNoticeEdit: () => context.push('/notices'),
                 onNoticeAdd: () => context.push('/notices/new'),
+                onTicket: () => openAdReward(context),
+                onUsage: () => context.push('/usage'),
                 onKeyboardSetup: () => context.push('/keyboard-guide'),
               ),
             );
