@@ -53,7 +53,7 @@ class NoticeFormState {
       endDate == savedPeriod?.end;
 
   /// 이미 시작한 공지는 시작하는 날을 바꾸지 않으면 지난 날짜여도 그대로 둔다.
-  bool get _canStartOnDate =>
+  bool get canStartOnDate =>
       !startDate.isBefore(today) ||
       (!wasEnded && startDate == savedPeriod?.start);
 
@@ -62,7 +62,7 @@ class NoticeFormState {
     return endDate != null &&
         !endDate.isBefore(startDate) &&
         !isEndDatePast &&
-        _canStartOnDate;
+        canStartOnDate;
   }
 
   bool get canSave {
@@ -139,7 +139,7 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
     if (today == state.today) return;
     state = state.copyWith(today: today);
     // 오늘부터 보이기로 한 공지는 하루가 지나면 새 오늘부터 보이게 한다.
-    if (!state.isEndDatePast && !state._canStartOnDate) {
+    if (!state.isEndDatePast && !state.canStartOnDate) {
       state = state.copyWith(startDate: today);
     }
   }

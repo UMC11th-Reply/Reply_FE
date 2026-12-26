@@ -152,12 +152,18 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
     final state = ref.read(_provider);
     // 끝난 공지는 지난 기간을 지우고 새로 고르게 한다.
     final isPast = state.isEndedPeriod;
+    // 고른 기간이 등록하기 전에 지나갔으면 오늘부터 시작해 끝나는 날만 고르면 되게 한다.
+    final startsToday = !isPast && !state.canStartOnDate;
     final period = await showNoticeDateSheet(
       context,
       today: state.today,
       edge: isPast ? NoticeDateEdge.start : edge,
-      start: isPast ? null : state.startDate,
-      end: isPast ? null : state.endDate,
+      start: switch ((isPast, startsToday)) {
+        (true, _) => null,
+        (_, true) => state.today,
+        _ => state.startDate,
+      },
+      end: isPast || startsToday ? null : state.endDate,
     );
     if (!mounted) return;
     _returning = Timer(kDoubleTapTimeout, () {});

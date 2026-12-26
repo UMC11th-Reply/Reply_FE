@@ -648,6 +648,28 @@ void main() {
     expect(find.textContaining('동안 보였어요'), findsNothing);
   });
 
+  testWidgets('새 공지의 기간이 지나가면 끝나는 날만 다시 골라도 등록한다', (tester) async {
+    await _open(tester, repository, location: '/notices/new');
+    await tester.enterText(find.byType(TextField), '새 공지');
+    await _tap(tester, find.text('끝나는 날'));
+    await _tap(tester, find.text('22'));
+    await _tap(tester, find.text('선택 완료'));
+    _now = DateTime(2026, 11, 23);
+    await _tap(tester, find.text('등록하기'));
+    expect(find.text('오늘이나 그 뒤의 날짜를 골라 주세요'), findsOneWidget);
+
+    await _tap(tester, find.text('11월 22일 (일)').last);
+    await _tap(tester, find.text('25'));
+    await _tap(tester, find.text('선택 완료'));
+    expect(find.text('11월 23일 (월)'), findsOneWidget);
+    await _tap(tester, find.text('등록하기'));
+    final saved = (await repository.fetch()).notices.singleWhere(
+      (notice) => notice.content == '새 공지',
+    );
+    expect(saved.startDate, DateTime(2026, 11, 23));
+    expect(saved.endDate, DateTime(2026, 11, 25));
+  });
+
   testWidgets('저장하는 중에 목록을 바꾸면 잠시 후 다시 하도록 알린다', (tester) async {
     repository.saveDelay = const Duration(seconds: 1);
     await _open(tester, repository);
