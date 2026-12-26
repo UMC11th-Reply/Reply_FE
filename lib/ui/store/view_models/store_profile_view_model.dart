@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/store_repository.dart';
@@ -21,12 +22,19 @@ class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
 
   @override
   bool isValid(StoreProfile value) =>
-      value.name.isNotEmpty && value.category != null;
+      value.name.isNotEmpty &&
+      value.name.characters.length <= storeNameMaxLength &&
+      value.category != null;
 
   void changeName(String name) => edit((value) => value.copyWith(name: name));
 
-  void selectCategory(StoreCategory category) =>
-      edit((value) => value.copyWith(category: category));
+  /// 새 업종에 없는 앱만 선택을 푼다.
+  void selectCategory(StoreCategory category) => edit(
+    (value) => value.copyWith(
+      category: category,
+      apps: value.apps.intersection(category.reviewApps.toSet()),
+    ),
+  );
 
   void toggleApp(ReviewApp app) => edit(
     (value) => value.copyWith(

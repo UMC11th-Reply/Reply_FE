@@ -95,7 +95,7 @@ class MyScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             _MyShortcut(
-                              label: '메뉴 등록',
+                              label: '메뉴 및 서비스 등록',
                               asset: 'assets/ui/my_menu.png',
                               iconSize: 40,
                               iconGap: ReplySpacing.s6,

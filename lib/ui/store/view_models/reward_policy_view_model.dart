@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/store_repository.dart';
@@ -16,6 +17,11 @@ class RewardPolicyViewModel extends StoreDraftViewModel<RewardPolicy> {
   @override
   RewardPolicy normalize(RewardPolicy value) =>
       RewardPolicy(policy: value.policy.trim(), contact: value.contact.trim());
+
+  @override
+  bool isValid(RewardPolicy value) =>
+      value.policy.characters.length <= rewardPolicyMaxLength &&
+      value.contact.length <= storeContactMaxLength;
 
   void changePolicy(String policy) =>
       edit((value) => value.copyWith(policy: policy));

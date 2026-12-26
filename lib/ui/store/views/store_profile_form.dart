@@ -45,7 +45,7 @@ class _StoreProfileFormState extends State<StoreProfileForm> {
         child: ReplyInputField(
           controller: _name,
           placeholder: '예) 리플리 카페',
-          showCounter: false,
+          maxLength: storeNameMaxLength,
           onChanged: widget.onNameChanged,
         ),
       ),
@@ -65,22 +65,23 @@ class _StoreProfileFormState extends State<StoreProfileForm> {
           ],
         ),
       ),
-      StoreFormSection(
-        label: '리뷰 받는 앱',
-        hint: '복수 선택',
-        child: Wrap(
-          spacing: ReplySpacing.s8,
-          runSpacing: ReplySpacing.s8,
-          children: [
-            for (final app in ReviewApp.values)
-              ReplySelectChip(
-                label: app.label,
-                selected: widget.profile.apps.contains(app),
-                onSelected: (_) => widget.onAppToggled(app),
-              ),
-          ],
+      if (widget.profile.category case final category?)
+        StoreFormSection(
+          label: '리뷰 받는 앱',
+          hint: '복수 선택',
+          child: Wrap(
+            spacing: ReplySpacing.s8,
+            runSpacing: ReplySpacing.s8,
+            children: [
+              for (final app in category.reviewApps)
+                ReplySelectChip(
+                  label: app.label,
+                  selected: widget.profile.apps.contains(app),
+                  onSelected: (_) => widget.onAppToggled(app),
+                ),
+            ],
+          ),
         ),
-      ),
     ],
   );
 }

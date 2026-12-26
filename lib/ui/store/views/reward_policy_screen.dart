@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/models/store_info.dart';
@@ -64,7 +65,7 @@ class _RewardPolicyFormState extends State<_RewardPolicyForm> {
         child: ReplyInputField(
           controller: _policy,
           placeholder: '예) 누락되면 다음 주문 때 서비스로 챙겨 드려요',
-          showCounter: false,
+          maxLength: rewardPolicyMaxLength,
           onChanged: widget.onPolicyChanged,
         ),
       ),
@@ -74,7 +75,12 @@ class _RewardPolicyFormState extends State<_RewardPolicyForm> {
         child: ReplyInputField(
           controller: _contact,
           placeholder: '예) 031-000-0000',
-          showCounter: false,
+          maxLength: storeContactMaxLength,
+          // 하이픈이 있는 숫자 키보드를 연다.
+          keyboardType: const TextInputType.numberWithOptions(signed: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp('[0-9-]')),
+          ],
           onChanged: widget.onContactChanged,
         ),
       ),

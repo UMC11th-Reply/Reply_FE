@@ -84,10 +84,10 @@ void main() {
     testWidgets('업종은 하나만, 앱은 여러 개 고르고 저장한 값을 다시 보여 준다', (tester) async {
       await _open(tester, const StoreProfileScreen(), repository);
       await tester.enterText(find.byType(TextField), '  새 가게 ');
-      await tester.tap(find.text('한식'));
+      await tester.tap(find.text('음식점'));
       await tester.tap(find.text('요기요'));
       await tester.pump();
-      expect(_selected(tester, '한식'), isTrue);
+      expect(_selected(tester, '음식점'), isTrue);
       expect(_selected(tester, '카페, 디저트'), isFalse);
       expect(_selected(tester, '배민'), isTrue);
       expect(_selected(tester, '요기요'), isTrue);
@@ -98,7 +98,7 @@ void main() {
 
       await _reopen(tester);
       expect(find.text('새 가게'), findsOneWidget);
-      expect(_selected(tester, '한식'), isTrue);
+      expect(_selected(tester, '음식점'), isTrue);
     });
 
     testWidgets('가게 이름이 비어 있으면 저장할 수 없다', (tester) async {
@@ -118,10 +118,10 @@ void main() {
       await tester.pump();
       expect(_button(tester, '저장').onPressed, isNull);
       await tester.tap(find.byType(TextField), warnIfMissed: false);
-      await tester.tap(find.text('한식'), warnIfMissed: false);
+      await tester.tap(find.text('음식점'), warnIfMissed: false);
       await tester.pump();
       expect(tester.testTextInput.hasAnyClients, isFalse);
-      expect(_selected(tester, '한식'), isFalse);
+      expect(_selected(tester, '음식점'), isFalse);
       await tester.pumpAndSettle();
       expect(repository.saveCount, 1);
       expect(find.textContaining('저장하지 못했어요'), findsOneWidget);
@@ -142,7 +142,7 @@ void main() {
 
     testWidgets('저장하지 않고 나갈 때 확인한다', (tester) async {
       await _open(tester, const StoreProfileScreen(), repository);
-      await tester.tap(find.text('한식'));
+      await tester.tap(find.text('음식점'));
       await tester.pump();
       await tester.tap(find.byTooltip('뒤로가기'));
       await tester.pumpAndSettle();
@@ -159,7 +159,85 @@ void main() {
     });
   });
 
-  group('메뉴 등록', () {
+  group('업종별 리뷰 앱', () {
+    List<String> apps(StoreCategory category) => [
+      for (final app in category.reviewApps) app.label,
+    ];
+
+    test('업종에 맞는 앱만 정해진 순서로 보여 준다', () {
+      const maps = ['네이버 플레이스', '카카오맵', '구글 지도'];
+      const delivery = ['배민', '쿠팡이츠', '요기요', '땡겨요'];
+      for (final category in [
+        StoreCategory.restaurant,
+        StoreCategory.cafe,
+        StoreCategory.pub,
+      ]) {
+        expect(apps(category), [...maps, ...delivery, '기타']);
+      }
+      expect(apps(StoreCategory.lodging), [...maps, '야놀자(NOL)', '여기어때', '기타']);
+      expect(apps(StoreCategory.shopping), [...maps, '스마트스토어', '기타']);
+      expect(apps(StoreCategory.hair), [...maps, '기타']);
+      expect(StoreCategory.etc.reviewApps, ReviewApp.values);
+      expect(StoreCategory.values, hasLength(12));
+      expect(ReviewApp.values, hasLength(11));
+    });
+
+    testWidgets('업종을 고르기 전에는 숨기고, 바꾸면 없는 앱만 선택을 푼다', (tester) async {
+      await _open(tester, OnboardingStoreScreen(onFinished: () {}), repository);
+      expect(find.text('리뷰 받는 앱'), findsNothing);
+      Future<void> tap(String label) async {
+        await tester.ensureVisible(find.text(label));
+        await tester.tap(find.text(label));
+        await tester.pump();
+      }
+
+      await tap('음식점');
+      await tap('배민');
+      await tap('카카오맵');
+      await tap('숙박');
+      expect(find.text('배민'), findsNothing);
+      expect(_selected(tester, '카카오맵'), isTrue);
+      await tap('음식점');
+      expect(_selected(tester, '배민'), isFalse);
+    });
+  });
+
+  testWidgets('가게 이름은 20자까지만 입력된다', (tester) async {
+    await _open(tester, const StoreProfileScreen(), repository);
+    await tester.enterText(find.byType(TextField), '가' * 25);
+    await tester.pump();
+    expect(find.text('20/20'), findsOneWidget);
+  });
+
+  testWidgets('보상 정책은 50자, 연락처는 숫자와 하이픈 14자까지만 입력된다', (tester) async {
+    await _open(tester, const RewardPolicyScreen(), repository);
+    await tester.enterText(find.byType(TextField).first, '가' * 60);
+    await tester.enterText(find.byType(TextField).last, '전화 0507-1234-56789');
+    await tester.pump();
+    expect(find.text('50/50'), findsOneWidget);
+    expect(find.text('0507-1234-5678'), findsOneWidget);
+    expect(find.text('14/14'), findsOneWidget);
+  });
+
+  group('메뉴 및 서비스 등록', () {
+    testWidgets('50개가 되면 입력을 막고, 하나 지우면 다시 추가할 수 있다', (tester) async {
+      await repository.saveMenus([for (var i = 0; i < 49; i++) '메뉴$i']);
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.enterText(find.byType(TextField), '유자차');
+      await tester.pump();
+      await tester.tap(find.text('확인'));
+      await tester.pumpAndSettle();
+      expect(find.text('50/50'), findsOneWidget);
+      expect(find.text('더 추가할 수 없어요'), findsOneWidget);
+      expect(find.textContaining('최대 50개까지'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      await tester.tap(find.byTooltip('메뉴0 삭제'));
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+      expect(find.textContaining('최대 50개까지'), findsNothing);
+    });
+
     Future<void> add(WidgetTester tester, String name) async {
       await tester.enterText(find.byType(TextField), name);
       await tester.pump();
@@ -169,12 +247,12 @@ void main() {
 
     testWidgets('추가하고 지우면 개수가 바뀌고 저장한 목록이 남는다', (tester) async {
       await _open(tester, const StoreMenuScreen(), repository);
-      expect(find.text('5'), findsOneWidget);
+      expect(find.text('5/50'), findsOneWidget);
       await add(tester, '유자차');
-      expect(find.text('6'), findsOneWidget);
+      expect(find.text('6/50'), findsOneWidget);
       await tester.tap(find.byTooltip('크로플 삭제'));
       await tester.pump();
-      expect(find.text('5'), findsOneWidget);
+      expect(find.text('5/50'), findsOneWidget);
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
       await _reopen(tester);
@@ -185,10 +263,10 @@ void main() {
     testWidgets('이미 있는 메뉴와 빈칸, 20자 초과는 추가되지 않는다', (tester) async {
       await _open(tester, const StoreMenuScreen(), repository);
       await add(tester, ' 크로플 ');
-      expect(find.text('이미 등록한 메뉴예요'), findsOneWidget);
+      expect(find.text('이미 등록했어요'), findsOneWidget);
       await add(tester, '   ');
-      expect(find.text('메뉴 이름을 적어 주세요'), findsOneWidget);
-      expect(find.text('5'), findsOneWidget);
+      expect(find.text('이름을 적어 주세요'), findsOneWidget);
+      expect(find.text('5/50'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '가' * 25);
       await tester.pump();
       expect(find.text('20/20'), findsOneWidget);
@@ -215,7 +293,7 @@ void main() {
       await tester.enterText(find.byType(TextField), '크로플');
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
-      expect(find.text('이미 등록한 메뉴예요'), findsOneWidget);
+      expect(find.text('이미 등록했어요'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '유자차');
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
@@ -228,7 +306,7 @@ void main() {
       await _open(tester, const StoreMenuScreen(), repository);
       await tester.tap(find.byTooltip('크로플 삭제'));
       await tester.pump();
-      expect(find.text('아직 등록한 메뉴가 없어요'), findsOneWidget);
+      expect(find.text('아직 등록한 메뉴 및 서비스가 없어요'), findsOneWidget);
     });
   });
 
@@ -253,12 +331,12 @@ void main() {
       await tester.enterText(find.byType(TextField), '새 가게');
       await tester.pump();
       expect(_button(tester, '저장하고 시작하기').onPressed, isNull);
-      await tester.tap(find.text('치킨'));
+      await tester.tap(find.text('숙박'));
       await tester.pump();
       await tester.tap(find.text('저장하고 시작하기'));
       await tester.pumpAndSettle();
       expect(finished, 1);
-      expect((await repository.fetchProfile()).category, StoreCategory.chicken);
+      expect((await repository.fetchProfile()).category, StoreCategory.lodging);
     });
 
     testWidgets('건너뛰면 저장하지 않고 넘어간다', (tester) async {
@@ -282,7 +360,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final (label, screen) in [
       ('가게 프로필 수정', StoreProfileScreen),
-      ('메뉴 등록', StoreMenuScreen),
+      ('메뉴 및 서비스 등록', StoreMenuScreen),
       ('보상 정책', RewardPolicyScreen),
     ]) {
       await tester.tap(find.text(label));

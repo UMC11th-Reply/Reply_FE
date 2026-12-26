@@ -3,11 +3,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/store_repository.dart';
+import '../../../domain/models/store_info.dart';
 import 'store_draft_view_model.dart';
 
 const menuNameMaxLength = 20;
 
-enum MenuAddResult { added, empty, tooLong, duplicated }
+enum MenuAddResult { added, empty, tooLong, duplicated, full }
 
 class StoreMenuViewModel extends StoreDraftViewModel<List<String>> {
   @override
@@ -28,6 +29,7 @@ class StoreMenuViewModel extends StoreDraftViewModel<List<String>> {
     if (name.characters.length > menuNameMaxLength) {
       return MenuAddResult.tooLong;
     }
+    if (menus.length >= storeMenuMaxCount) return MenuAddResult.full;
     if (menus.contains(name)) return MenuAddResult.duplicated;
     edit((value) => [...value, name]);
     return MenuAddResult.added;

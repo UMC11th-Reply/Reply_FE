@@ -1,30 +1,67 @@
 import 'package:flutter/foundation.dart';
 
-enum StoreCategory {
-  korean('한식'),
-  chinese('중식'),
-  chicken('치킨'),
-  pizza('피자'),
-  cafe('카페, 디저트'),
-  snack('분식'),
-  beauty('네일, 뷰티'),
-  etc('기타');
+const storeNameMaxLength = 20;
+const rewardPolicyMaxLength = 50;
+const storeContactMaxLength = 14;
+const storeMenuMaxCount = 50;
 
-  const StoreCategory(this.label);
-  final String label;
-}
-
+/// 화면에 보여 주는 순서대로 적는다.
 enum ReviewApp {
+  naverPlace('네이버 플레이스'),
+  kakaoMap('카카오맵'),
+  googleMaps('구글 지도'),
   baemin('배민'),
   coupangEats('쿠팡이츠'),
   yogiyo('요기요'),
   ddangyo('땡겨요'),
-  naverPlace('네이버 플레이스'),
+  yanolja('야놀자(NOL)'),
+  yeogi('여기어때'),
+  smartStore('스마트스토어'),
   etc('기타');
 
   const ReviewApp(this.label);
   final String label;
 }
+
+const _deliveryApps = {
+  ReviewApp.baemin,
+  ReviewApp.coupangEats,
+  ReviewApp.yogiyo,
+  ReviewApp.ddangyo,
+};
+
+enum StoreCategory {
+  restaurant('음식점', _deliveryApps),
+  cafe('카페, 디저트', _deliveryApps),
+  pub('주점', _deliveryApps),
+  hair('헤어'),
+  beauty('네일, 뷰티'),
+  fitness('운동'),
+  lodging('숙박', {ReviewApp.yanolja, ReviewApp.yeogi}),
+  education('학원, 교육'),
+  pet('반려동물'),
+  shopping('쇼핑, 판매', {ReviewApp.smartStore}),
+  living('생활서비스'),
+  etc('기타');
+
+  const StoreCategory(this.label, [this._ownApps = const {}]);
+  final String label;
+  final Set<ReviewApp> _ownApps;
+
+  /// 이 업종에서 고를 수 있는 앱. 지도 앱과 기타는 모든 업종에 있다.
+  List<ReviewApp> get reviewApps => [
+    for (final app in ReviewApp.values)
+      if (this == etc || _commonApps.contains(app) || _ownApps.contains(app))
+        app,
+  ];
+}
+
+const _commonApps = {
+  ReviewApp.naverPlace,
+  ReviewApp.kakaoMap,
+  ReviewApp.googleMaps,
+  ReviewApp.etc,
+};
 
 @immutable
 class StoreProfile {
