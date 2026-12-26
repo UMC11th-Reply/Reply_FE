@@ -40,7 +40,9 @@ struct RatingBar: View {
 - `ToolbarIconButton`, `CategoryTab`은 선택 여부를 전달하고 비활성화할 때 `.disabled(true)`를 적용합니다.
 - `ConversionStatus`는 변환 중, 결과, 완료 상태를 표시합니다. `ConvertResultCard`의 `scroll`을 켜면 높이가 180pt로 제한되며 긴 내용에 스크롤 바가 표시됩니다.
 - `GeneratingIndicator`, `SkeletonCard`, `ContextTag`, `UnderlinedLink`, `PhraseCard`, `StrategyCard`로 생성 중 상태, 상황 변경과 결과를 구성합니다. 경고는 `warning` 값이 있을 때만 표시됩니다.
-- `KoreanKeys`는 높이 220pt인 두벌식 레이아웃입니다. 확장 컨트롤러가 Shift 상태와 한글 조합, 숫자 모드, 이모지 전환, 삭제, 삽입을 처리합니다. 키보드 전환 버튼이 필요할 때 `NextKeyboardButton`을 연결합니다.
+- `KeyboardKeysView`는 한글·숫자·기호 자판의 터치를 받는 UIKit 뷰입니다. 여러 손가락 입력, 키 사이 터치, 길게 눌러 지우기를 처리하고 누른 키를 `onKey`로 전달합니다. 조합과 삽입은 확장 컨트롤러가 처리합니다. 키보드 전환 버튼은 `showsGlobe`로 켜고 `globe`에 시스템 동작을 연결합니다.
+- `KoreanKeys`는 자판을 그리기만 합니다. 높이는 세로 220pt, 가로 160pt입니다. `HangulComposer`는 두벌식 한글을 조합합니다.
+- `MainToolbar`와 `ReviewToolbar`의 `notice`에 문구를 전달하면 안내를 표시합니다. 아직 연결하지 않은 버튼은 `ToolbarIconButton`의 `unavailable`로 흐리게 표시하고, 누르면 준비 중임을 안내합니다.
 - `ReplyInput`은 앱 내부 입력 필드입니다. 외부 앱의 답글은 확장 컨트롤러가 `textDocumentProxy`로 삽입합니다. 패키지는 클립보드, 네트워크, App Group에 접근하지 않습니다.
 
 ## 확인 방법
