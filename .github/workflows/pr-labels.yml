@@ -1,0 +1,31 @@
+name: PR labels
+
+on:
+  pull_request:
+    types: [opened, edited, reopened]
+    branches: [dev]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-labels-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    # Fork and Dependabot PRs get a read-only token.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Run the script from the base branch, not from the PR.
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Apply domain labels checked in the PR body
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/issue_backlog.py label-pr

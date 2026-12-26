@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/services/keyboard_service.dart';
+import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_guide_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_switch_screen.dart';
 import 'package:reply/ui/onboarding/login_screen.dart';
+import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 
@@ -138,6 +140,35 @@ void main() {
     expect(find.text('완료'), findsNothing);
   });
 
+  testWidgets('꺼져 있다고 알린 뒤 직접 켜고 돌아와도 다음 화면으로 간다', (tester) async {
+    await open(tester, '/onboarding/keyboard');
+    await tap(tester, '다음');
+    await tap(tester, '다음');
+    await tap(tester, '설정 열기');
+    await returnFromSettings(tester);
+    expect(find.text('Reply 키보드가 꺼져 있어요'), findsOneWidget);
+
+    enabled = true;
+    await returnFromSettings(tester);
+    expect(find.byType(KeyboardSwitchScreen), findsOneWidget);
+  });
+
+  testWidgets('건너뛰고 로그인하는 동안에는 키보드를 확인하지 않는다', (tester) async {
+    await open(tester, '/onboarding/keyboard');
+    await tap(tester, '다음');
+    await tap(tester, '다음');
+    await tap(tester, '설정 열기');
+    await returnFromSettings(tester);
+    await tap(tester, '다시 보기');
+    await tap(tester, '건너뛰기');
+
+    enabled = true;
+    calls.clear();
+    await returnFromSettings(tester);
+    expect(calls, isEmpty);
+    expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
   testWidgets('설정에 다녀오는 동안 앱이 종료돼도 하던 곳에서 이어간다', (tester) async {
     for (final (start, next) in [
       ('/onboarding/keyboard', KeyboardSwitchScreen),
@@ -231,6 +262,22 @@ void main() {
     enabled = false;
     await returnFromSettings(tester);
     expect(find.text('키보드 설정을 확인해 주세요'), findsOneWidget);
+  });
+
+  testWidgets('리포트 배너와 함께 뜨면 키보드 안내가 먼저 보인다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          reportBannerProvider.overrideWith((ref) => YearMonth(2026, 12)),
+        ],
+        child: const ReplyApp(initialLocation: '/'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(find.text('키보드 설정을 확인해 주세요')).dy,
+      lessThan(tester.getTopLeft(find.text('12월 리포트가 도착했어요')).dy),
+    );
   });
 
   testWidgets('작은 화면과 큰 글자에서도 주요 버튼을 누를 수 있다', (tester) async {

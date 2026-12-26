@@ -67,17 +67,20 @@ class NotificationSettingsScreen extends ConsumerWidget {
             ReplyTopBar(title: '알림 설정', onBack: onBack),
             Expanded(
               child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: ReplySpacing.s8),
                 children: [
                   _NotificationSwitch(
                     label: '전체 알림',
                     value: preferences.enabled,
                     onChanged: actions.setEnabled,
                   ),
+                  const SizedBox(height: ReplySpacing.s8),
                   const Divider(
-                    height: 12,
-                    thickness: 12,
+                    height: 13,
+                    thickness: 13,
                     color: ReplyColors.gray100,
                   ),
+                  const SizedBox(height: ReplySpacing.s16),
                   for (final category in _NotificationCategory.values)
                     _NotificationSwitch(
                       label: category.label,
@@ -114,14 +117,30 @@ class _NotificationSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SwitchListTile.adaptive(
-    contentPadding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s20),
-    title: Text(label, style: ReplyTextStyles.bodyMMedium),
-    subtitle: description == null
-        ? null
-        : Text(
-            description!,
+    minTileHeight: 0,
+    minVerticalPadding: description == null
+        ? ReplySpacing.s16
+        : ReplySpacing.s14,
+    // iOS 스위치의 안쪽 여백 4를 더해 오른쪽 끝을 20에 맞춘다.
+    contentPadding: const EdgeInsets.only(
+      left: ReplySpacing.s20,
+      right: ReplySpacing.s16,
+    ),
+    title: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: ReplySpacing.s2,
+      children: [
+        Text(
+          label,
+          style: ReplyTextStyles.bodyMMedium.copyWith(color: ReplyColors.black),
+        ),
+        if (description case final description?)
+          Text(
+            description,
             style: ReplyTextStyles.caption.copyWith(color: ReplyColors.gray400),
           ),
+      ],
+    ),
     value: value,
     onChanged: onChanged,
     activeTrackColor: ReplyColors.main500,
