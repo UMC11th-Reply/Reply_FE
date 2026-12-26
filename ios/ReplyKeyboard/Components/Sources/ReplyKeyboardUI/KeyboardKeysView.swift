@@ -41,6 +41,8 @@ public final class KeyboardKeysView: UIView {
   /// 누른 순서대로 담습니다.
   private var presses: [Press] = []
   private var typedWithShift = false
+  /// 삭제를 시작한 뒤 아직 삭제 영역을 벗어나거나 끝나지 않은 터치입니다.
+  private var deletingTouches: Set<ObjectIdentifier> = []
   private var repeatTimer: Timer?
   private var resizedAt: TimeInterval = 0
   private var grownHeight: CGFloat = 0
@@ -120,10 +122,10 @@ public final class KeyboardKeysView: UIView {
       sendWaitingKeys()
       // 이 손가락이나 앞 손가락의 좌표가 확실하지 않으면 바로 동작하는 키도 뗄 때 정합니다.
       if let key, [.shift, .delete, .korean, .number, .symbol].contains(key),
-        presses.allSatisfy(\.settled), let index = index(of: touch)
+        presses.allSatisfy(\.settled), let index = index(of: touch), !presses[index].sent
       {
         presses[index].sent = true
-        start(key)
+        start(key, touch: ObjectIdentifier(touch))
       }
     }
     draw()
@@ -136,7 +138,7 @@ public final class KeyboardKeysView: UIView {
       let press = presses[index]
       let key = key(of: press, at: touch)
       if press.sent {
-        if press.key == .delete, key != .delete { stopRepeating() }
+        if press.key == .delete, key != .delete { finishDeleting(ObjectIdentifier(touch)) }
         continue
       }
       presses[index].key = key
@@ -196,9 +198,14 @@ public final class KeyboardKeysView: UIView {
   /// 뗀 키와 다음 손가락이 닿은 키를 누른 순서대로 입력합니다. 빠르게 번갈아 칠 때 순서가 바뀌지 않습니다.
   /// 좌표가 확실하지 않은 키를 만나면 그 키가 정해질 때까지 뒤의 키도 기다립니다.
   private func sendWaitingKeys() {
-    while let index = presses.firstIndex(where: { !$0.sent }), presses[index].settled,
-      presses[index].touch == nil || index < presses.count - 1
-    {
+    while let index = presses.firstIndex(where: { !$0.sent }), presses[index].settled {
+      // 좌표가 확정된 삭제는 누른 채 반복합니다. 뗄 때 중지할 수 있도록 터치를 남깁니다.
+      if presses[index].key == .delete, let touch = presses[index].touch {
+        presses[index].sent = true
+        start(.delete, touch: touch)
+        continue
+      }
+      guard presses[index].touch == nil || index < presses.count - 1 else { break }
       if let key = presses.remove(at: index).key { send(key) }
     }
   }
@@ -216,17 +223,19 @@ public final class KeyboardKeysView: UIView {
     }
   }
 
-  private func start(_ key: KeyboardKey) {
+  private func start(_ key: KeyboardKey, touch: ObjectIdentifier) {
     if key == .shift {
       holdsShift = true
       typedWithShift = false
     }
+    let startsRepeating = key == .delete && deletingTouches.isEmpty
+    if key == .delete { deletingTouches.insert(touch) }
     onKey(key, 0)
-    if key == .delete { repeatDelete(1, after: 0.47) }
+    if startsRepeating, deletingTouches.contains(touch) { repeatDelete(1, after: 0.47) }
   }
 
   private func finish(_ press: Press) {
-    if press.key == .delete { stopRepeating() }
+    if press.key == .delete, let touch = press.touch { finishDeleting(touch) }
     if press.key == .shift {
       holdsShift = false
       if typedWithShift, shifted { onKey(.shift, 0) }
@@ -239,10 +248,12 @@ public final class KeyboardKeysView: UIView {
   // 간격과 횟수는 iOS 27 기본 자판에서 잰 값입니다. 처음 지운 뒤 약 0.5초부터 0.1초마다 한 글자씩,
   // 그다음에는 0.35초마다 두 단어씩 지웁니다.
   private func repeatDelete(_ count: Int, after delay: TimeInterval) {
+    guard !deletingTouches.isEmpty else { return }
     repeatTimer?.invalidate()
     let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-      self?.onKey(.delete, count)
-      self?.repeatDelete(count + 1, after: count > Self.characterRepeats ? 0.35 : 0.1)
+      guard let self, !self.deletingTouches.isEmpty else { return }
+      self.onKey(.delete, count)
+      self.repeatDelete(count + 1, after: count > Self.characterRepeats ? 0.35 : 0.1)
     }
     RunLoop.main.add(timer, forMode: .common)
     repeatTimer = timer
@@ -253,9 +264,14 @@ public final class KeyboardKeysView: UIView {
     repeatTimer = nil
   }
 
+  private func finishDeleting(_ touch: ObjectIdentifier) {
+    if deletingTouches.remove(touch) != nil, deletingTouches.isEmpty { stopRepeating() }
+  }
+
   /// 화면이 바뀌거나 키보드가 닫힐 때 누르고 있던 키를 모두 놓습니다.
   public func cancelPresses() {
     stopRepeating()
+    deletingTouches = []
     presses = []
     holdsShift = false
     draw()

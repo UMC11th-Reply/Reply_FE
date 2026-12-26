@@ -30,7 +30,7 @@ struct HostReview: View {
         }
         Text("리뷰번호 0000000000000000").labelStyle(12, 500, .hint)
       }
-      Text(text).labelStyle(14, 400).fixedSize(horizontal: false, vertical: true)
+      Text(text).labelStyle(14, 400, .primaryInk).fixedSize(horizontal: false, vertical: true)
       if showPhotos {
         HStack(spacing: 8) {
           ForEach(0..<2) { i in

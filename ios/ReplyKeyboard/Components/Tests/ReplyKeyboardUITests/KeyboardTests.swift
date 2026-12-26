@@ -355,6 +355,146 @@ final class KeyboardTests: XCTestCase {
   }
 
   @MainActor
+  func testDeleteStartsRepeatingAfterPositionSettles() {
+    let typing = Typing()
+    let touch = typing.down(.delete, after: 0.01)
+    typing.move(touch, to: .delete, after: 0.02)
+    wait(0.55)
+    XCTAssertEqual(typing.sent, [])
+
+    typing.move(touch, to: .delete)
+    XCTAssertEqual(typing.repeats, [0])
+    wait(0.6)
+    XCTAssertEqual(Array(typing.repeats.prefix(2)), [0, 1])
+    typing.up(touch, .delete)
+    let count = typing.repeats.count
+    wait(0.6)
+    XCTAssertEqual(typing.repeats.count, count)
+  }
+
+  @MainActor
+  func testWaitingDeleteRepeatsAfterEarlierTouchSettles() {
+    let settle: [(Typing, FakeTouch) -> Void] = [
+      { typing, touch in typing.move(touch, to: .character("ㄱ")) },
+      { typing, touch in typing.up(touch, .character("ㄱ")) },
+      { typing, touch in typing.view.touchesCancelled([touch], with: nil) },
+    ]
+    for (index, settle) in settle.enumerated() {
+      let typing = Typing()
+      let letter = typing.down(.character("ㄱ"), dy: 45, after: 0.01)
+      let delete = typing.down(.delete)
+      XCTAssertEqual(typing.sent, [])
+      settle(typing, letter)
+      XCTAssertEqual(typing.sent, index == 2 ? [.delete] : [.character("ㄱ"), .delete])
+      wait(0.6)
+      XCTAssertTrue(typing.repeats.contains(1))
+      typing.up(delete, .delete)
+      let count = typing.repeats.count
+      wait(0.6)
+      XCTAssertEqual(typing.repeats.count, count)
+      typing.view.cancelPresses()
+    }
+
+    // 기다리는 동안 이미 뗀 삭제는 한 번만 실행하고 반복을 예약하지 않습니다.
+    let typing = Typing()
+    let letter = typing.down(.character("ㄱ"), dy: 45, after: 0.01)
+    typing.up(typing.down(.delete), .delete)
+    typing.up(letter, .character("ㄱ"))
+    wait(0.6)
+    XCTAssertEqual(typing.sent, [.character("ㄱ"), .delete])
+    XCTAssertEqual(typing.repeats, [0, 0])
+  }
+
+  @MainActor
+  func testSecondDeleteDoesNotResetRepeatProgress() {
+    let typing = Typing()
+    let first = typing.down(.delete)
+    wait(0.6)
+    let lastRepeat = typing.repeats.last ?? 0
+    XCTAssertGreaterThan(lastRepeat, 0)
+
+    let second = typing.down(.delete)
+    XCTAssertEqual(typing.repeats.last, 0)
+    wait(0.25)
+    XCTAssertGreaterThan(typing.repeats.last ?? 0, lastRepeat)
+    XCTAssertTrue(
+      typing.repeats.filter { $0 > 0 }.enumerated().allSatisfy { $0.element == $0.offset + 1 })
+    typing.up(second, .delete)
+    typing.up(first, .delete)
+    let count = typing.repeats.count
+    wait(0.6)
+    XCTAssertEqual(typing.repeats.count, count)
+  }
+
+  @MainActor
+  func testDeleteRepeatsUntilLastActiveTouchStops() {
+    let stops: [(Typing, FakeTouch) -> Void] = [
+      { typing, touch in typing.up(touch, .delete) },
+      { typing, touch in typing.view.touchesCancelled([touch], with: nil) },
+      { typing, touch in
+        typing.move(touch, to: .character("ㅡ"))
+        typing.move(touch, to: .character("ㅜ"))
+        typing.up(touch, .character("ㅜ"))
+      },
+    ]
+    for stopsFirst in [false, true] {
+      for stop in stops {
+        let typing = Typing()
+        let first = typing.down(.delete)
+        let second = typing.down(.delete)
+        wait(0.6)
+        stop(typing, stopsFirst ? first : second)
+        let count = typing.repeats.count
+        wait(0.25)
+        XCTAssertGreaterThan(typing.repeats.count, count)
+        typing.up(stopsFirst ? second : first, .delete)
+        let finalCount = typing.repeats.count
+        wait(0.6)
+        XCTAssertEqual(typing.repeats.count, finalCount)
+      }
+    }
+  }
+
+  @MainActor
+  func testDeleteDoesNotResumeAfterLeavingKey() {
+    let typing = Typing()
+    let touch = typing.down(.delete)
+    typing.move(touch, to: .character("ㅡ"))
+    typing.move(touch, to: .delete)
+    wait(0.6)
+    XCTAssertEqual(typing.repeats, [0])
+    typing.up(touch, .delete)
+    wait(0.6)
+    XCTAssertEqual(typing.repeats, [0])
+  }
+
+  @MainActor
+  func testCancelPressesDuringDeleteCallbackDoesNotLeaveTimer() {
+    for cancelAt in [0, 1] {
+      let typing = Typing()
+      let record = typing.view.onKey
+      typing.view.onKey = { [view = typing.view] key, count in
+        record(key, count)
+        if count == cancelAt { view.cancelPresses() }
+      }
+      let touch = typing.down(.delete)
+      wait(0.8)
+      XCTAssertEqual(typing.repeats, Array(0...cancelAt))
+      typing.up(touch, .delete)
+      typing.view.onKey = record
+
+      // 취소한 뒤 새 삭제는 처음부터 정상적으로 반복합니다.
+      let next = typing.down(.delete)
+      wait(0.6)
+      XCTAssertEqual(Array(typing.repeats.dropFirst(cancelAt + 1).prefix(2)), [0, 1])
+      typing.up(next, .delete)
+      let count = typing.repeats.count
+      wait(0.6)
+      XCTAssertEqual(typing.repeats.count, count)
+    }
+  }
+
+  @MainActor
   func testDeleteStopsWhenInterrupted() {
     let stops: [(Typing, FakeTouch) -> Void] = [
       { typing, touch in typing.view.touchesCancelled([touch], with: nil) },
@@ -413,6 +553,37 @@ final class KeyboardTests: XCTestCase {
     for text in [Color.hint, .secondaryInk] { XCTAssertGreaterThan(contrast(text, button), 4.5) }
     XCTAssertGreaterThan(contrast(.secondaryInk, .dropdown), 4.5)
     XCTAssertGreaterThan(contrast(.emptyStar, .dropdown), 3)
+  }
+
+  @MainActor
+  func testHostReviewBodyRemainsVisibleInDarkMode() throws {
+    guard #available(iOS 16, *) else {
+      throw XCTSkip("이미지 렌더링 테스트는 iOS 16 이상에서 실행합니다.")
+    }
+    for scheme in [ColorScheme.light, .dark] {
+      func render(_ text: String) throws -> UIImage {
+        var image: UIImage?
+        UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light).performAsCurrent {
+          let renderer = ImageRenderer(
+            content: HostReview(text: text, showPhotos: false)
+              .frame(width: 320).environment(\.colorScheme, scheme))
+          renderer.scale = 1
+          image = renderer.uiImage
+        }
+        return try XCTUnwrap(image)
+      }
+      let image = try render("리뷰 본문 확인")
+      let blank = try render("        ")
+      XCTAssertEqual(image.size, blank.size)
+      let pixels = try XCTUnwrap(image.cgImage?.dataProvider?.data) as Data
+      let blankPixels = try XCTUnwrap(blank.cgImage?.dataProvider?.data) as Data
+      // 본문만 공백으로 바꾼 이미지와 비교해 흰 배경 위에 실제 글자가 그려졌는지 확인합니다.
+      XCTAssertGreaterThan(zip(pixels, blankPixels).filter { $0 != $1 }.count, 100, "\(scheme)")
+      let attachment = XCTAttachment(image: image)
+      attachment.name = "HostReview-\(scheme)"
+      attachment.lifetime = .keepAlways
+      add(attachment)
+    }
   }
 
   @MainActor
