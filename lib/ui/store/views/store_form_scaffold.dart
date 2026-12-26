@@ -99,7 +99,9 @@ class StoreFormScaffold<T> extends StatelessWidget {
                       child: builder(context, value.value),
                     ),
                   ),
-                  AsyncError(isLoading: false) => _LoadFailure(onRetry: onRetry),
+                  AsyncError(isLoading: false) => _LoadFailure(
+                    onRetry: onRetry,
+                  ),
                   _ => const Center(
                     child: CircularProgressIndicator(
                       color: ReplyColors.main500,

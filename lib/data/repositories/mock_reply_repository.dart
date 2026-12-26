@@ -3,7 +3,7 @@ import 'reply_repository.dart';
 
 class MockReplyRepository implements ReplyRepository {
   MockReplyRepository({List<ReplyRecord>? records})
-    : _records = List.of(records ?? _samples(DateTime.now()))
+    : _records = List.of(records ?? recentSamples(DateTime.now()))
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   final List<ReplyRecord> _records;
@@ -51,7 +51,7 @@ class MockReplyRepository implements ReplyRepository {
   @override
   Future<void> deleteAllReplies() async => _records.clear();
 
-  static List<ReplyRecord> _samples(DateTime now) => [
+  static List<ReplyRecord> recentSamples(DateTime now) => [
     ReplyRecord(
       id: 'sample-1',
       createdAt: now.subtract(const Duration(hours: 2)),

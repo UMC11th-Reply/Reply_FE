@@ -1,0 +1,54 @@
+# ReplyKeyboardUI
+
+[Keyboard_Components](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=15-26348)의 iOS 15 이상 SwiftUI 공통 UI입니다. UIKit 키보드 확장에서 `UIHostingController`로 표시할 수 있습니다.
+
+## 미리보기
+
+Xcode에서 이 폴더의 `Package.swift`를 열고 iPhone 시뮬레이터를 선택한 뒤 `Sources/KeyboardExamples/Gallery.swift`에서 Canvas를 켭니다. 별점을 누르면 점수 선택과 초기화가 가능하고, 붙여넣기는 예시 리뷰를 표시합니다. 카드 선택 결과는 위쪽 입력란에서 확인합니다. 한글 키는 조합 전 자모를 표시합니다.
+
+호스트 앱의 내비게이션, 리뷰와 사진, 시스템 마이크와 홈 표시줄은 예시 타깃에만 있습니다. 실제 확장에 연결할 제품은 `ReplyKeyboardUI` 하나입니다. 저장소의 `assets/fonts`와 같은 Pretendard Variable과 OFL을 패키지 리소스에 포함했습니다.
+
+## 연결 예시
+
+```swift
+import ReplyKeyboardUI
+import SwiftUI
+
+struct RatingBar: View {
+    @Binding var rating: Int?
+    @State private var expanded = false
+    let review: String
+    let paste: () -> Void
+
+    var body: some View {
+        VStack(alignment: .trailing) {
+            HStack {
+                ReviewPasteField(review: review, onPaste: paste)
+                StarButton(rating: rating) { expanded.toggle() }
+            }
+            if expanded {
+                StarDropdown(rating: rating) { value in
+                    rating = value
+                    expanded = false
+                }
+            }
+        }
+    }
+}
+```
+
+- `ToolbarIconButton`, `CategoryTab`은 선택 여부를 전달하고 비활성화할 때 `.disabled(true)`를 적용합니다.
+- `ConversionStatus`는 변환 중, 결과, 완료 상태를 표시합니다. `ConvertResultCard`의 `scroll`을 켜면 높이가 180pt로 제한되며 긴 내용에 스크롤 바가 표시됩니다.
+- `GeneratingIndicator`, `SkeletonCard`, `ContextTag`, `UnderlinedLink`, `PhraseCard`, `StrategyCard`로 생성 중 상태, 상황 변경과 결과를 구성합니다. 경고는 `warning` 값이 있을 때만 표시됩니다.
+- `KoreanKeys`는 높이 220pt인 두벌식 레이아웃입니다. 확장 컨트롤러가 Shift 상태와 한글 조합, 숫자 모드, 이모지 전환, 삭제, 삽입을 처리합니다. 키보드 전환 버튼이 필요할 때 `NextKeyboardButton`을 연결합니다.
+- `ReplyInput`은 앱 내부 입력 필드입니다. 외부 앱의 답글은 확장 컨트롤러가 `textDocumentProxy`로 삽입합니다. 패키지는 클립보드, 네트워크, App Group에 접근하지 않습니다.
+
+## 확인 방법
+
+패키지 폴더에서 설치된 시뮬레이터 이름으로 실행합니다.
+
+```sh
+xcodebuild test -scheme ReplyKeyboardUI -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+```
+
+Xcode 테스트 보고서의 `testStaticPreview` 첨부에서 주요 컴포넌트의 렌더링을 확인할 수 있습니다.

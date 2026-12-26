@@ -8,13 +8,11 @@ typedef HomeNotice = ({String text, String? period, bool pinned});
 final homeSummaryProvider = Provider((ref) {
   final now = DateTime.now();
   final next = DateTime(now.year, now.month + 1);
-  final last = DateTime(now.year, now.month, 0);
   return (
     storeName: ref.watch(storeNameProvider).value ?? '',
     month: now.month,
     remaining: 21,
     refillDate: '${next.month}월 1일',
-    reportMonth: last.month,
     notices: <HomeNotice>[
       (text: '단체 주문은 하루 전에 전화로 말씀해 주세요.', period: null, pinned: true),
       (

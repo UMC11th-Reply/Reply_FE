@@ -1,16 +1,21 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
+import '../domain/models/monthly_report.dart';
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
 import '../ui/core/reply_tokens.dart';
 import '../ui/history/reply_detail_screen.dart';
 import '../ui/history/reply_history_screen.dart';
+import '../ui/history/reply_history_view_model.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
 import '../ui/onboarding/views/onboarding_store_screen.dart';
+import '../ui/report/views/monthly_report_screen.dart';
+import '../ui/report/widgets/report_arrival_listener.dart';
 import '../ui/settings/account_confirmation.dart';
 import '../ui/settings/legal_document_preview.dart';
 import '../ui/settings/legal_document_screen.dart';
@@ -29,6 +34,15 @@ final _router = GoRouter(
       builder: (_, state) =>
           ReplyDetailScreen(replyId: state.pathParameters['replyId']!),
     ),
+    GoRoute(
+      path: '/reports/:yearMonth',
+      builder: (context, state) => MonthlyReportScreen(
+        // 잘못된 연월로 들어오면 최신 리포트를 연다.
+        initialMonth: YearMonth.tryParse(state.pathParameters['yearMonth']!),
+        showImprovement: true,
+        onBack: () => _popOrGo(context, '/'),
+      ),
+    ),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         // 하단 탭이 내용 위에 떠 있도록 본문을 화면 끝까지 넓힌다.
@@ -46,24 +60,44 @@ final _router = GoRouter(
         ),
       ),
       routes: [
-        GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
+        GoRoute(
+          path: '/',
+          builder: (context, state) {
+            void open(YearMonth month) => context.push('/reports/$month');
+            return ReportArrivalListener(
+              onOpenReport: open,
+              child: HomeScreen(onReport: open),
+            );
+          },
+        ),
         GoRoute(
           path: '/my',
-          builder: (context, state) => MyScreen(
-            onSettings: () => context.push('/my/settings'),
-            destinations: {
-              MyDestination.storeProfile: () =>
-                  context.push('/my/store-profile'),
-              MyDestination.menu: () => context.push('/my/store-menus'),
-              MyDestination.rewards: () => context.push('/my/reward-policy'),
-              MyDestination.history: () => context.push('/replies'),
-              MyDestination.blockedWords: () =>
-                  context.push('/my/banned-words'),
-              MyDestination.logout: () =>
-                  showAccountConfirmation(context, AccountAction.logout),
-              MyDestination.withdrawal: () =>
-                  showAccountConfirmation(context, AccountAction.withdrawal),
-              MyDestination.tone: () => context.push('/my/tone'),
+          builder: (context, state) => Consumer(
+            builder: (context, ref, _) {
+              // 조회 중이거나 실패하면 잘못된 건수 대신 비워 둔다.
+              final count = ref.watch(replyCountProvider).value;
+              return MyScreen(
+                historySummary: count == null ? '' : '$count건',
+                onSettings: () => context.push('/my/settings'),
+                destinations: {
+                  MyDestination.storeProfile: () =>
+                      context.push('/my/store-profile'),
+                  MyDestination.menu: () => context.push('/my/store-menus'),
+                  MyDestination.rewards: () =>
+                      context.push('/my/reward-policy'),
+                  MyDestination.report: () => context.push('/my/reports'),
+                  MyDestination.history: () => context.push('/replies'),
+                  MyDestination.blockedWords: () =>
+                      context.push('/my/banned-words'),
+                  MyDestination.logout: () =>
+                      showAccountConfirmation(context, AccountAction.logout),
+                  MyDestination.withdrawal: () => showAccountConfirmation(
+                    context,
+                    AccountAction.withdrawal,
+                  ),
+                  MyDestination.tone: () => context.push('/my/tone'),
+                },
+              );
             },
           ),
         ),
@@ -90,6 +124,11 @@ final _router = GoRouter(
       path: '/my/banned-words',
       builder: (context, state) =>
           BannedWordsScreen(onBack: () => _popOrGo(context, '/my')),
+    ),
+    GoRoute(
+      path: '/my/reports',
+      builder: (context, state) =>
+          MonthlyReportScreen(onBack: () => _popOrGo(context, '/my')),
     ),
     GoRoute(
       path: '/my/settings',
