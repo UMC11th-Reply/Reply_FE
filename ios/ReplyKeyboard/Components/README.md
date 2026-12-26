@@ -42,8 +42,17 @@ struct RatingBar: View {
 - `GeneratingIndicator`, `SkeletonCard`, `ContextTag`, `UnderlinedLink`, `PhraseCard`, `StrategyCard`로 생성 중 상태, 상황 변경과 결과를 구성합니다. 경고는 `warning` 값이 있을 때만 표시됩니다.
 - `KeyboardKeysView`는 한글·숫자·기호 자판의 터치를 받는 UIKit 뷰입니다. 여러 손가락 입력, 키 사이 터치, 길게 눌러 지우기를 처리하고 누른 키를 `onKey`로 전달합니다. 조합과 삽입은 확장 컨트롤러가 처리합니다. 키보드 전환 버튼은 `showsGlobe`로 켜고 `globe`에 시스템 동작을 연결합니다. 자판을 숨기는 화면에서는 `NextKeyboardButton`을 씁니다.
 - `KoreanKeys`는 자판을 그리기만 합니다. 높이는 세로 220pt, 가로 160pt입니다. `HangulComposer`는 두벌식 한글을 조합합니다.
+- 이모지 패널은 자판의 한 페이지입니다. `KeyboardKeysView.page`를 `.emoji`로 바꾸면 같은 높이 안에 이모지 목록과 카테고리 줄이 나타납니다. 고른 이모지는 글자 키처럼 `onKey`의 `.character`로 전달됩니다. 카테고리 이동은 패널 안에서 처리합니다. 피부색 선택, 검색, 최근 사용은 없습니다.
+- 이모지 패널의 크기·간격·색은 iOS 기본 이모지 자판에서 잰 값입니다. 줄 간격은 자판 높이를 네 줄로 나눠 정하므로 기본 자판(54pt)보다 좁은 45pt입니다. 카테고리 아이콘 중 `category*.svg`는 SF Symbols에 비슷한 모양이 없어 직접 그렸고, 라이트와 다크의 모양이 다릅니다.
+- `WordDeletion`은 지우기를 오래 누를 때 한 번에 지울 글자 수를 셉니다. iOS 기본 자판처럼 이모지 하나를 한 단어로 봅니다.
 - `MainToolbar`와 `ReviewToolbar`의 `notice`에 문구를 전달하면 안내를 표시합니다. 아직 연결하지 않은 버튼은 `ToolbarIconButton`의 `unavailable`로 흐리게 표시하고, 누르면 준비 중임을 안내합니다.
 - `ReplyInput`은 앱 내부 입력 필드입니다. 외부 앱의 답글은 확장 컨트롤러가 `textDocumentProxy`로 삽입합니다. 패키지는 클립보드, 네트워크, App Group에 접근하지 않습니다.
+
+## 이모지 목록
+
+`Resources/emoji.txt`는 Unicode의 `emoji-test.txt` 18.0에서 만든 목록입니다. 한 줄이 한 카테고리이고, iOS 15.0 이후에 추가됐거나 지역에 따라 빠지는 이모지에는 `+`를 붙입니다. `+`가 붙은 이모지는 기기가 그릴 수 있을 때만 보여 줍니다. 새 버전은 [Unicode](https://www.unicode.org/Public/emoji/)에서 받아 `Scripts/make_emoji.py`로 다시 만듭니다. 라이선스는 `Resources/Unicode-LICENSE.txt`에 있습니다.
+
+iOS는 그린 이모지를 글꼴 객체가 살아 있는 동안 보관합니다. 목록 전체를 넘기면 확장 메모리가 크게 늘어 `EmojiRenderer`가 글꼴을 따로 열고 주기적으로 새로 만듭니다. 이모지 칸을 `UILabel`이나 `Text`로 바꾸지 않습니다.
 
 ## 확인 방법
 
