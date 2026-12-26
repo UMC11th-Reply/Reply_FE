@@ -5,14 +5,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/notification_repository.dart';
+import 'package:reply/data/repositories/sample_replies_provider.dart';
+import 'package:reply/data/services/report_arrival_store.dart';
 import 'package:reply/domain/models/app_notification.dart';
+import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
+import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_navigation.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
+import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/home/view_models/notification_view_model.dart';
+import 'package:reply/ui/home/widgets/home_usage_cards.dart';
 import 'package:reply/ui/home/widgets/notification_item.dart';
 import 'package:reply/ui/home/widgets/notification_sheet.dart';
+import 'package:reply/ui/report/view_models/report_view_model.dart';
+import 'package:reply/ui/report/views/monthly_report_screen.dart';
 
 import 'core/widget_support.dart';
 
@@ -68,6 +76,20 @@ class _Repo extends MockNotificationRepository {
   }
 }
 
+class _ArrivalStore implements ReportArrivalStore {
+  final ready = Completer<bool>();
+  final shown = <YearMonth>[];
+
+  @override
+  Future<bool> wasShown(ReportArrivalScope scope, YearMonth month) =>
+      ready.future;
+
+  @override
+  Future<void> markShown(ReportArrivalScope scope, YearMonth month) async {
+    shown.add(month);
+  }
+}
+
 Future<void> launch(
   WidgetTester t,
   NotificationRepository repo, {
@@ -77,6 +99,7 @@ Future<void> launch(
   VoidCallback? usage,
   VoidCallback? notice,
   bool realApp = false,
+  ReportArrivalStore? arrival,
 }) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = size;
@@ -88,6 +111,9 @@ Future<void> launch(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
+        clockProvider.overrideWithValue(() => now),
+        if (arrival != null)
+          reportArrivalStoreProvider.overrideWithValue(arrival),
         notificationRepositoryProvider.overrideWithValue(repo),
         notificationWindowProvider.overrideWithValue(NotificationWindow(now)),
       ],
@@ -623,6 +649,87 @@ void main() {
     await t.pumpAndSettle();
     expect(visits, 1);
     expect(sheet, findsNothing);
+  });
+
+  for (final delayed in [true, false]) {
+    testWidgets('리포트 팝업과 시트는 겹치지 않고 알림의 연월로 한 번 이동한다 (응답 지연 $delayed)', (
+      t,
+    ) async {
+      final store = _ArrivalStore();
+      if (!delayed) store.ready.complete(false);
+      // 배너의 직전 월과 다른 연월을 선택해 알림의 값이 전달되는지 확인한다.
+      final repo = _Repo([
+        AppNotification(
+          id: 'report',
+          type: NotificationType.monthlyReport,
+          title: '10월 리포트',
+          description: '월별 요약',
+          occurredAt: now,
+          reportMonth: DateTime(2026, 10),
+        ),
+      ])..gate = Completer<void>();
+      await launch(t, repo, realApp: true, arrival: store);
+      if (!delayed) {
+        expect(find.byType(ReplyDialog), findsOneWidget);
+        expect(find.byTooltip('알림').hitTestable(), findsNothing);
+        await tap(t, find.text('다음에 볼게요'));
+      }
+      expect((await repo.fetch()).single.unread, isTrue);
+      await open(t);
+      if (delayed) store.ready.complete(false);
+      await t.pumpAndSettle();
+      expect(find.byType(ReplyDialog), findsNothing);
+      expect(sheet, findsOneWidget);
+      final item = find.descendant(of: sheet, matching: find.text('10월 리포트'));
+      await t.tap(item);
+      await t.tap(item);
+      expect(repo.requests, 1);
+      repo.gate!.complete();
+      await t.pumpAndSettle();
+      expect((await repo.fetch()).single.unread, isFalse);
+      expect(
+        store.shown,
+        delayed ? isEmpty : equals([const YearMonth(2026, 11)]),
+      );
+      expect(sheet, findsNothing);
+      final screen = find.byType(MonthlyReportScreen);
+      expect(
+        t.widget<MonthlyReportScreen>(screen).initialMonth,
+        const YearMonth(2026, 10),
+      );
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(screen, findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(badge, findsNothing);
+    });
+  }
+
+  testWidgets('홈에서 공지 종료는 편집 콜백을 호출하고 광고 보상은 사용량 카드로 이동한다', (t) async {
+    var edits = 0;
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          clockProvider.overrideWithValue(() => now),
+          notificationRepositoryProvider.overrideWithValue(
+            MockNotificationRepository.sample(now),
+          ),
+          notificationWindowProvider.overrideWithValue(NotificationWindow(now)),
+        ],
+        child: MaterialApp(
+          theme: buildReplyTheme(),
+          home: Scaffold(body: HomeScreen(onNoticeEdit: () => edits++)),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await open(t);
+    await tap(t, find.text('공지 기간이 끝났어요'));
+    expect(edits, 1);
+    await open(t);
+    await tap(t, find.text('AI 답글 5회를 받았어요'));
+    expect(t.getTopLeft(find.byType(HomeUsageCards)).dy, closeTo(0, 1));
+    expect(edits, 1);
   });
 
   testWidgets('실제 홈의 배지와 GNB 위 모달, 닫은 뒤 탭·스크롤 보존', (t) async {
