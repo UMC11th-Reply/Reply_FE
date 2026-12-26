@@ -22,11 +22,13 @@ var _now = _today;
 class _FakeNoticeRepository extends MockNoticeRepository {
   _FakeNoticeRepository() : super(_today);
   bool failFetch = false;
+  Duration fetchDelay = Duration.zero;
   bool failSave = false;
   Duration saveDelay = Duration.zero;
 
   @override
-  Future<NoticeBoard> fetch() {
+  Future<NoticeBoard> fetch() async {
+    if (fetchDelay > Duration.zero) await Future<void>.delayed(fetchDelay);
     if (failFetch) throw Exception('불러오기 실패');
     return super.fetch();
   }
@@ -359,6 +361,59 @@ void main() {
     await _tap(tester, find.text('15'));
     await _tap(tester, find.text('변경 사항 저장'));
     expect(_contents(tester), contains('바꾼 내용'));
+  });
+
+  testWidgets('저장을 빠르게 두 번 눌러도 추가 화면이 열리지 않는다', (tester) async {
+    await _open(tester, repository);
+    await _tap(tester, find.text(_cookie));
+    await tester.enterText(find.byType(TextField), '바꾼 내용');
+    await tester.pump();
+    final save = tester.getCenter(find.text('변경 사항 저장'));
+    await tester.tapAt(save);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(save);
+    await tester.pumpAndSettle();
+    expect(find.byType(NoticeFormScreen), findsNothing);
+    await _tap(tester, find.text('+ 공지 추가하기'));
+    expect(find.byType(NoticeFormScreen), findsOneWidget);
+  });
+
+  testWidgets('저장하는 중에 목록을 바꾸면 잠시 후 다시 하도록 알린다', (tester) async {
+    repository.saveDelay = const Duration(seconds: 1);
+    await _open(tester, repository);
+    await tester.tap(find.byType(NoticeSwitch));
+    await tester.pump();
+    await tester.tap(find.byType(NoticeSwitch));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('저장하는 중이에요'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('목록을 열어 둔 채 날짜가 바뀌면 끝난 공지로 표시한다', (tester) async {
+    _now = DateTime(2026, 11, 30);
+    await _open(tester, repository);
+    expect(find.text('11월 30일까지'), findsOneWidget);
+    _now = DateTime(2026, 12, 1);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('11월 30일에 끝났어요'), findsOneWidget);
+  });
+
+  testWidgets('다시 시도하는 동안 불러오는 중으로 보인다', (tester) async {
+    repository.failFetch = true;
+    await _open(tester, repository);
+    repository.fetchDelay = const Duration(seconds: 1);
+    await tester.tap(find.text('다시 시도'));
+    await tester.pump();
+    expect(find.text('다시 시도'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('다시 시도'), findsOneWidget);
   });
 
   testWidgets('불러오지 못하면 다시 시도한다', (tester) async {

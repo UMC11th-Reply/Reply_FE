@@ -30,7 +30,7 @@ class NoticeFormScreen extends ConsumerWidget {
     return NoticeScaffold(
       title: noticeId == null ? '공지 추가' : '공지 수정',
       onBack: () => leaveNotice(context, fallback: '/notices'),
-      body: board.hasError
+      body: board.hasError && !board.isLoading
           ? NoticeMessage(
               message: '공지를 불러오지 못했어요',
               onRetry: () => ref.invalidate(noticeBoardViewModelProvider),

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,11 +17,31 @@ import 'notice_labels.dart';
 import 'notice_scaffold.dart';
 import 'notice_toggle_row.dart';
 
-class NoticeListScreen extends ConsumerWidget {
+class NoticeListScreen extends ConsumerStatefulWidget {
   const NoticeListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NoticeListScreen> createState() => _NoticeListScreenState();
+}
+
+class _NoticeListScreenState extends ConsumerState<NoticeListScreen> {
+  Timer? _returning;
+
+  @override
+  void dispose() {
+    _returning?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _open(String location) async {
+    // 저장 버튼을 두 번 누르면 닫히는 화면 아래의 추가 버튼이 눌리므로 잠시 막는다.
+    if (_returning?.isActive ?? false) return;
+    await context.push(location);
+    if (mounted) _returning = Timer(kDoubleTapTimeout, () {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final board = ref.watch(noticeBoardViewModelProvider);
     return NoticeScaffold(
       title: '가게 공지',
@@ -26,16 +49,17 @@ class NoticeListScreen extends ConsumerWidget {
       bottom: board.hasValue
           ? ReplyButton.primary(
               label: '+ 공지 추가하기',
-              onPressed: () => context.push('/notices/new'),
+              onPressed: () => _open('/notices/new'),
             )
           : null,
       body: switch (board) {
         AsyncValue(:final value?) => _NoticeList(
           board: value,
-          today: ref.read(clockProvider)(),
+          today: ref.watch(todayProvider),
           viewModel: ref.read(noticeBoardViewModelProvider.notifier),
+          onOpen: _open,
         ),
-        AsyncError() => NoticeMessage(
+        AsyncError(isLoading: false) => NoticeMessage(
           message: '공지를 불러오지 못했어요',
           onRetry: () => ref.invalidate(noticeBoardViewModelProvider),
         ),
@@ -50,11 +74,13 @@ class _NoticeList extends StatefulWidget {
     required this.board,
     required this.today,
     required this.viewModel,
+    required this.onOpen,
   });
 
   final NoticeBoard board;
   final DateTime today;
   final NoticeBoardViewModel viewModel;
+  final ValueChanged<String> onOpen;
 
   @override
   State<_NoticeList> createState() => _NoticeListState();
@@ -66,8 +92,12 @@ class _NoticeListState extends State<_NoticeList> {
   String? _swipedId;
 
   Future<void> _apply(Future<bool?> change) async {
-    if (await change != false || !mounted) return;
-    showReplyToast(context, '바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
+    final done = await change;
+    if (done == true || !mounted) return;
+    showReplyToast(
+      context,
+      done == null ? '저장하는 중이에요. 잠시 후 다시 시도해 주세요' : '바꾸지 못했어요. 잠시 후 다시 시도해 주세요',
+    );
   }
 
   @override
@@ -152,7 +182,7 @@ class _NoticeListState extends State<_NoticeList> {
                 period: noticePeriod(notice, widget.today),
                 isPinned: notice.isPinned,
                 isSwiped: _swipedId == notice.id,
-                onTap: () => context.push('/notices/${notice.id}'),
+                onTap: () => widget.onOpen('/notices/${notice.id}'),
                 onSwiped: (swiped) =>
                     setState(() => _swipedId = swiped ? notice.id : null),
                 onDelete: () => _apply(widget.viewModel.remove(notice.id)),

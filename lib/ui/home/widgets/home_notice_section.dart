@@ -144,13 +144,14 @@ class _NoticeUnavailable extends ConsumerWidget {
   const _NoticeUnavailable();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(noticeBoardViewModelProvider).hasError
-      ? NoticeMessage(
-          message: '공지를 불러오지 못했어요',
-          onRetry: () => ref.invalidate(noticeBoardViewModelProvider),
-        )
-      : const NoticeLoading();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final board = ref.watch(noticeBoardViewModelProvider);
+    if (board.isLoading || !board.hasError) return const NoticeLoading();
+    return NoticeMessage(
+      message: '공지를 불러오지 못했어요',
+      onRetry: () => ref.invalidate(noticeBoardViewModelProvider),
+    );
+  }
 }
 
 // Figma Icon/Pin의 24×24 벡터를 20×20 공지 아이콘에 맞춘다.

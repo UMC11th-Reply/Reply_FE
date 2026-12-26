@@ -35,7 +35,7 @@ class NoticeScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardOpen = View.of(context).viewInsets.bottom > 0;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       backgroundColor: ReplyColors.background,
       body: SafeArea(
