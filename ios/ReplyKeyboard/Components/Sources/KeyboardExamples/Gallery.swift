@@ -57,6 +57,7 @@ struct KeyboardGallery: View {
   @State private var rating: Int?
   @State private var shifted = false
   @State private var draft = ""
+  @State private var page = KeyboardPage.korean
   @State private var review = ""
   @State private var picking = false
   @State private var selected = KeyboardIcon.generate
@@ -126,28 +127,45 @@ struct KeyboardGallery: View {
 
   private var keys: some View {
     VStack(spacing: 0) {
-      KoreanKeys(shifted: shifted) { event in
+      KeysPreview(page: page, shifted: shifted) { event in
         switch event {
         case .shift: shifted.toggle()
         case .character(let key):
           draft.append(key)
           shifted = false
         case .delete: if !draft.isEmpty { draft.removeLast() }
+        case .korean: page = .korean
+        case .number: page = .number
+        case .symbol: page = .symbol
         case .space: draft += " "
         case .enter: draft += "\n"
-        default: break
+        case .emoji, .nextKeyboard: break
         }
-      }
+      }.frame(height: 220)
       // 시스템 하단 영역은 미리보기에서만 표시합니다.
       ZStack(alignment: .bottom) {
         HStack {
-          NextKeyboardButton {}
+          KeyboardIcon.globe.sized(40)
           Spacer()
           KeyboardIcon.mic.sized(40)
         }.padding(.horizontal, 22).padding(.bottom, 20)
         Capsule().frame(width: 138, height: 5).padding(.bottom, 8)
       }.frame(height: 71)
-    }.frame(maxWidth: 370)
+    }.frame(maxWidth: 390)
+  }
+}
+
+private struct KeysPreview: UIViewRepresentable {
+  let page: KeyboardPage
+  let shifted: Bool
+  let onKey: (KeyboardKey) -> Void
+
+  func makeUIView(context: Context) -> KeyboardKeysView { KeyboardKeysView() }
+
+  func updateUIView(_ view: KeyboardKeysView, context: Context) {
+    view.page = page
+    view.shifted = shifted
+    view.onKey = { key, _ in onKey(key) }
   }
 }
 
