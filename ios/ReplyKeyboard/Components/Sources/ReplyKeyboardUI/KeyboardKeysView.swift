@@ -9,7 +9,13 @@ import UIKit
 public final class KeyboardKeysView: UIView {
   /// 두 번째 값은 삭제를 누르고 있는 동안 반복한 횟수입니다. 처음 누를 때와 다른 키는 0입니다.
   public var onKey: (KeyboardKey, Int) -> Void = { _, _ in }
-  public var page = KeyboardPage.korean { didSet { if page != oldValue { setNeedsLayout() } } }
+  public var page = KeyboardPage.korean {
+    didSet {
+      guard page != oldValue else { return }
+      setNeedsLayout()
+      if page == .emoji || oldValue == .emoji { switchEmoji() }
+    }
+  }
   public var shifted = false {
     didSet {
       guard shifted != oldValue else { return }
@@ -29,6 +35,7 @@ public final class KeyboardKeysView: UIView {
   private struct Press {
     /// 손가락을 뗐지만 앞 손가락의 키가 정해지지 않아 기다리는 동안에는 nil입니다.
     var touch: ObjectIdentifier?
+    var start = CGPoint.zero
     /// 새 화면 기준의 좌표로 키를 정했는지 나타냅니다.
     var settled: Bool
     var key: KeyboardKey?
@@ -44,6 +51,8 @@ public final class KeyboardKeysView: UIView {
   /// 삭제를 시작한 뒤 아직 삭제 영역을 벗어나거나 끝나지 않은 터치입니다.
   private var deletingTouches: Set<ObjectIdentifier> = []
   private var repeatTimer: Timer?
+  /// 이모지 패널을 여는 동안에만 있습니다.
+  private(set) var emojiGrid: EmojiGridView?
   private var resizedAt: TimeInterval = 0
   private var grownHeight: CGFloat = 0
   private var size = CGSize.zero
@@ -79,14 +88,20 @@ public final class KeyboardKeysView: UIView {
     let frame = keysFrame
     updateLayout()
     host.view.frame = frame
+    // 넘기는 동안 화면 끝까지 보이도록 자판의 양옆 여백까지 넓힙니다.
+    emojiGrid?.compact = compact
+    emojiGrid?.frame = CGRect(
+      x: frame.minX, y: frame.minY, width: frame.width, height: layout.touchTop
+    ).insetBy(dx: -10, dy: 0)
     let keys = layout.rows.flatMap { $0 }
     globe.isHidden = !showsGlobe
     if let key = keys.first(where: { $0.id == .nextKeyboard }) {
       globe.frame = key.frame.offsetBy(dx: frame.minX, dy: frame.minY)
     }
-    accessibilityElements = keys.map { key in
+    let elements: [Any] = keys.map { key in
       key.id == .nextKeyboard ? globe : element(key, offset: frame.origin)
     }
+    accessibilityElements = (emojiGrid.map { [$0] } ?? []) + elements
     draw()
   }
 
@@ -99,8 +114,25 @@ public final class KeyboardKeysView: UIView {
     host.rootView = AnyView(
       KoreanKeys(
         page: page, shifted: shifted, globe: showsGlobe, compact: compact,
-        pressed: Set(presses.compactMap(\.key))
+        pressed: Set(presses.compactMap(\.key)), category: emojiGrid?.category ?? .people
       ).ignoresSafeArea())
+  }
+
+  /// 자판과 이모지 패널은 배치가 달라, 누르고 있던 키와 삭제 반복을 이어 가지 않습니다.
+  private func switchEmoji() {
+    emojiGrid?.cancelPressed()
+    emojiGrid?.removeFromSuperview()
+    emojiGrid = nil
+    if page == .emoji {
+      let grid = EmojiGridView()
+      grid.onEmoji = { [weak self] in self?.enqueue($0) }
+      grid.onCategory = { [weak self] _ in self?.setNeedsLayout() }
+      addSubview(grid)
+      emojiGrid = grid
+    }
+    updateLayout()
+    cancelPresses()
+    UIAccessibility.post(notification: .layoutChanged, argument: nil)
   }
 
   // MARK: 터치
@@ -118,11 +150,14 @@ public final class KeyboardKeysView: UIView {
       let settled = isSettled(touch.timestamp)
       let key = key(at: touch)
       guard key != nil || !settled else { continue }
-      presses.append(Press(touch: ObjectIdentifier(touch), settled: settled, key: key))
+      if key != nil { emojiGrid?.sendPressed() }
+      presses.append(
+        Press(
+          touch: ObjectIdentifier(touch), start: touch.location(in: self), settled: settled, key: key))
       sendWaitingKeys()
       // 이 손가락이나 앞 손가락의 좌표가 확실하지 않으면 바로 동작하는 키도 뗄 때 정합니다.
-      if let key, [.shift, .delete, .korean, .number, .symbol].contains(key),
-        presses.allSatisfy(\.settled), let index = index(of: touch), !presses[index].sent
+      if let key, key.actsOnTouchDown, presses.allSatisfy(\.settled),
+        let index = index(of: touch), !presses[index].sent
       {
         presses[index].sent = true
         start(key, touch: ObjectIdentifier(touch))
@@ -136,6 +171,11 @@ public final class KeyboardKeysView: UIView {
     for touch in touches {
       guard let index = index(of: touch) else { continue }
       let press = presses[index]
+      if swipesEmoji(press, touch) {
+        presses.remove(at: index)
+        changed = true
+        continue
+      }
       let key = key(of: press, at: touch)
       if press.sent {
         if press.key == .delete, key != .delete { finishDeleting(ObjectIdentifier(touch)) }
@@ -155,6 +195,9 @@ public final class KeyboardKeysView: UIView {
       guard let index = index(of: touch) else { continue }
       if presses[index].sent {
         finish(presses.remove(at: index))
+      } else if swipesEmoji(presses[index], touch) {
+        presses.remove(at: index)
+        sendWaitingKeys()
       } else {
         presses[index].key = key(of: presses[index], at: touch)
         presses[index].settled = true
@@ -181,7 +224,18 @@ public final class KeyboardKeysView: UIView {
 
   private func key(at touch: UITouch) -> KeyboardKey? {
     let point = touch.location(in: self)
-    return layout.key(at: CGPoint(x: point.x - keysFrame.minX, y: point.y - keysFrame.minY))
+    if let key = layout.key(at: CGPoint(x: point.x - keysFrame.minX, y: point.y - keysFrame.minY)) {
+      return key
+    }
+    // 이모지는 보통 목록이 직접 받습니다. 키보드 높이가 막 바뀌어 자판이 대신 받은 터치만 여기로 옵니다.
+    guard let grid = emojiGrid, grid.frame.contains(point) else { return nil }
+    return grid.emoji(at: grid.convert(point, from: self)).map(KeyboardKey.character)
+  }
+
+  /// 목록 대신 받은 터치로 이모지를 넘기려 했으면 손을 뗀 자리의 이모지를 넣지 않습니다.
+  private func swipesEmoji(_ press: Press, _ touch: UITouch) -> Bool {
+    let point = touch.location(in: self)
+    return !press.sent && emojiGrid?.frame.contains(point) == true && abs(point.x - press.start.x) > 10
   }
 
   private func key(of press: Press, at touch: UITouch) -> KeyboardKey? {
@@ -210,16 +264,31 @@ public final class KeyboardKeysView: UIView {
     }
   }
 
+  /// 이모지 칸에서 고른 이모지도 앞서 누른 키가 정해진 뒤에 입력합니다.
+  private func enqueue(_ emoji: Character) {
+    presses.append(Press(touch: nil, settled: true, key: .character(emoji)))
+    sendWaitingKeys()
+  }
+
   private func send(_ key: KeyboardKey) {
     if holdsShift { typedWithShift = true }
     let (oldPage, wasShifted, oldRows) = (page, shifted, layout.rows)
-    onKey(key, 0)
+    perform(key)
     guard shifted != wasShifted, page == oldPage else { return }
     // 글자를 입력해 Shift가 풀리면, 이미 닿아 있던 손가락의 키도 바뀐 자판의 같은 자리로 맞춥니다.
     let changed = zip(oldRows.joined(), layout.rows.joined())
     for index in presses.indices where !presses[index].sent {
       guard let key = presses[index].key else { continue }
       presses[index].key = changed.first { $0.0.id == key }?.1.id ?? key
+    }
+  }
+
+  /// 카테고리는 목록만 옮기고, 나머지는 컨트롤러에 전달합니다.
+  private func perform(_ key: KeyboardKey) {
+    if case .category(let category) = key {
+      emojiGrid?.show(category)
+    } else {
+      onKey(key, 0)
     }
   }
 
@@ -230,7 +299,7 @@ public final class KeyboardKeysView: UIView {
     }
     let startsRepeating = key == .delete && deletingTouches.isEmpty
     if key == .delete { deletingTouches.insert(touch) }
-    onKey(key, 0)
+    perform(key)
     if startsRepeating, deletingTouches.contains(touch) { repeatDelete(1, after: 0.47) }
   }
 
@@ -271,6 +340,7 @@ public final class KeyboardKeysView: UIView {
   /// 화면이 바뀌거나 키보드가 닫힐 때 누르고 있던 키를 모두 놓습니다.
   public func cancelPresses() {
     stopRepeating()
+    emojiGrid?.cancelPressed()
     deletingTouches = []
     presses = []
     holdsShift = false
@@ -290,10 +360,11 @@ public final class KeyboardKeysView: UIView {
   private func element(_ key: KeyLayout.Item, offset: CGPoint) -> KeyElement {
     let element = KeyElement(accessibilityContainer: self)
     element.accessibilityLabel = key.id.name
-    element.accessibilityTraits =
-      key.id == .shift && shifted ? [.keyboardKey, .selected] : .keyboardKey
+    let selected =
+      key.id == .shift ? shifted : key.id == emojiGrid.map { .category($0.category) }
+    element.accessibilityTraits = selected ? [.keyboardKey, .selected] : .keyboardKey
     element.accessibilityFrameInContainerSpace = key.frame.offsetBy(dx: offset.x, dy: offset.y)
-    element.action = { [weak self] in self?.onKey(key.id, 0) }
+    element.action = { [weak self] in self?.perform(key.id) }
     return element
   }
 }

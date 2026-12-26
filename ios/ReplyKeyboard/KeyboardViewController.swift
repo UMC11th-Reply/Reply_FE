@@ -243,9 +243,10 @@ final class KeyboardViewController: UIInputViewController {
         case .korean: showPage(.korean)
         case .number: showPage(.number)
         case .symbol: showPage(.symbol)
-        case .emoji: showNotice("이모지는 준비 중이에요") // 이모지 패널은 #64에서 연결합니다.
+        case .emoji: showPage(.emoji)
         // 보통은 지구본 버튼이 받습니다. 키보드 높이가 막 바뀌어 자판이 대신 받은 터치만 여기로 옵니다.
         case .nextKeyboard: advanceToNextInputMode()
+        case .category: break // 자판이 이모지 목록을 옮깁니다.
         }
     }
 
@@ -283,15 +284,11 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// iOS 기본 자판처럼 두 단어와 그 앞의 띄어쓰기를 지웁니다.
+    /// iOS 기본 자판처럼 두 단어씩 지웁니다.
     private func deleteWords() {
         finishComposition()
-        let before = Array((textDocumentProxy.documentContextBeforeInput ?? "").reversed())
-        var rest = before[...]
-        for _ in 0..<2 {
-            rest = rest.drop { $0.isWhitespace }.drop { !$0.isWhitespace }.drop { $0 == " " }
-        }
-        for _ in 0..<max(1, before.count - rest.count) { textDocumentProxy.deleteBackward() }
+        let count = WordDeletion.count(before: textDocumentProxy.documentContextBeforeInput ?? "")
+        for _ in 0..<count { textDocumentProxy.deleteBackward() }
     }
 
     // Marked text hides cursor moves from the keyboard, so the syllable is rewritten instead.
