@@ -70,6 +70,7 @@ class OnboardingStoreScreen extends ConsumerWidget {
                 ReplySpacing.s16,
                 0,
               ),
+              keyboardOpen: MediaQuery.viewInsetsOf(context).bottom > 0,
               saveFailed: draft?.saveFailed ?? false,
               children: [
                 ConstrainedBox(

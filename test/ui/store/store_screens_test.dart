@@ -134,6 +134,8 @@ void main() {
       expect(find.text('저장'), findsNothing);
       repository.failFetch = false;
       await tester.tap(find.text('다시 시도'));
+      await tester.pump();
+      expect(find.text('다시 시도'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.text('리플리 카페'), findsOneWidget);
     });

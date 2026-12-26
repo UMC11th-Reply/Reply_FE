@@ -99,7 +99,7 @@ class StoreFormScaffold<T> extends StatelessWidget {
                       child: builder(context, value.value),
                     ),
                   ),
-                  AsyncError() => _LoadFailure(onRetry: onRetry),
+                  AsyncError(isLoading: false) => _LoadFailure(onRetry: onRetry),
                   _ => const Center(
                     child: CircularProgressIndicator(
                       color: ReplyColors.main500,
@@ -117,6 +117,7 @@ class StoreFormScaffold<T> extends StatelessWidget {
                     ReplySpacing.s20,
                     0,
                   ),
+                  keyboardOpen: MediaQuery.viewInsetsOf(context).bottom > 0,
                   saveFailed: value.saveFailed,
                   children: [
                     ReplyButton.primary(
@@ -151,6 +152,7 @@ class StoreFormBottom extends StatelessWidget {
   const StoreFormBottom({
     super.key,
     required this.padding,
+    required this.keyboardOpen,
     required this.saveFailed,
     required this.children,
     this.color = Colors.transparent,
@@ -158,12 +160,14 @@ class StoreFormBottom extends StatelessWidget {
 
   final Color color;
   final EdgeInsets padding;
+
+  /// Scaffold 안에서는 키보드 높이를 알 수 없어 화면에서 받는다.
+  final bool keyboardOpen;
   final bool saveFailed;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final keyboardOpen = View.of(context).viewInsets.bottom > 0;
     final bottom = keyboardOpen
         ? ReplySpacing.s12
         : max(MediaQuery.paddingOf(context).bottom, _bottomInset);
