@@ -9,14 +9,12 @@ typedef HomeNotice = ({String text, String? period, bool pinned});
 final homeSummaryProvider = Provider((ref) {
   final now = ref.watch(todayProvider);
   final next = DateTime(now.year, now.month + 1);
-  final last = DateTime(now.year, now.month, 0);
   return (
     storeName: '모모 카페',
     month: now.month,
     // 불러오는 중이거나 실패하면 null이다.
     remaining: ref.watch(usageViewModelProvider).value?.remainingCount,
     refillDate: '${next.month}월 1일',
-    reportMonth: last.month,
     notices: <HomeNotice>[
       (text: '단체 주문은 하루 전에 전화로 말씀해 주세요.', period: null, pinned: true),
       (

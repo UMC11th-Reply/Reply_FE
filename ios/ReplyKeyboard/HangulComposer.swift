@@ -27,7 +27,7 @@ struct HangulComposer {
         return String(scalar)
     }
 
-    // Returns any completed syllable, leaving only the current syllable marked.
+    // Returns any completed syllable, leaving only the current syllable in `text`.
     mutating func append(_ key: Character) -> String {
         if Self.vowels.contains(key) {
             if let final {
