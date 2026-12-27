@@ -554,7 +554,13 @@ private final class RatingPickerOverlay: UIView {
 
 extension KeyboardViewController {
     private func startConversion() {
-        guard conversion.phase != .loading else { return }
+        guard conversion.phase != .loading, draftRead == nil else { return }
+        // 빈 입력은 문서 ID나 변환 권한을 확인하기 전에 안내합니다.
+        if !textDocumentProxy.hasText {
+            returnToMain()
+            showNotice(ConversionDraft.emptyNotice)
+            return
+        }
         #if !targetEnvironment(simulator)
         if let reason = PoliteConversion.unavailableReason(hasAccess: hasFullAccess) {
             showNotice(reason)

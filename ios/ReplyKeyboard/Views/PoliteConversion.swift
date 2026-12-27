@@ -10,11 +10,13 @@ struct ConversionDraft: Equatable {
     let hasSelection: Bool
 
     var warning: String? {
+        if !hasSelection,
+           before.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           after.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return Self.emptyNotice
+        }
         if hasSelection || !after.isEmpty {
             return "커서를 답글 끝에 놓아 주세요"
-        }
-        if before.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return Self.emptyNotice
         }
         return nil
     }
