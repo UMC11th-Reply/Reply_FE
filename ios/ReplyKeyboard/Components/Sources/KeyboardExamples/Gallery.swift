@@ -139,7 +139,8 @@ struct KeyboardGallery: View {
         case .symbol: page = .symbol
         case .space: draft += " "
         case .enter: draft += "\n"
-        case .emoji, .nextKeyboard: break
+        case .emoji: page = .emoji
+        case .nextKeyboard, .category: break
         }
       }.frame(height: 220)
       // 시스템 하단 영역은 미리보기에서만 표시합니다.

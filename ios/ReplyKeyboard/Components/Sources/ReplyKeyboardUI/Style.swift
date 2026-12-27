@@ -34,6 +34,10 @@ extension Color {
   static let pressedKey = Color(0xE5E5E5, dark: 0x797979)
   static let pressedSpace = Color(0xC4C5C8, dark: 0x797979)
   static let pressedSpecialKey = Color(0xFFFFFF, dark: 0x797979)
+  static let selectedCategory = Color(0xBDBFCA, dark: 0xFFFFFF, darkAlpha: 0.135)
+  static let barText = Color(0x161617, dark: 0xFFFFFF, darkAlpha: 0.85)
+  static let barIcon = Color(0x2B2B2C, dark: 0xFFFFFF, darkAlpha: 0.72)
+  static let pressedEmoji = Color(0xFFFFFF, dark: 0x797979)
 }
 
 enum KeyboardType {
@@ -77,6 +81,7 @@ extension View {
 public enum KeyboardIcon: String, CaseIterable {
   case polish, phrases, generate, refresh, add, paste, rating, logo, back
   case starOn, starOff, shift, delete, number, emoji, enter, globe, mic
+  case categoryPeople, categoryNature, categoryFood, categoryActivity, categoryTravel
 
   static var bundle: Bundle { .module }
   public var image: Image { Image(rawValue, bundle: .module) }
