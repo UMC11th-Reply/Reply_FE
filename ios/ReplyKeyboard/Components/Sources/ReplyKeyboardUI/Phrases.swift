@@ -29,3 +29,15 @@ public struct PhraseCategory {
     PhraseCategory("재주문 감사", phrases: ["다시 찾아 주셔서 감사합니다! 이번에도 맛있게 드셨기를 바라요."]),
   ]
 }
+
+/// 선택한 상황 탭과 그 탭의 문구입니다. 처음에는 첫 탭을 선택합니다.
+public struct PhraseTabs {
+  public let categories: [PhraseCategory]
+  public var selected = 0
+
+  public init(_ categories: [PhraseCategory]) { self.categories = categories }
+
+  public var phrases: [String] {
+    categories.indices.contains(selected) ? categories[selected].phrases : []
+  }
+}
