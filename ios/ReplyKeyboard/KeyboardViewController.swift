@@ -38,7 +38,7 @@ final class KeyboardViewController: UIInputViewController {
     private var activeDocument: UUID?
 
     private var showsDraft: Bool {
-        if case .main = screen { return false }
+        if case .main = screen { return draftRead != nil || conversion.phase != .idle }
         return true
     }
 
@@ -76,6 +76,20 @@ final class KeyboardViewController: UIInputViewController {
     private var toolbarBottom: NSLayoutConstraint?
     private var height: NSLayoutConstraint?
     private var ratingPicker: UIViewController?
+    private struct DraftRead {
+        let document: UUID
+        let result: String?
+        var parts: [String] = []
+        var cursor = DraftCursor()
+        var returning = false
+    }
+
+    private var draftRead: DraftRead?
+    private var readTimer: Timer?
+    private var pendingRestore: (document: UUID, cursor: DraftCursor)?
+    private var restoreTimer: Timer?
+    private var conversion = PoliteConversion()
+    private var conversionHeight: CGFloat = 54
     private var screen = Screen.main
     private var review = ""
     private var rating: Int?
@@ -173,12 +187,14 @@ final class KeyboardViewController: UIInputViewController {
         // iOS가 지구본을 직접 보여 주는 기종에서는 겹치지 않게 숨깁니다.
         if keys.showsGlobe != needsInputModeSwitchKey {
             keys.showsGlobe = needsInputModeSwitchKey
-            if !screen.showsKeys { renderToolbar() }
+            if !screen.showsKeys || conversion.longResult != nil { renderToolbar() }
         }
         updateHeight()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        cancelDraftRead()
+        conversion.reset()
         visible = false
         scheduleDraftExpiry()
         finishComposition()
@@ -194,6 +210,8 @@ final class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         checkDocument()
+        if pendingRestore != nil { restoreCursorIfReady() }
+        if draftRead != nil { continueDraftRead(); return }
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
@@ -237,16 +255,22 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateHeight() {
-        let keysHeight = screen.showsKeys ? keys.keysHeight : 0
-        let globeHeight: CGFloat = !screen.showsKeys && needsInputModeSwitchKey ? 40 : 0
-        toolbarHeight?.constant = screen.toolbarHeight + globeHeight + noticeCardExtraHeight
+        let expanded = conversion.longResult != nil
+        let showsKeys = screen.showsKeys && !expanded
+        keys.isHidden = !showsKeys
+        let barHeight = conversion.phase == .idle
+            ? screen.toolbarHeight + noticeCardExtraHeight
+            : conversionHeight + (expanded ? 220 : 0)
+        let keysHeight = showsKeys ? keys.keysHeight : 0
+        let globeHeight: CGFloat = !showsKeys && needsInputModeSwitchKey ? 40 : 0
+        toolbarHeight?.constant = barHeight + globeHeight
         toolbarBottom?.constant = -keysHeight
-        height?.constant = screen.toolbarHeight + globeHeight + keysHeight + noticeCardExtraHeight
+        height?.constant = barHeight + globeHeight + keysHeight
     }
 
     private func show(_ screen: Screen) {
         if !screen.showsKeys { keys.cancelPresses() }
-        keys.isHidden = !screen.showsKeys
+        cancelDraftRead()
         noticeCardExtraHeight = 0
         self.screen = screen
         rememberDraft()
@@ -257,12 +281,37 @@ final class KeyboardViewController: UIInputViewController {
     private func renderToolbar() {
         // 두 줄 안내는 자판 첫 줄에 걸치므로 보이는 동안만 자판을 툴바 뒤에 그립니다. 터치 순서는 바뀌지 않습니다.
         keys.layer.zPosition = notice?.contains("\n") == true ? -1 : 0
+        if conversion.phase != .idle {
+            toolbar.rootView = AnyView(
+                PoliteConversionView(
+                    flow: conversion,
+                    showsGlobe: needsInputModeSwitchKey,
+                    onBack: { [weak self] in self?.returnToMain() },
+                    onRefresh: { [weak self] in self?.refreshConversion() },
+                    onReady: { [weak self] result in
+                        guard let self, self.conversion.phase == .loading else { return }
+                        self.conversion.finish(result)
+                        self.renderToolbar()
+                    },
+                    onApply: { [weak self] in self?.insertConversion() },
+                    configureGlobe: { [weak self] in self?.configureGlobe($0) },
+                    onHeight: { [weak self] value in
+                        guard let self, self.conversion.phase != .idle else { return }
+                        self.conversionHeight = value
+                        self.updateHeight()
+                    }
+                ).ignoresSafeArea()
+            )
+            updateHeight()
+            return
+        }
         switch screen {
         case .main:
             toolbar.rootView = AnyView(
                 MainToolbar(
                     notice: notice,
                     onGenerate: { [weak self] in self?.show(.review) },
+                    onConvert: { [weak self] in self?.startConversion() },
                     onNotice: { [weak self] in self?.showNotice($0) }
                 ).ignoresSafeArea()
             )
@@ -339,6 +388,9 @@ final class KeyboardViewController: UIInputViewController {
 
     /// 메인 툴바와 한글 자판으로 돌아가고, 입력하던 리뷰와 별점을 비웁니다.
     private func returnToMain() {
+        cancelDraftRead()
+        conversion.reset()
+        conversionHeight = 54
         finishComposition()
         keys.cancelPresses()
         keys.shifted = false
@@ -436,6 +488,8 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: 입력
 
     private func press(_ key: KeyboardKey, repeats: Int) {
+        if draftRead != nil || conversion.phase != .idle { returnToMain() }
+        clearCursorRestore()
         switch key {
         case .character(let character): type(character)
         case .delete: repeats > KeyboardKeysView.characterRepeats ? deleteWords() : deleteKey()
@@ -564,5 +618,193 @@ private final class RatingPickerOverlay: UIView {
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         globe.isHidden || !globe.bounds.contains(convert(point, to: globe))
+    }
+}
+
+extension KeyboardViewController {
+    private func startConversion() {
+        guard conversion.phase != .loading, draftRead == nil else { return }
+        // 빈 입력은 문서 ID나 변환 권한을 확인하기 전에 안내합니다.
+        if !textDocumentProxy.hasText {
+            returnToMain()
+            showNotice(ConversionDraft.emptyNotice)
+            return
+        }
+        guard canConvert() else { return }
+        readConversionDraft()
+    }
+
+    private func refreshConversion() {
+        guard case .result = conversion.phase, draftRead == nil,
+              let draft = conversion.draft, currentDocument == draft.document,
+              canConvert() else { return }
+        clearNotice()
+        beginConversion(draft)
+    }
+
+    private func canConvert() -> Bool {
+        #if !targetEnvironment(simulator)
+        if let reason = PoliteConversion.unavailableReason(hasAccess: hasFullAccess) {
+            showNotice(reason)
+            return false
+        }
+        #endif
+        return checkRepliesLeft()
+    }
+
+    private func insertConversion() {
+        guard case .result(let result) = conversion.phase else { return }
+        readConversionDraft(replacingWith: result)
+    }
+
+    // iOS가 커서 바로 앞 문장만 반환할 수 있어 변환 요청과 적용 시점에만 앞부분을 확인합니다.
+    private func readConversionDraft(replacingWith result: String? = nil) {
+        guard draftRead == nil, let document = currentDocument,
+              textDocumentProxy.isSecureTextEntry != true else { return }
+        clearCursorRestore()
+        finishComposition()
+        clearNotice()
+        let proxy = textDocumentProxy
+        let tail = proxy.documentContextBeforeInput ?? ""
+        let input = ConversionDraft(
+            document: document, before: tail, after: proxy.documentContextAfterInput ?? "",
+            hasSelection: !(proxy.selectedText ?? "").isEmpty
+        )
+        if input.hasSelection || (input.after.isEmpty && tail.isEmpty) {
+            returnToMain()
+            showNotice(input.warning ?? ConversionDraft.emptyNotice)
+            return
+        }
+        draftRead = DraftRead(document: document, result: result)
+        readTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            self?.cancelDraftRead()
+            self?.returnToMain()
+            self?.showNotice("답글을 확인하지 못했어요. 다시 시도해 주세요")
+        }
+        continueDraftRead()
+    }
+
+    // adjustTextPosition 직후에는 임시로 빈 문자열이 보이므로 다음 textDidChange에서 이어갑니다.
+    private func continueDraftRead() {
+        guard var read = draftRead else { return }
+        let proxy = textDocumentProxy
+        guard currentDocument == read.document, proxy.isSecureTextEntry != true,
+              (proxy.selectedText ?? "").isEmpty else {
+            clearDraftRead()
+            returnToMain()
+            return
+        }
+        let part = proxy.documentContextBeforeInput ?? ""
+        let after = proxy.documentContextAfterInput ?? ""
+        switch read.cursor.progress(before: part, after: after) {
+        case .waiting: return
+        case .changed:
+            clearDraftRead()
+            returnToMain()
+            showNotice("답글이 바뀌었어요. 다시 변환해 주세요")
+            return
+        case .arrived: break
+        }
+        let step: Int
+        // 중간에서 수정한 경우 먼저 끝까지 이동한 뒤 이전 문장들을 읽습니다.
+        if read.parts.isEmpty, !after.isEmpty {
+            step = after.utf16.count
+        } else if read.returning {
+            clearDraftRead()
+            let original = read.parts.reversed().joined()
+            // 삽입 직후와 커서 복귀 시 iOS가 제공하는 문맥의 길이는 다를 수 있습니다.
+            guard !part.isEmpty, original.hasSuffix(part), after.isEmpty else {
+                returnToMain()
+                showNotice("답글이 바뀌었어요. 다시 변환해 주세요")
+                return
+            }
+            let draft = ConversionDraft(
+                document: read.document, before: original, after: "", hasSelection: false
+            )
+            finishDraftRead(draft, replacingWith: read.result)
+            return
+        } else if part.isEmpty {
+            read.returning = true
+            step = read.parts.reduce(0) { $0 + $1.utf16.count }
+        } else {
+            read.parts.append(part)
+            step = -part.utf16.count
+        }
+        read.cursor.request(step, before: part, after: after, endContext: read.returning ? read.parts.first : nil)
+        draftRead = read
+        proxy.adjustTextPosition(byCharacterOffset: step)
+    }
+
+    private func clearDraftRead() {
+        readTimer?.invalidate()
+        readTimer = nil
+        draftRead = nil
+    }
+
+    private func cancelDraftRead() {
+        guard let read = draftRead else { return }
+        clearDraftRead()
+        pendingRestore = (read.document, read.cursor)
+        restoreCursorIfReady()
+        // 화면이 닫히면서 textDidChange가 누락된 경우에만 한 번 더 확인합니다.
+        if pendingRestore != nil {
+            restoreTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+                self?.restoreCursorIfReady(finalCheck: true)
+            }
+        }
+    }
+
+    private func restoreCursorIfReady(finalCheck: Bool = false) {
+        guard let restore = pendingRestore else { return }
+        let proxy = textDocumentProxy
+        guard currentDocument == restore.document, proxy.isSecureTextEntry != true,
+              (proxy.selectedText ?? "").isEmpty else {
+            clearCursorRestore()
+            return
+        }
+        let before = proxy.documentContextBeforeInput ?? ""
+        let after = proxy.documentContextAfterInput ?? ""
+        let offset: Int
+        switch restore.cursor.progress(before: before, after: after) {
+        case .waiting:
+            guard finalCheck else { return }
+            offset = before.isEmpty && after.isEmpty ? 0 : restore.cursor.confirmedOffset
+        case .arrived: offset = restore.cursor.requestedOffset
+        case .changed: offset = 0
+        }
+        clearCursorRestore()
+        if offset != 0 { proxy.adjustTextPosition(byCharacterOffset: -offset) }
+    }
+
+    private func clearCursorRestore() {
+        restoreTimer?.invalidate()
+        restoreTimer = nil
+        pendingRestore = nil
+    }
+
+    private func finishDraftRead(_ draft: ConversionDraft, replacingWith result: String?) {
+        if let result {
+            let matches = conversion.draft == draft && conversion.phase == .result(result)
+            returnToMain()
+            guard matches, currentDocument == draft.document else {
+                showNotice("답글이 바뀌었어요. 다시 변환해 주세요")
+                return
+            }
+            let proxy = textDocumentProxy
+            for _ in draft.before { proxy.deleteBackward() }
+            proxy.insertText(result)
+        } else {
+            beginConversion(draft)
+        }
+    }
+
+    private func beginConversion(_ draft: ConversionDraft) {
+        if let warning = conversion.begin(draft) {
+            returnToMain()
+            showNotice(warning)
+        } else {
+            conversionHeight = 54
+            renderToolbar()
+        }
     }
 }

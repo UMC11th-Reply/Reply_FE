@@ -105,14 +105,22 @@ private struct ResultStyle: ButtonStyle {
 public struct ConvertResultCard: View {
   let text: String
   let scroll: Bool
+  let fitsContent: Bool
   let action: () -> Void
   @State private var content = CGRect.zero
   @Namespace private var space
-  private let height: CGFloat = 180
+  private let maxHeight: CGFloat = 180
+  private var height: CGFloat {
+    guard fitsContent, content.height > 0 else { return maxHeight }
+    return min(content.height, maxHeight)
+  }
 
-  public init(_ text: String, scroll: Bool = false, action: @escaping () -> Void) {
+  public init(
+    _ text: String, scroll: Bool = false, fitsContent: Bool = false, action: @escaping () -> Void
+  ) {
     self.text = text
     self.scroll = scroll
+    self.fitsContent = fitsContent
     self.action = action
   }
 
@@ -120,8 +128,8 @@ public struct ConvertResultCard: View {
     Button(action: action) {
       Text(text).labelStyle(16, 400, .primaryInk)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(16).padding(.trailing, scroll ? 12 : 0)
-        .frame(maxWidth: .infinity, minHeight: scroll ? height : 56, alignment: .topLeading)
+        .padding(16).padding(.trailing, scroll && (!fitsContent || content.height > maxHeight) ? 12 : 0)
+        .frame(maxWidth: .infinity, minHeight: scroll && !fitsContent ? maxHeight : 56, alignment: .topLeading)
         .contentShape(Rectangle())
     }.buttonStyle(ResultStyle())
   }

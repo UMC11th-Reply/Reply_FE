@@ -37,13 +37,16 @@ public struct ToolbarIconButton: View {
 public struct MainToolbar: View {
   let notice: String?
   let onGenerate: () -> Void
+  let onConvert: (() -> Void)?
   let onNotice: (String) -> Void
 
   public init(
-    notice: String?, onGenerate: @escaping () -> Void, onNotice: @escaping (String) -> Void
+    notice: String?, onGenerate: @escaping () -> Void, onConvert: (() -> Void)? = nil,
+    onNotice: @escaping (String) -> Void
   ) {
     self.notice = notice
     self.onGenerate = onGenerate
+    self.onConvert = onConvert
     self.onNotice = onNotice
   }
 
@@ -56,7 +59,8 @@ public struct MainToolbar: View {
       ToolbarIconButton(.phrases, label: "기본 문구", unavailable: "준비 중") {
         onNotice("기본 문구는 준비 중이에요")
       }
-      ToolbarIconButton(.polish, label: "AI 정중 변환", unavailable: "준비 중") {
+      ToolbarIconButton(.polish, label: "AI 정중 변환", unavailable: onConvert == nil ? "준비 중" : nil) {
+        if let onConvert { onConvert(); return }
         onNotice("AI 정중 변환은 준비 중이에요")
       }
     }.padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 1)
@@ -116,9 +120,13 @@ public struct ConversionStatus: View {
   public var body: some View {
     switch phase {
     case .done(let text):
-      Text(text).lineLimit(1).labelStyle(14, 400)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14).padding(.vertical, 8).panel(shadow: 0.10)
+      ScrollView(.horizontal, showsIndicators: false) {
+        Text(text.components(separatedBy: .newlines).joined(separator: " "))
+          .labelStyle(14, 400).lineLimit(1).fixedSize()
+      }
+      .crispEdges()
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 14).padding(.vertical, 8).panel(shadow: 0.10)
     case .loading: message("변환하고 있어요...").panel(.lavender, shadow: 0)
     case .complete: message("변환 완료!")
     }

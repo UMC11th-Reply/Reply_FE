@@ -102,7 +102,7 @@ struct ReplyGenerationView: View {
 
 }
 
-private struct InputModeButton: UIViewRepresentable {
+struct InputModeButton: UIViewRepresentable {
     let configure: (UIButton) -> Void
 
     func makeUIView(context: Context) -> UIButton {
