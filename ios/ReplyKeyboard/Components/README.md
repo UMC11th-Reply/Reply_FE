@@ -50,7 +50,7 @@ struct RatingBar: View {
 
 ## 이모지 목록
 
-`Resources/emoji.txt`는 Unicode의 `emoji-test.txt` 18.0에서 만든 목록입니다. 한 줄이 한 카테고리이고, iOS 15.0 이후에 추가됐거나 지역에 따라 빠지는 이모지에는 `+`를 붙입니다. `+`가 붙은 이모지는 기기가 그릴 수 있을 때만 보여 줍니다. 새 버전은 [Unicode](https://www.unicode.org/Public/emoji/)에서 받아 `Scripts/make_emoji.py`로 다시 만듭니다. 라이선스는 `Resources/Unicode-LICENSE.txt`에 있습니다.
+`Resources/emoji.txt`는 Unicode의 `emoji-test.txt` 18.0에 있는 이모지를 iOS 27 기본 이모지 자판의 분류와 순서로 늘어놓은 목록입니다. 기본 자판에 없는 이모지는 유니코드 순서에서 가까운 이모지 옆에 둡니다. 한 줄이 한 카테고리이고, iOS 15.0 이후에 추가됐거나 지역에 따라 빠지는 이모지에는 `+`를 붙입니다. `+`가 붙은 이모지는 기기가 그릴 수 있을 때만 보여 줍니다. 새 버전은 [Unicode](https://www.unicode.org/Public/emoji/)에서 받아 `Scripts/make_emoji.py`로 새 이모지만 추가합니다. 라이선스는 `Resources/Unicode-LICENSE.txt`에 있습니다.
 
 iOS는 그린 이모지를 글꼴 객체가 살아 있는 동안 보관합니다. 목록 전체를 넘기면 확장 메모리가 크게 늘어 `EmojiRenderer`가 글꼴을 따로 열고 주기적으로 새로 만듭니다. 이모지 칸을 `UILabel`이나 `Text`로 바꾸지 않습니다.
 

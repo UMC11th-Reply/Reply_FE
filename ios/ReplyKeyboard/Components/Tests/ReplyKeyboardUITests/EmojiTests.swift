@@ -7,7 +7,9 @@ final class EmojiTests: XCTestCase {
   func testSections() {
     let sections = EmojiList.sections
     XCTAssertEqual(sections.count, EmojiCategory.allCases.count)
-    XCTAssertEqual(sections.map { $0.first }, ["😀", "🐵", "🍇", "🎃", "🌍", "👓", "🏧", "🏁"])
+    // 분홍 하트는 iOS 17부터 있습니다.
+    let first: Character = EmojiList.isSupported("🩷") ? "🩷" : "❤️"
+    XCTAssertEqual(sections.map { $0.first }, ["😀", "🐶", "🍏", "⚽", "🚗", "⌚", first, "🏳️"])
     XCTAssertTrue(sections.allSatisfy { $0.count > 80 })
     let all = sections.flatMap { $0 }
     XCTAssertEqual(Set(all).count, all.count)
@@ -19,6 +21,28 @@ final class EmojiTests: XCTestCase {
       XCTAssertTrue((category.symbol == nil) != (category.drawing == nil))
       if let symbol = category.symbol {
         XCTAssertNotNil(UIImage(systemName: symbol), symbol)
+      }
+    }
+  }
+
+  /// 분류와 순서는 iOS 27 기본 이모지 자판에서 읽은 것입니다.
+  func testOrderMatchesSystemKeyboard() {
+    func check(_ category: EmojiCategory, _ expected: String) {
+      let supported = expected.filter(EmojiList.isSupported)
+      XCTAssertEqual(
+        String(EmojiList.sections[category.rawValue].prefix(supported.count)), supported)
+    }
+    check(.people, "😀😃😄😁😆🥹😅😂🤣🥲☺️😊😇🙂🙃😉😌😍🥰😘😗😙😚😋😛😝😜🤪")
+    check(.activity, "⚽🏀🏈⚾🥎🎾🏐🏉🥏🎱")
+    check(.symbols, "🩷❤️🧡💛💚🩵💙💜🖤🩶🤍🤎💔")
+    // 유니코드의 분류와 다른 이모지입니다.
+    let moved: [(EmojiCategory, [Character])] = [
+      (.nature, ["🙈", "🎄"]), (.activity, ["🏂", "🛹", "🏹"]), (.travel, ["🦽", "🎇"]),
+      (.objects, ["⏰", "🕹️", "🎈"]), (.symbols, ["❤️", "💯"]),
+    ]
+    for (category, emoji) in moved {
+      for item in emoji {
+        XCTAssertTrue(EmojiList.sections[category.rawValue].contains(item), "\(item)")
       }
     }
   }
@@ -371,8 +395,8 @@ final class EmojiTests: XCTestCase {
     XCTAssertEqual(rotate(width: 390, height: 182), "😀")
     grid.show(.food)
     for _ in 0..<3 {
-      XCTAssertEqual(rotate(width: 874, height: 120), "🍇")
-      XCTAssertEqual(rotate(width: 390, height: 182), "🍇")
+      XCTAssertEqual(rotate(width: 874, height: 120), "🍏")
+      XCTAssertEqual(rotate(width: 390, height: 182), "🍏")
     }
     XCTAssertEqual(grid.category, .food)
   }
