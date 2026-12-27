@@ -32,7 +32,26 @@ enum ReviewExample {
         self == .complaint ? .init(.serious, reason: .hygiene) : .init(.praise, reason: .taste)
     }
 
-    func replies(for tone: ReplyTone) -> [String] {
+    func replyBodies(for tone: ReplyTone, notices: [ReplyNotice]) -> [String] {
+        guard !notices.isEmpty else { return replies(for: tone) }
+        let body: [String]
+        if self == .praise {
+            let groupOrder = notices.contains(.groupOrder)
+            switch tone {
+            case .polite:
+                body = [groupOrder ? "맛있게 드셔 주셔서 감사합니다. 단체 주문도 가능합니다." : "맛있게 드셔 주셔서 감사합니다."]
+            case .friendly:
+                body = [groupOrder ? "맛있게 드셔 주셔서 감사해요! 단체 주문도 가능해요." : "맛있게 드셔 주셔서 감사해요!"]
+            case .brief:
+                body = [groupOrder ? "감사합니다! 단체 주문도 가능합니다." : "감사합니다!"]
+            }
+        } else {
+            body = replies(for: tone)
+        }
+        return body
+    }
+
+    private func replies(for tone: ReplyTone) -> [String] {
         switch (self, tone) {
         case (.complaint, .polite):
             return [
@@ -68,16 +87,20 @@ struct ReplyGeneration {
         case results([String])
     }
 
+    let notices: [ReplyNotice]
     let document: UUID
     private let example: ReviewExample
     var original: ReviewClassification { example.classification }
     private(set) var classification: ReviewClassification
     private(set) var editing: ReviewClassification?
+    // 초기화는 최초 판단으로, 재생성은 지금 표시 중인 답글의 분류를 기준으로 합니다.
+    var canApply: Bool { editing.map { $0 != classification } ?? false }
     var candidateCount: Int { classification.situation.isNegative ? 3 : 1 }
     private(set) var tone: ReplyTone
     private(set) var phase: Phase
 
-    init(_ example: ReviewExample, tone: ReplyTone, document: UUID) {
+    init(_ example: ReviewExample, tone: ReplyTone, document: UUID, notices: [ReplyNotice] = []) {
+        self.notices = notices
         self.document = document
         self.example = example
         classification = example.classification
@@ -97,7 +120,7 @@ struct ReplyGeneration {
             if editing != nil { editing = value }
         case .cancel: editing = nil
         case .apply:
-            guard let editing, editing != original else { return }
+            guard let editing, canApply else { return }
             classification = editing
             self.editing = nil
             generate(tone)
@@ -111,8 +134,9 @@ struct ReplyGeneration {
 
     mutating func finish(_ tone: ReplyTone) {
         guard phase == .preparing(tone) else { return }
-        let replies = classification == original ? example.replies(for: tone) : revisedReplies()
-        phase = .results(replies)
+        let body = classification == original ? example.replyBodies(for: tone, notices: notices) : revisedReplies()
+        let suffix = notices.map { " " + $0.text }.joined()
+        phase = .results(body.map { $0 + suffix })
     }
 
     var showsKeys: Bool {
@@ -153,5 +177,37 @@ private extension ReplyGeneration {
                 "\(opening) 가게로 주문 정보를 알려주시면 상황을 확인한 뒤 안내드리겠습니다.",
             ]
         }
+    }
+}
+
+/// 가게 공지 연동 전에는 진행 상태와 관련 키워드를 목데이터로 제공합니다.
+struct ReplyNotice: Equatable {
+    enum Scope: Equatable {
+        case everyReply
+        case related([String])
+    }
+
+    let text: String
+    let scope: Scope
+    var isOngoing = true
+
+    static let groupOrder = ReplyNotice(
+        text: "단체 주문은 하루 전에 전화로 말씀해 주세요.", scope: .related(["단체주문", "대량주문"])
+    )
+    static let examples = [
+        groupOrder,
+        ReplyNotice(text: "이번 달에는 음료 주문 시 쿠키를 드려요.", scope: .related(["음료", "커피"])),
+    ]
+
+    static func matching(_ review: String, in notices: [ReplyNotice] = examples, enabled: Bool = true) -> [ReplyNotice] {
+        guard enabled else { return [] }
+        let active = notices.filter(\.isOngoing)
+        let compact = review.filter { !$0.isWhitespace }
+        let required = active.filter { $0.scope == .everyReply }
+        let related = active.filter { notice in
+            guard case .related(let keywords) = notice.scope else { return false }
+            return keywords.contains { compact.contains($0) }
+        }
+        return Array((required + related).prefix(2))
     }
 }

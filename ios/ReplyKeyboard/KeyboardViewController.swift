@@ -66,6 +66,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private let keys = KeyboardKeysView()
     private let toolbar = UIHostingController(rootView: AnyView(EmptyView()))
+    private var noticeCardExtraHeight: CGFloat = 0
     private var toolbarHeight: NSLayoutConstraint?
     private var toolbarBottom: NSLayoutConstraint?
     private var height: NSLayoutConstraint?
@@ -207,14 +208,15 @@ final class KeyboardViewController: UIInputViewController {
     private func updateHeight() {
         let keysHeight = screen.showsKeys ? keys.keysHeight : 0
         let globeHeight: CGFloat = !screen.showsKeys && needsInputModeSwitchKey ? 40 : 0
-        toolbarHeight?.constant = screen.toolbarHeight + globeHeight
+        toolbarHeight?.constant = screen.toolbarHeight + globeHeight + noticeCardExtraHeight
         toolbarBottom?.constant = -keysHeight
-        height?.constant = screen.toolbarHeight + globeHeight + keysHeight
+        height?.constant = screen.toolbarHeight + globeHeight + keysHeight + noticeCardExtraHeight
     }
 
     private func show(_ screen: Screen) {
         if !screen.showsKeys { keys.cancelPresses() }
         keys.isHidden = !screen.showsKeys
+        noticeCardExtraHeight = 0
         self.screen = screen
         rememberDraft()
         updateHeight()
@@ -267,7 +269,14 @@ final class KeyboardViewController: UIInputViewController {
                         current.edit(action)
                         self.show(.generation(current))
                     },
-                    configureGlobe: globe
+                    configureGlobe: globe,
+                    onNoticeHeight: { [weak self] height in
+                        guard let self, case .generation(let current) = self.screen,
+                              current.showsKeys, !current.notices.isEmpty else { return }
+                        // 기본 두 줄(70pt)을 넘으면 네 줄과 공지 표시까지 확장하고, 나머지는 스크롤합니다.
+                        self.noticeCardExtraHeight = min(68, max(0, ceil(height) - 70))
+                        self.updateHeight()
+                    }
                 ).ignoresSafeArea()
                 .overlay(alignment: .bottom) {
                     if let notice {
@@ -286,7 +295,8 @@ final class KeyboardViewController: UIInputViewController {
         clearNotice()
         showPage(.korean)
         let example = ReviewExample(review: review, rating: rating)
-        show(.generation(ReplyGeneration(example, tone: tone, document: document)))
+        let notices = ReplyNotice.matching(review)
+        show(.generation(ReplyGeneration(example, tone: tone, document: document, notices: notices)))
     }
 
     private func insertCandidate(_ reply: String) {

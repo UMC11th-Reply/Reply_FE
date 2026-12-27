@@ -36,12 +36,12 @@ public struct SituationPicker: View {
   let selection: ReviewClassification
   let update: (ReviewClassification) -> Void
   let cancel: () -> Void
-  let apply: () -> Void
+  let apply: (() -> Void)?
 
   public init(
     original: ReviewClassification, selection: ReviewClassification,
     update: @escaping (ReviewClassification) -> Void, cancel: @escaping () -> Void,
-    apply: @escaping () -> Void
+    apply: (() -> Void)?
   ) {
     self.original = original
     self.selection = selection
@@ -86,7 +86,7 @@ public struct SituationPicker: View {
           .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
         }.crispEdges()
       }
-      if selection != original {
+      if let apply {
         Button(action: apply) {
           Text("다시 생성하기").labelStyle(16, 600, .white)
             .frame(maxWidth: .infinity).frame(height: 44)
