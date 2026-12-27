@@ -350,11 +350,12 @@ final class KeyboardTests: XCTestCase {
     private let keys: [KeyLayout.Item]
     private let resizedAt: TimeInterval
 
-    init(globe: Bool = false) {
+    init(page: KeyboardPage = .korean, globe: Bool = false) {
+      view.page = page
       view.showsGlobe = globe
       view.layoutIfNeeded()
       resizedAt = ProcessInfo.processInfo.systemUptime
-      keys = KeyLayout(page: .korean, shifted: false, screen: .init(width: 390, globe: globe))
+      keys = KeyLayout(page: page, shifted: false, screen: .init(width: 390, globe: globe))
         .rows.flatMap { $0 }
       view.onKey = { [weak self] key, count in
         self?.sent.append(key)
@@ -403,6 +404,54 @@ final class KeyboardTests: XCTestCase {
     XCTAssertTrue(typing.view.holdsShift)
     typing.up(shift, .shift)
     XCTAssertEqual(typing.sent.suffix(2), [.shift, .character("ㅂ")])
+  }
+
+  /// 앞 손가락의 키가 한글 자판으로 돌려도, 숫자 자판에서 이미 누른 키는 그대로 입력합니다.
+  @MainActor
+  func testRolloverAfterPageChange() {
+    for (first, second) in [
+      (KeyboardKey.character("'"), KeyboardKey.character("1")), (.space, .character("1")),
+      (.character("'"), .character("0")), (.character("'"), .character("?")),
+    ] {
+      let typing = Typing(page: .number)
+      let send = typing.view.onKey
+      typing.view.onKey = { [weak view = typing.view] key, count in
+        send(key, count)
+        if key == first { view?.page = .korean }
+      }
+      let firstTouch = typing.down(first)
+      let secondTouch = typing.down(second)
+      XCTAssertEqual(typing.view.page, .korean)
+      typing.view.layoutIfNeeded()
+      typing.up(firstTouch, first)
+      typing.move(secondTouch, to: second, dy: 2)
+      typing.up(secondTouch, second)
+      XCTAssertEqual(typing.sent, [first, second])
+    }
+  }
+
+  /// 지우는 동안 자판이 바뀌어도, 손가락이 지우기를 벗어나면 반복을 멈춥니다.
+  @MainActor
+  func testDeleteStopsAfterPageChange() {
+    let typing = Typing()
+    let touch = typing.down(.delete)
+    typing.view.page = .number
+    typing.view.layoutIfNeeded()
+    typing.move(touch, to: .space)
+    wait(0.7)
+    XCTAssertEqual(typing.sent, [.delete])
+    typing.up(touch, .space)
+  }
+
+  /// 자판을 바꾼 뒤 새로 그리기 전에 닿은 손가락은 뗄 때 새 자판의 키로 정합니다.
+  @MainActor
+  func testTouchBeforeNewPageIsDrawn() {
+    let typing = Typing()
+    typing.view.page = .number
+    let touch = typing.down(.character("ㅂ"))
+    typing.view.layoutIfNeeded()
+    typing.up(touch, .character("ㅂ"))
+    XCTAssertEqual(typing.sent, [.character("1")])
   }
 
   /// 누른 채 조금 밀린 손가락은 처음 누른 줄을 지키고, 확실히 옮기면 옮긴 키가 입력됩니다.

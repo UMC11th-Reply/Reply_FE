@@ -38,6 +38,8 @@ public final class KeyboardKeysView: UIView {
     /// 손가락을 뗐지만 앞 손가락의 키가 정해지지 않아 기다리는 동안에는 nil입니다.
     var touch: ObjectIdentifier?
     var start = CGPoint.zero
+    /// 손가락이 닿았을 때의 자판입니다.
+    let page: KeyboardPage
     /// 새 화면 기준의 좌표로 키를 정했는지 나타냅니다.
     var settled: Bool
     var key: KeyboardKey?
@@ -166,8 +168,8 @@ public final class KeyboardKeysView: UIView {
       }
       presses.append(
         Press(
-          touch: ObjectIdentifier(touch), start: touch.location(in: self), settled: settled,
-          key: key))
+          touch: ObjectIdentifier(touch), start: touch.location(in: self), page: page,
+          settled: settled, key: key))
       sendWaitingKeys()
       // 이 손가락이나 앞 손가락의 좌표가 확실하지 않으면 바로 동작하는 키도 뗄 때 정합니다.
       if let key, key.actsOnTouchDown, presses.allSatisfy(\.settled),
@@ -268,6 +270,8 @@ public final class KeyboardKeysView: UIView {
   }
 
   private func key(of press: Press, at touch: UITouch) -> KeyboardKey? {
+    // 누르고 있는 동안 앞 손가락의 키가 자판을 바꿨으면 처음 누른 자판의 키를 지킵니다.
+    if !press.sent, press.page != page { return press.key }
     if press.settled, !isSettled(touch.timestamp) { return press.key }
     // 좌표가 확실할 때 누른 키만 지킵니다.
     let key = key(at: touch, held: press.settled ? press.key : nil)
@@ -299,7 +303,7 @@ public final class KeyboardKeysView: UIView {
   /// 이모지 칸에서 고른 이모지도 앞서 누른 키가 정해진 뒤에 입력합니다.
   private func enqueue(_ emoji: Character) {
     onClick()
-    presses.append(Press(touch: nil, settled: true, key: .character(emoji)))
+    presses.append(Press(touch: nil, page: page, settled: true, key: .character(emoji)))
     sendWaitingKeys()
   }
 
