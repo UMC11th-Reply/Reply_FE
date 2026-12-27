@@ -16,7 +16,9 @@ final class KeyboardViewController: UIInputViewController {
             switch self {
             case .main: return 54
             case .review: return 99
-            case .generation(let flow): return flow.showsKeys ? 129 : 270
+            case .generation(let flow):
+                if flow.editing != nil { return 315 }
+                return flow.showsKeys ? 129 : 270
             }
         }
     }
@@ -259,6 +261,12 @@ final class KeyboardViewController: UIInputViewController {
                         self.show(.generation(current))
                     },
                     onInsert: { [weak self] in self?.insertCandidate($0) },
+                    onEdit: { [weak self] action in
+                        guard let self, case .generation(var current) = self.screen,
+                              self.currentDocument == current.document else { return }
+                        current.edit(action)
+                        self.show(.generation(current))
+                    },
                     configureGlobe: globe
                 ).ignoresSafeArea()
                 .overlay(alignment: .bottom) {

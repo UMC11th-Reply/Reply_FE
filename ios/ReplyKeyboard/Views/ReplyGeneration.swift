@@ -1,4 +1,5 @@
 import Foundation
+import ReplyKeyboardUI
 
 enum ReplyTone: String, CaseIterable {
     case polite = "정중하게"
@@ -14,7 +15,7 @@ enum ReplyTone: String, CaseIterable {
     }
 }
 
-/// C102 연동 전까지 별점과 예시 키워드로 목데이터를 선택합니다.
+/// 별점과 예시 키워드로 최초 분류를 정합니다.
 enum ReviewExample {
     case complaint, praise
 
@@ -27,9 +28,9 @@ enum ReviewExample {
         }
     }
 
-    var situation: String { self == .complaint ? "심각한 불만" : "칭찬" }
-    var reason: String { self == .complaint ? "위생" : "맛" }
-    var count: Int { self == .complaint ? 3 : 1 }
+    var classification: ReviewClassification {
+        self == .complaint ? .init(.serious, reason: .hygiene) : .init(.praise, reason: .taste)
+    }
 
     func replies(for tone: ReplyTone) -> [String] {
         switch (self, tone) {
@@ -68,15 +69,39 @@ struct ReplyGeneration {
     }
 
     let document: UUID
-    let example: ReviewExample
+    private let example: ReviewExample
+    var original: ReviewClassification { example.classification }
+    private(set) var classification: ReviewClassification
+    private(set) var editing: ReviewClassification?
+    var candidateCount: Int { classification.situation.isNegative ? 3 : 1 }
     private(set) var tone: ReplyTone
     private(set) var phase: Phase
 
     init(_ example: ReviewExample, tone: ReplyTone, document: UUID) {
         self.document = document
         self.example = example
+        classification = example.classification
         self.tone = tone
         phase = .preparing(tone)
+    }
+
+    enum Edit {
+        case open, change(ReviewClassification), cancel, apply
+    }
+
+    mutating func edit(_ action: Edit) {
+        guard case .results = phase else { return }
+        switch action {
+        case .open: editing = classification
+        case .change(let value):
+            if editing != nil { editing = value }
+        case .cancel: editing = nil
+        case .apply:
+            guard let editing, editing != original else { return }
+            classification = editing
+            self.editing = nil
+            generate(tone)
+        }
     }
 
     mutating func generate(_ tone: ReplyTone) {
@@ -86,16 +111,47 @@ struct ReplyGeneration {
 
     mutating func finish(_ tone: ReplyTone) {
         guard phase == .preparing(tone) else { return }
-        phase = .results(example.replies(for: tone))
+        let replies = classification == original ? example.replies(for: tone) : revisedReplies()
+        phase = .results(replies)
     }
 
     var showsKeys: Bool {
-        if case .results = phase { return example == .praise }
+        if case .results = phase { return editing == nil && candidateCount == 1 }
         return false
     }
 
     func contains(_ reply: String, in document: UUID) -> Bool {
-        guard self.document == document, case .results(let replies) = phase else { return false }
+        guard editing == nil, self.document == document, case .results(let replies) = phase else { return false }
         return replies.contains(reply)
+    }
+}
+
+private extension ReplyGeneration {
+    func revisedReplies() -> [String] {
+        let reasons = classification.orderedReasons.map { $0.rawValue }.joined(separator: "·")
+        let topic = reasons.isEmpty ? "말씀해 주신 내용" : reasons + " 관련 의견"
+        let thanks = tone == .friendly ? "소중한 리뷰 감사해요!" : "소중한 리뷰 감사합니다."
+        let check = tone == .friendly ? "꼼꼼히 확인할게요." : "꼼꼼히 확인하겠습니다."
+        switch classification.situation {
+        case .praise:
+            return [tone == .brief ? "칭찬 감사합니다! 또 찾아주세요." : "\(thanks) \(topic) 덕분에 힘이 납니다. 다음에도 정성껏 준비하겠습니다."]
+        case .request:
+            return [tone == .brief ? "요청하신 내용을 확인하겠습니다." : "\(thanks) \(topic)을 참고해 요청하신 사항을 \(check)"]
+        case .partial, .serious, .abusive:
+            let opening: String
+            switch classification.situation {
+            case .partial: opening = "아쉬운 부분을 알려주셔서 감사합니다."
+            case .serious: opening = "큰 불편을 드려 진심으로 죄송합니다."
+            default: opening = "정확한 안내를 위해 주문 내역 확인이 필요합니다."
+            }
+            if tone == .brief {
+                return [opening, "\(topic)을 확인하겠습니다.", "주문 정보를 알려주시면 확인 후 안내드리겠습니다."]
+            }
+            return [
+                "\(opening) \(topic)을 \(check)",
+                "\(thanks) \(topic)을 담당자와 공유하고 개선할 부분을 살펴보겠습니다.",
+                "\(opening) 가게로 주문 정보를 알려주시면 상황을 확인한 뒤 안내드리겠습니다.",
+            ]
+        }
     }
 }

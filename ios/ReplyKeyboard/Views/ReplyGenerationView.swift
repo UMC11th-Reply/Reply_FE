@@ -7,6 +7,7 @@ struct ReplyGenerationView: View {
     let onTone: (ReplyTone) -> Void
     let onReady: (ReplyTone) -> Void
     let onInsert: (String) -> Void
+    let onEdit: (ReplyGeneration.Edit) -> Void
     let configureGlobe: ((UIButton) -> Void)?
 
     var body: some View {
@@ -20,7 +21,7 @@ struct ReplyGenerationView: View {
                 }.toolbarPadding()
                 VStack(alignment: .leading, spacing: 8) {
                     GeneratingIndicator(tone.progress)
-                    ForEach(0..<flow.example.count, id: \.self) { _ in SkeletonCard() }
+                    ForEach(0..<flow.candidateCount, id: \.self) { _ in SkeletonCard() }
                 }
                 .padding(.top, 6).padding(.horizontal, 11)
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
@@ -31,15 +32,24 @@ struct ReplyGenerationView: View {
                     onReady(tone)
                 }
             case .results(let replies):
-                resultsBar
-                if flow.showsKeys, let reply = replies.first {
-                    ScrollView(showsIndicators: false) {
-                        StrategyCard(reply) { onInsert(reply) }
-                    }
-                    .frame(height: 70)
-                    .padding(.horizontal, 14).padding(.bottom, 8)
+                if let selection = flow.editing {
+                    SituationPicker(
+                        original: flow.original, selection: selection,
+                        update: { onEdit(.change($0)) }, cancel: { onEdit(.cancel) },
+                        apply: { onEdit(.apply) }
+                    )
                 } else {
-                    ReplyCandidates(replies: replies, onInsert: onInsert)
+                    resultsBar
+                    if flow.showsKeys, let reply = replies.first {
+                        ScrollView(showsIndicators: false) {
+                            StrategyCard(reply) { onInsert(reply) }
+                        }
+                        .crispEdges()
+                        .frame(height: 70)
+                        .padding(.horizontal, 14).padding(.bottom, 8)
+                    } else {
+                        ReplyCandidates(replies: replies, onInsert: onInsert)
+                    }
                 }
             }
             if let configureGlobe {
@@ -65,18 +75,19 @@ struct ReplyGenerationView: View {
     }
 
     private var resultsBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             back
-            HStack(spacing: 8) {
-                ContextTag(flow.example.situation, danger: flow.example == .complaint)
-                ContextTag(flow.example.reason)
-                // C102에서 상황 선택 화면을 연결합니다.
-                UnderlinedLink {}.disabled(true)
-            }
-            .buttonStyle(.plain)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Button { onEdit(.open) } label: {
+                        ContextTag(flow.classification.situation.rawValue, danger: flow.classification.situation.isNegative)
+                    }
+                    ForEach(flow.classification.orderedReasons, id: \.self) { reason in
+                        Button { onEdit(.open) } label: { ContextTag(reason.rawValue) }
+                    }
+                }.buttonStyle(.plain).fixedSize()
+            }.crispEdges().frame(height: 36)
+            UnderlinedLink { onEdit(.open) }.fixedSize()
             ToolbarIconButton(.refresh, label: "다시 생성") { onBack() }
         }.toolbarPadding()
     }
