@@ -22,8 +22,8 @@ final class EmojiGridView: UICollectionView {
   /// 첫 칸과 화면 끝 사이의 여백입니다.
   private var edge: CGFloat { compact ? 8 : 7.5 }
   private let sectionGap: CGFloat = 14
-  /// 목록을 툴바 쪽 빈 곳까지 넓히는 길이입니다. 그만큼 줄 간격이 기본 자판에 가까워집니다.
-  static func topOverlap(compact: Bool) -> CGFloat { compact ? 0 : 4 }
+  /// 툴바와 목록 사이의 여백입니다. 첫 줄과 로고 사이를 이모지 줄 사이와 비슷하게 띄웁니다.
+  static func topGap(compact: Bool) -> CGFloat { compact ? 0 : 4 }
   fileprivate var pictureSide: CGFloat { compact ? 40 : EmojiRenderer.size.width }
 
   private let flow = UICollectionViewFlowLayout()

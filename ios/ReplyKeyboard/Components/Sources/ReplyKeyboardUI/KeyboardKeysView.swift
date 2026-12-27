@@ -100,10 +100,9 @@ public final class KeyboardKeysView: UIView {
     updateLayout()
     host.view.frame = frame
     emojiGrid?.compact = compact
-    let overlap = EmojiGridView.topOverlap(compact: compact)
+    let gap = EmojiGridView.topGap(compact: compact)
     emojiGrid?.frame = CGRect(
-      x: frame.minX, y: frame.minY - overlap, width: frame.width, height: layout.touchTop + overlap
-    )
+      x: frame.minX, y: frame.minY + gap, width: frame.width, height: layout.touchTop - gap)
     let keys = layout.rows.flatMap { $0 }
     globe.isHidden = !showsGlobe
     if let key = keys.first(where: { $0.id == .nextKeyboard }) {
