@@ -11,9 +11,10 @@ import 'home_view_model.dart';
 import 'keyboard_banner.dart';
 import 'widgets/home_notice_section.dart';
 import 'widgets/home_usage_cards.dart';
+import 'widgets/notification_sheet.dart';
 import 'widgets/recent_replies_section.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({
     super.key,
     this.onTicket,
@@ -41,7 +42,14 @@ class HomeScreen extends ConsumerWidget {
   final Widget? notificationBadge;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final _usageKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
     final home = ref.watch(homeSummaryProvider);
     // 배너는 부가 안내이므로 조회 중이거나 실패하면 표시하지 않는다.
     final report = ref.watch(reportBannerProvider).value;
@@ -59,9 +67,30 @@ class HomeScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ReplyAppBar.home(
-                onTicket: onTicket ?? pending,
-                onNotification: onNotification ?? pending,
-                notificationBadge: notificationBadge,
+                onTicket: widget.onTicket ?? pending,
+                onNotification:
+                    widget.onNotification ??
+                    () => showNotificationSheet(
+                      context,
+                      onOpenReport: switch (widget.onReport) {
+                        final open? => (month) => open(
+                          YearMonth(month.year, month.month),
+                        ),
+                        null => null,
+                      },
+                      onNoticeEdit: widget.onNoticeEdit,
+                      onShowUsage: () {
+                        final target = _usageKey.currentContext;
+                        if (target != null && target.mounted) {
+                          Scrollable.ensureVisible(
+                            target,
+                            duration: const Duration(milliseconds: 250),
+                          );
+                        }
+                      },
+                    ),
+                notificationBadge:
+                    widget.notificationBadge ?? const NotificationBadge(),
               ),
               const SizedBox(height: 18),
               Text(
@@ -79,16 +108,17 @@ class HomeScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 24),
               HomeUsageCards(
+                key: _usageKey,
                 remaining: home.remaining,
                 refillDate: home.refillDate,
-                onUsage: onUsage ?? pending,
+                onUsage: widget.onUsage ?? pending,
               ),
-              KeyboardBanner(onTap: onKeyboardSetup ?? pending),
+              KeyboardBanner(onTap: widget.onKeyboardSetup ?? pending),
               if (report != null) ...[
                 const SizedBox(height: 24),
                 _ReportBanner(
                   month: report.month,
-                  onTap: () => switch (onReport) {
+                  onTap: () => switch (widget.onReport) {
                     final open? => open(report),
                     null => pending(),
                   },
@@ -107,13 +137,15 @@ class HomeScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(20, 25, 20, 0),
           child: HomeNoticeSection(
             notices: home.notices,
-            onEdit: onNoticeEdit ?? pending,
-            onAdd: onNoticeAdd ?? pending,
+            onEdit: widget.onNoticeEdit ?? pending,
+            onAdd: widget.onNoticeAdd ?? pending,
           ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 21, 20, 0),
-          child: RecentRepliesSection(onGuide: onKeyboardGuide ?? pending),
+          child: RecentRepliesSection(
+            onGuide: widget.onKeyboardGuide ?? pending,
+          ),
         ),
       ],
     );
