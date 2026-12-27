@@ -123,6 +123,7 @@ public struct ConversionStatus: View {
         Text(text.components(separatedBy: .newlines).joined(separator: " "))
           .labelStyle(14, 400).lineLimit(1).fixedSize()
       }
+      .crispEdges()
       .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, 14).padding(.vertical, 8).panel(shadow: 0.10)
     case .loading: message("변환하고 있어요...").panel(.lavender, shadow: 0)
