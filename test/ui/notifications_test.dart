@@ -338,21 +338,82 @@ void main() {
       await open(t);
       expect(t.getSize(sheet).height, closeTo(591, .1));
       expect(t.getTopLeft(sheet).dy, closeTo(253, .1));
+      final handle = find.descendant(
+        of: sheet,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SizedBox && widget.width == 36 && widget.height == 4,
+        ),
+      );
+      final back = find.byTooltip('뒤로가기');
+      expect(handle, findsOneWidget);
+      expect(back, findsNothing);
+      expect(t.getTopLeft(find.text('알림')).dx, closeTo(20, .1));
       expect(t.widget<ReplyButton>(all).onPressed == null, count == 0);
       if (count == 0) expect(find.text('아직 받은 알림이 없어요'), findsOneWidget);
       await drag(t, find.text('알림'), -160);
-      expect(t.getTopLeft(sheet).dy, closeTo(47, .1));
-      expect(t.getTopLeft(find.text('알림')).dy, lessThan(120));
+      expect(t.getTopLeft(sheet).dy, closeTo(0, .1));
+      expect(handle, findsNothing);
+      expect(back.hitTestable(), findsOneWidget);
+      expect(t.getCenter(find.text('알림')), const Offset(195, 75));
+      expect(t.getCenter(back), const Offset(32, 75));
+      expect(t.getTopRight(all).dx, closeTo(378, .1));
+      expect(t.getTopLeft(list).dy, closeTo(103, .1));
+      expect(t.widget<ReplyButton>(all).onPressed == null, count == 0);
+      final surface = t
+          .widgetList<Material>(
+            find.ancestor(of: list, matching: find.byType(Material)),
+          )
+          .first;
+      expect(surface.color, ReplyColors.white);
+      expect(surface.borderRadius, BorderRadius.zero);
+      await tap(t, back);
+      expect(sheet, findsNothing);
+      expect(find.byTooltip('알림').hitTestable(), findsOneWidget);
+      await open(t);
+      expect(t.getSize(sheet).height, closeTo(591, .1));
+      expect(handle, findsOneWidget);
+      expect(back, findsNothing);
+      await drag(t, find.text('알림'), -200);
       await drag(t, list, 230);
       expect(t.getSize(sheet).height, closeTo(591, .1));
+      expect(handle, findsOneWidget);
+      expect(back, findsNothing);
       await drag(t, list, -180);
-      expect(t.getTopLeft(sheet).dy, closeTo(47, .1));
+      expect(t.getTopLeft(sheet).dy, closeTo(0, .1));
       await drag(t, find.text('알림'), 190);
       expect(t.getSize(sheet).height, closeTo(591, .1));
       await drag(t, list, 115);
       expect(sheet, findsNothing);
     });
   }
+
+  testWidgets('목록을 스크롤하고 헤더 드래그로 축소해도 위치와 읽음 상태를 보존한다', (t) async {
+    await launch(
+      t,
+      MockNotificationRepository(List.generate(24, (i) => sample(i))),
+    );
+    await open(t);
+    await drag(t, find.text('알림'), -230);
+    await tap(t, all);
+    await drag(t, list, -140);
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    final pos = t.state<ScrollableState>(scrollable).position;
+    final offset = pos.pixels;
+    expect(offset, greaterThan(0));
+    await drag(t, find.text('알림'), 230);
+    expect(t.getSize(sheet).height, closeTo(591, .1));
+    expect(t.widget<ReplyButton>(all).onPressed, isNull);
+    await drag(t, find.text('알림'), -230);
+    expect(
+      t.state<ScrollableState>(scrollable).position.pixels,
+      closeTo(offset, .1),
+    );
+    expect(find.byTooltip('뒤로가기'), findsOneWidget);
+  });
 
   testWidgets('미완료 드래그는 가까운 높이로 복귀하고 핸들로 닫힌다', (t) async {
     await launch(t, MockNotificationRepository([]));
@@ -361,7 +422,7 @@ void main() {
     await g.moveBy(const Offset(0, -30));
     await g.moveBy(const Offset(0, -45));
     await t.pump(const Duration(milliseconds: 300));
-    expect(t.getSize(sheet).height, inExclusiveRange(591, 797));
+    expect(t.getSize(sheet).height, inExclusiveRange(591, 844));
     await g.up();
     await t.pumpAndSettle();
     expect(t.getSize(sheet).height, closeTo(591, .1));
@@ -382,7 +443,7 @@ void main() {
     expect(find.text('아직 받은 알림이 없어요'), findsOneWidget);
     expect(t.getSize(sheet).height, closeTo(568 * 591 / 844, .1));
     await drag(t, list, -180);
-    expect(t.getTopLeft(sheet).dy, closeTo(47, .1));
+    expect(t.getTopLeft(sheet).dy, closeTo(0, .1));
     expect(t.takeException(), isNull);
   });
 
@@ -821,7 +882,7 @@ void main() {
     expect(edits, 1);
   });
 
-  testWidgets('실제 홈의 배지와 GNB 위 모달, 닫은 뒤 탭·스크롤 보존', (t) async {
+  testWidgets('전체 알림 뒤로가기로 실제 홈에 복귀하고 배지·탭·스크롤 보존', (t) async {
     final hidden = sample(1, at: DateTime.utc(2026, 11, 24, 14, 59, 59));
     final repo = _Repo([sample(0), hidden]);
     await launch(t, repo, realApp: true);
@@ -841,9 +902,9 @@ void main() {
     await drag(t, list, -250);
     expect(scroll.pixels, offset);
     await tap(t, all);
-    await drag(t, find.text('알림'), 250);
-    await t.tapAt(const Offset(10, 120));
-    await t.pumpAndSettle();
+    await tap(t, find.byTooltip('뒤로가기'));
+    expect(sheet, findsNothing);
+    expect(nav.hitTestable(), findsOneWidget);
     expect(t.widget<ReplyBottomNavigation>(nav).selectedTab, ReplyTab.home);
     expect(scroll.pixels, offset);
     expect(t.getSize(find.byType(NotificationBadge)), Size.zero);
@@ -872,6 +933,15 @@ void main() {
         await open(t);
         expect(t.getSize(sheet).height, closeTo(size.height * 591 / 844, .1));
         await drag(t, find.text('알림'), -240);
+        expect(t.getCenter(find.text('알림')).dx, closeTo(size.width / 2, .1));
+        expect(
+          t.getTopLeft(find.byTooltip('뒤로가기')).dy,
+          greaterThanOrEqualTo(47),
+        );
+        expect(
+          t.getTopRight(find.text('알림')).dx,
+          lessThan(t.getTopLeft(all).dx),
+        );
         final header = t.getTopLeft(find.text('알림'));
         final scrollable = find.descendant(
           of: list,
@@ -895,7 +965,7 @@ void main() {
           lessThanOrEqualTo(size.height - 34 + .1),
         );
         await drag(t, list, 80);
-        expect(t.getTopLeft(sheet).dy, closeTo(47, .1));
+        expect(t.getTopLeft(sheet).dy, closeTo(0, .1));
         pos.jumpTo(0);
         await t.pumpAndSettle();
         await drag(t, list, 215);

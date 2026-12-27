@@ -1,6 +1,6 @@
 # D108 인앱 알림 API 및 ERD 협의안
 
-[FE #19](https://github.com/UMC11th-Reply/Reply_FE/issues/19) · [화면설계서](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=13-13535) · [알림 있음](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=13-12687) · [알림 없음](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=13-12919)
+[FE #19](https://github.com/UMC11th-Reply/Reply_FE/issues/19) · [화면설계서](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=13-13535) · [알림 있음](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=13-12687) · [알림 없음](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=634-15482) · [전체 확장](https://www.figma.com/design/we8sGq1l2dR8IE7SFskhvs/Reply-UI-?node-id=634-15860)
 
 현재는 합성 데이터만 사용한다. 같은 앱 세션에서 시트를 다시 열어도 읽음이 유지되며 재시작 시 초기화된다. OS 푸시와 G103 설정은 제외한다.
 
@@ -9,7 +9,7 @@
 - 한국 시간(KST) 기준으로 지난달 같은 날짜의 00시부터 현재 시각까지 표시한다. 지난달에 같은 날짜가 없으면 지난달 말일 00시를 포함한다. 3월 31일 기준으로 평년에는 2월 28일, 윤년에는 2월 29일부터 표시한다.
 - 7일은 그룹을 나누는 기준이다. 전체 목록을 최신순으로 정렬하고 항목이 없는 그룹은 제목도 숨긴다. 조회에 성공하고 표시할 항목이 하나도 없을 때만 빈 상태를 표시한다.
 - 표시 기간을 지난 기록은 저장소에서 삭제하지 않는다. 오래된 알림도 개별 읽음과 대상 이동을 지원한다.
-- 알림 유무와 관계없이 화면 높이의 `591/844`로 열고 상단 안전 영역까지 확장한다. 핸들과 헤더를 고정하고 목록만 스크롤한다.
+- 알림 유무와 관계없이 화면 높이의 `591/844`로 열고 전체 화면까지 확장한다. 전체 화면은 상태 표시줄까지 흰 배경을 채우고 안전 영역 아래에 뒤로가기와 가운데 제목, 모두 읽음을 표시한다. 헤더를 고정하고 목록만 스크롤한다. 전체 화면에서 뒤로가기를 누르면 시트를 닫고 홈으로 돌아간다. 헤더나 목록 맨 위에서 아래로 드래그하면 기본 높이로 축소한다.
 
 ## 최근 7일과 읽음 처리
 

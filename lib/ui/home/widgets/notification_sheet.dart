@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/models/app_notification.dart';
 import '../../core/reply_buttons.dart';
 import '../../core/reply_feedback.dart';
+import '../../core/reply_icon.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/notification_view_model.dart';
 import 'notification_item.dart';
@@ -43,14 +44,18 @@ Future<void> showNotificationSheet(
     item = await showModalBottomSheet<AppNotification>(
       context: context,
       useRootNavigator: true,
-      useSafeArea: true,
+      useSafeArea: false,
       isScrollControlled: true,
       enableDrag: false,
       showDragHandle: false,
       backgroundColor: Colors.transparent,
       barrierColor: const Color(0x73000000),
       elevation: 0,
-      builder: (_) => const NotificationSheet(),
+      // 모달이 제거한 상단 여백을 복원하고 배경은 상태 표시줄까지 그린다.
+      builder: (context) => MediaQuery.fromView(
+        view: View.of(context),
+        child: const NotificationSheet(),
+      ),
     );
   } finally {
     _openSheets.remove(navigator);
@@ -164,11 +169,11 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
         ),
       ],
     ];
-    final height = MediaQuery.sizeOf(context).height;
+    final top = MediaQuery.paddingOf(context).top;
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxHeight = constraints.maxHeight;
-        final base = (height * _heightRatio / maxHeight).clamp(0.0, 1.0);
+        const base = _heightRatio;
         return DraggableScrollableSheet(
           controller: _controller,
           initialChildSize: base,
@@ -182,43 +187,72 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
               _startedAtBase = _controller.size <= base + .001;
               _pull = 0;
             },
-            child: Material(
-              color: ReplyColors.white,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  _draggableHeader(base, maxHeight, allowAll),
-                  if (_failed)
-                    Semantics(
-                      liveRegion: true,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          '읽음 처리에 실패했어요. 다시 눌러 주세요.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  Expanded(
-                    child: NotificationListener<OverscrollNotification>(
-                      onNotification: _overscroll,
-                      child: CustomScrollView(
-                        controller: scroll,
-                        physics: const ClampingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        slivers: slivers,
-                      ),
+            child: _surface(maxHeight, top, allowAll, [
+              if (_failed)
+                Semantics(
+                  liveRegion: true,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text(
+                      '읽음 처리에 실패했어요. 다시 눌러 주세요.',
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                ],
+                ),
+              Expanded(
+                child: NotificationListener<OverscrollNotification>(
+                  onNotification: _overscroll,
+                  child: CustomScrollView(
+                    controller: scroll,
+                    physics: const ClampingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    slivers: slivers,
+                  ),
+                ),
               ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  // 드래그 중 헤더와 배경만 갱신하고 목록과 스크롤 위치는 유지한다.
+  Widget _surface(
+    double maxHeight,
+    double top,
+    bool allowAll,
+    List<Widget> content,
+  ) {
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final progress =
+            ((bounds.maxHeight / maxHeight - _heightRatio) / (1 - _heightRatio))
+                .clamp(0.0, 1.0);
+        return Material(
+          color: ReplyColors.white,
+          animationDuration: Duration.zero,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(24 * (1 - progress)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Column(
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(top: top * progress),
+                  child: _draggableHeader(
+                    _heightRatio,
+                    maxHeight,
+                    allowAll,
+                    progress,
+                  ),
+                ),
+                ...content,
+              ],
             ),
           ),
         );
@@ -235,25 +269,33 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
     return false;
   }
 
-  Widget _draggableHeader(double base, double maxHeight, bool allowAll) =>
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragUpdate: (details) {
-          final dy = details.delta.dy;
-          final next = (_controller.size - dy / maxHeight).clamp(base, 1.0);
-          _pull = next == base ? _pull + dy : 0;
-          _controller.jumpTo(next);
-        },
-        onVerticalDragEnd: (d) => _snap(base, d.primaryVelocity ?? 0),
-        onVerticalDragCancel: () {
-          if (_controller.isAttached &&
-              _controller.size > base &&
-              _controller.size < 1) {
-            _snap(base, 0);
-          }
-        },
-        child: _Header(onReadAll: allowAll ? _read : null),
-      );
+  Widget _draggableHeader(
+    double base,
+    double maxHeight,
+    bool allowAll,
+    double progress,
+  ) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onVerticalDragUpdate: (details) {
+      final dy = details.delta.dy;
+      final next = (_controller.size - dy / maxHeight).clamp(base, 1.0);
+      _pull = next == base ? _pull + dy : 0;
+      _controller.jumpTo(next);
+    },
+    onVerticalDragEnd: (d) => _snap(base, d.primaryVelocity ?? 0),
+    onVerticalDragCancel: () {
+      if (_controller.isAttached &&
+          _controller.size > base &&
+          _controller.size < 1) {
+        _snap(base, 0);
+      }
+    },
+    child: _Header(
+      progress: progress,
+      onBack: _dismiss,
+      onReadAll: allowAll ? _read : null,
+    ),
+  );
 
   Widget _status(AsyncValue<List<AppNotification>> data) => SliverFillRemaining(
     hasScrollBody: false,
@@ -314,50 +356,92 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.onReadAll});
+  const _Header({
+    required this.progress,
+    required this.onBack,
+    required this.onReadAll,
+  });
+  final double progress;
+  final VoidCallback onBack;
   final VoidCallback? onReadAll;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      const SizedBox(
-        height: 20,
-        child: Padding(
-          padding: EdgeInsets.only(top: 4),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: ReplyColors.gray200,
-                borderRadius: BorderRadius.all(Radius.circular(2)),
+  Widget build(BuildContext context) {
+    final collapsed = 1 - progress;
+    return Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        if (collapsed > 0)
+          Positioned(
+            top: 10,
+            child: Opacity(
+              opacity: collapsed,
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  color: ReplyColors.gray200,
+                  borderRadius: BorderRadius.all(Radius.circular(2)),
+                ),
+                child: SizedBox(width: 36, height: 4),
               ),
-              child: SizedBox(width: 36, height: 4),
             ),
           ),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '알림',
-                style: ReplyTextStyles.bodyLBold.copyWith(
-                  color: ReplyColors.black,
+        Padding(
+          padding: EdgeInsets.only(
+            top: 30 * collapsed + 8 * progress,
+            bottom: 12 * collapsed + 8 * progress,
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (progress > .5)
+                Positioned(
+                  left: 12,
+                  child: IgnorePointer(
+                    ignoring: progress < 1,
+                    child: Opacity(
+                      opacity: 2 * progress - 1,
+                      child: IconButton(
+                        tooltip: '뒤로가기',
+                        onPressed: onBack,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(40),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: const ReplyIcon(ReplyGlyph.back),
+                      ),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20 * collapsed),
+                child: Align(
+                  heightFactor: 1,
+                  alignment: Alignment(-collapsed, 0),
+                  child: Text(
+                    '알림',
+                    style: TextStyle.lerp(
+                      ReplyTextStyles.bodyLBold,
+                      ReplyTextStyles.bodyMLBold,
+                      progress,
+                    )!.copyWith(color: ReplyColors.black),
+                  ),
                 ),
               ),
-            ),
-            Flexible(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: ReplyButton.text(label: '모두 읽음', onPressed: onReadAll),
+              Padding(
+                padding: EdgeInsets.only(right: 20 * collapsed + 12 * progress),
+                child: Align(
+                  heightFactor: 1,
+                  alignment: Alignment.centerRight,
+                  child: ReplyButton.text(label: '모두 읽음', onPressed: onReadAll),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _Empty extends StatelessWidget {
