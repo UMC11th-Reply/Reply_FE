@@ -4,7 +4,8 @@ import UIKit
 
 final class KeyboardViewController: UIInputViewController {
     private enum Screen {
-        case main, phrases, review
+        case main, review
+        case phrases(UUID?)
         case generation(ReplyGeneration)
 
         var showsKeys: Bool {
@@ -94,6 +95,7 @@ final class KeyboardViewController: UIInputViewController {
     private var readTimer: Timer?
     private var pendingRestore: (document: UUID, cursor: DraftCursor)?
     private var restoreTimer: Timer?
+    private var phraseAfterRestore: String?
     private var conversion = PoliteConversion()
     private var conversionHeight: CGFloat = 54
     private var screen = Screen.main
@@ -392,13 +394,20 @@ final class KeyboardViewController: UIInputViewController {
     private func openPhrases() {
         finishComposition()
         clearNotice()
-        show(.phrases)
+        show(.phrases(currentDocument))
     }
 
     private func insertPhrase(_ phrase: String) {
-        guard case .phrases = screen else { return }
+        guard case .phrases(let document) = screen else { return }
         returnToMain()
-        insert(phrase)
+        // 목록을 연 뒤 입력창이 바뀌었으면 넣지 않습니다.
+        guard currentDocument == document else { return }
+        if pendingRestore == nil {
+            insert(phrase)
+        } else {
+            // 정중 변환이 옮긴 커서가 제자리로 돌아온 뒤에 넣습니다.
+            phraseAfterRestore = phrase
+        }
     }
 
     private func startGeneration(_ name: String) {
@@ -521,6 +530,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func press(_ key: KeyboardKey, repeats: Int) {
         if draftRead != nil || conversion.phase != .idle { returnToMain() }
+        insertWaitingPhrase()
         clearCursorRestore()
         switch key {
         case .character(let character): type(character)
@@ -693,6 +703,7 @@ extension KeyboardViewController {
     private func readConversionDraft(replacingWith result: String? = nil) {
         guard draftRead == nil, let document = currentDocument,
               textDocumentProxy.isSecureTextEntry != true else { return }
+        insertWaitingPhrase()
         clearCursorRestore()
         finishComposition()
         clearNotice()
@@ -804,14 +815,22 @@ extension KeyboardViewController {
         case .arrived: offset = restore.cursor.requestedOffset
         case .changed: offset = 0
         }
+        let phrase = phraseAfterRestore
         clearCursorRestore()
         if offset != 0 { proxy.adjustTextPosition(byCharacterOffset: -offset) }
+        if let phrase { insert(phrase) }
+    }
+
+    /// 커서 복귀를 기다리는 문구가 있으면 다음 입력보다 먼저 넣습니다.
+    private func insertWaitingPhrase() {
+        if phraseAfterRestore != nil { restoreCursorIfReady(finalCheck: true) }
     }
 
     private func clearCursorRestore() {
         restoreTimer?.invalidate()
         restoreTimer = nil
         pendingRestore = nil
+        phraseAfterRestore = nil
     }
 
     private func finishDraftRead(_ draft: ConversionDraft, replacingWith result: String?) {
