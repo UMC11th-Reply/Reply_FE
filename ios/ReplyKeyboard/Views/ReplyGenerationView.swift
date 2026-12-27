@@ -7,7 +7,7 @@ struct ReplyGenerationView: View {
     let onTone: (ReplyTone) -> Void
     let onReady: (ReplyTone) -> Void
     let onInsert: (String) -> Void
-    let onGlobe: (() -> Void)?
+    let configureGlobe: ((UIButton) -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,7 +23,7 @@ struct ReplyGenerationView: View {
                     ForEach(0..<flow.example.count, id: \.self) { _ in SkeletonCard() }
                 }
                 .padding(.top, 6).padding(.horizontal, 11)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
                 .task(id: tone) {
                     do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { return }
@@ -42,8 +42,9 @@ struct ReplyGenerationView: View {
                     ReplyCandidates(replies: replies, onInsert: onInsert)
                 }
             }
-            if let onGlobe {
-                NextKeyboardButton(action: onGlobe)
+            if let configureGlobe {
+                InputModeButton(configure: configureGlobe)
+                    .frame(width: 40, height: 40)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -80,6 +81,21 @@ struct ReplyGenerationView: View {
         }.toolbarPadding()
     }
 
+}
+
+private struct InputModeButton: UIViewRepresentable {
+    let configure: (UIButton) -> Void
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "globe"), for: .normal)
+        button.tintColor = .label
+        button.accessibilityLabel = "다음 키보드"
+        configure(button)
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {}
 }
 
 extension View {

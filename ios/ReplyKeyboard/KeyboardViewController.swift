@@ -25,11 +25,8 @@ final class KeyboardViewController: UIInputViewController {
     private struct Draft {
         let document: UUID
         let review: String
-        let example: ReviewExample
-        let resumed: Bool
         let rating: Int?
         let flow: ReplyGeneration?
-        let context: Int
     }
 
     private static var draft: Draft?
@@ -37,7 +34,6 @@ final class KeyboardViewController: UIInputViewController {
     private static var expiry: Timer?
     private var visible = false
     private var activeDocument: UUID?
-    private var resumedExample: ReviewExample?
 
     private func rememberDraft() {
         guard visible, let document = activeDocument, currentDocument == document else { return }
@@ -52,11 +48,7 @@ final class KeyboardViewController: UIInputViewController {
         case .review: flow = nil
         case .generation(let current): flow = current
         }
-        Self.draft = Draft(
-            document: document, review: review,
-            example: resumedExample ?? ReviewExample(review: review, rating: rating),
-            resumed: resumedExample != nil, rating: rating, flow: flow, context: contextSignature()
-        )
+        Self.draft = Draft(document: document, review: review, rating: rating, flow: flow)
     }
 
     private func scheduleDraftExpiry() {
@@ -68,18 +60,6 @@ final class KeyboardViewController: UIInputViewController {
                 Self.expiry = nil
             }
         }
-    }
-
-    private func contextSignature() -> Int {
-        let proxy = textDocumentProxy
-        var hash = Hasher()
-        hash.combine(proxy.documentContextBeforeInput)
-        hash.combine(proxy.documentContextAfterInput)
-        hash.combine(proxy.selectedText)
-        hash.combine(proxy.keyboardType)
-        hash.combine(proxy.returnKeyType)
-        hash.combine(proxy.textContentType)
-        return hash.finalize()
     }
 
     private let keys = KeyboardKeysView()
@@ -126,28 +106,20 @@ final class KeyboardViewController: UIInputViewController {
 
     private func restoreDraft() {
         guard let document = currentDocument else { return }
-        let fresh = activeDocument == nil
         activeDocument = document
         // 확장이 일시 중지되면 타이머 콜백보다 복원 요청이 먼저 올 수 있습니다.
         if let expiry = Self.expiry, expiry.fireDate <= Date() {
             Self.draft = nil
         }
-        guard let draft = Self.draft, textDocumentProxy.isSecureTextEntry != true else {
-            returnToMain()
-            return
-        }
-        let sameDocument = draft.document == document
-        // 문서 ID가 교체된 경우 원문을 전달하지 않고 목데이터만 복원합니다.
-        guard sameDocument || (fresh && draft.context == contextSignature()) else {
+        // 빈 입력창은 주변 텍스트로 구분할 수 없어 같은 문서에만 복원합니다.
+        guard let draft = Self.draft, draft.document == document,
+              textDocumentProxy.isSecureTextEntry != true else {
             returnToMain()
             return
         }
         rating = draft.rating
-        review = sameDocument || draft.review.isEmpty ? draft.review : "이전 리뷰"
-        resumedExample = (!sameDocument || draft.resumed) && !review.isEmpty ? draft.example : nil
-        if let saved = draft.flow {
-            var flow = ReplyGeneration(saved.example, tone: saved.tone, document: document)
-            if case .results = saved.phase { flow.finish(saved.tone) }
+        review = draft.review
+        if let flow = draft.flow {
             show(.generation(flow))
         } else {
             show(.review)
@@ -197,9 +169,13 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: 화면
 
+    private func configureGlobe(_ button: UIButton) {
+        button.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+    }
+
     private func setUpKeys() {
         keys.onKey = { [weak self] key, repeats in self?.press(key, repeats: repeats) }
-        keys.globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        configureGlobe(keys.globe)
         // 누른 글자를 크게 보여 주는 말풍선이 툴바 위에 그려지도록 툴바보다 나중에 추가합니다.
         keys.frame = view.bounds
         keys.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -266,8 +242,8 @@ final class KeyboardViewController: UIInputViewController {
                 ).ignoresSafeArea()
             )
         case .generation(let flow):
-            let globe: (() -> Void)? = !flow.showsKeys && needsInputModeSwitchKey
-                ? { [weak self] in self?.advanceToNextInputMode() } : nil
+            let globe: ((UIButton) -> Void)? = !flow.showsKeys && needsInputModeSwitchKey
+                ? { [weak self] button in self?.configureGlobe(button) } : nil
             toolbar.rootView = AnyView(
                 ReplyGenerationView(
                     flow: flow,
@@ -283,7 +259,7 @@ final class KeyboardViewController: UIInputViewController {
                         self.show(.generation(current))
                     },
                     onInsert: { [weak self] in self?.insertCandidate($0) },
-                    onGlobe: globe
+                    configureGlobe: globe
                 ).ignoresSafeArea()
                 .overlay(alignment: .bottom) {
                     if let notice {
@@ -301,7 +277,7 @@ final class KeyboardViewController: UIInputViewController {
         finishComposition()
         clearNotice()
         showPage(.korean)
-        let example = resumedExample ?? ReviewExample(review: review, rating: rating)
+        let example = ReviewExample(review: review, rating: rating)
         show(.generation(ReplyGeneration(example, tone: tone, document: document)))
     }
 
@@ -318,7 +294,6 @@ final class KeyboardViewController: UIInputViewController {
         keys.cancelPresses()
         keys.shifted = false
         showPage(.korean)
-        resumedExample = nil
         review = ""
         rating = nil
         clearNotice()
@@ -361,7 +336,6 @@ final class KeyboardViewController: UIInputViewController {
             showNotice("리뷰 내용을 복사해 주세요")
             return
         }
-        resumedExample = nil
         review = String(text.prefix(1000))
         rememberDraft()
         clearNotice()
@@ -381,7 +355,6 @@ final class KeyboardViewController: UIInputViewController {
             rootView: RatingPicker(
                 rating: rating,
                 onSelect: { [weak self] value in
-                    if value != nil { self?.resumedExample = nil }
                     self?.rating = value
                     self?.rememberDraft()
                     self?.closeRatingPicker()
