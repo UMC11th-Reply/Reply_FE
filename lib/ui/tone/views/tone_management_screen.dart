@@ -8,7 +8,6 @@ import 'package:reply/domain/models/reply_tone.dart';
 import '../../core/reply_buttons.dart';
 import '../../core/reply_feedback.dart';
 import '../../core/reply_inputs.dart';
-import '../../core/reply_keyboard.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/tone_view_model.dart';
@@ -88,191 +87,178 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
     final hint = ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600);
     return Scaffold(
       backgroundColor: ReplyColors.background,
-      body: DismissKeyboardOnTap(
-        child: SafeArea(
-          child: Column(
-            children: [
-              ReplyTopBar(
-                title: '말투 관리',
-                onBack: widget.onBack ?? () => Navigator.of(context).maybePop(),
-              ),
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    NotificationListener<ScrollMetricsNotification>(
-                      onNotification: (event) {
-                        if (event.depth == 0 && _adding && _focus.hasFocus) {
-                          _showEditor();
-                        }
-                        return false;
-                      },
-                      child: SingleChildScrollView(
-                        controller: _scroll,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                28,
-                                20,
-                                28,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                spacing: 4,
-                                children: [
-                                  const ReplySectionTitle(title: '기본 말투'),
-                                  Text('AI가 답글을 만들 때 이 말투로 써요.', style: hint),
-                                  const SizedBox.shrink(),
-                                  for (final tone in ReplyTone.values)
-                                    _ToneOption(
-                                      tone: tone,
-                                      selected: state.selected == tone,
-                                      available:
-                                          tone != ReplyTone.personal ||
-                                          state.personalAvailable,
-                                      onTap: () => ref
-                                          .read(toneViewModelProvider.notifier)
-                                          .select(tone),
-                                    ),
-                                ],
-                              ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            ReplyTopBar(
+              title: '말투 관리',
+              onBack: widget.onBack ?? () => Navigator.of(context).maybePop(),
+            ),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  NotificationListener<ScrollMetricsNotification>(
+                    onNotification: (event) {
+                      if (event.depth == 0 && _adding && _focus.hasFocus) {
+                        _showEditor();
+                      }
+                      return false;
+                    },
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 4,
+                              children: [
+                                const ReplySectionTitle(title: '기본 말투'),
+                                Text('AI가 답글을 만들 때 이 말투로 써요.', style: hint),
+                                const SizedBox.shrink(),
+                                for (final tone in ReplyTone.values)
+                                  _ToneOption(
+                                    tone: tone,
+                                    selected: state.selected == tone,
+                                    available:
+                                        tone != ReplyTone.personal ||
+                                        state.personalAvailable,
+                                    onTap: () => ref
+                                        .read(toneViewModelProvider.notifier)
+                                        .select(tone),
+                                  ),
+                              ],
                             ),
-                            const ColoredBox(
-                              color: ReplyColors.gray100,
-                              child: SizedBox(height: 13),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                28,
-                                20,
-                                32,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const ReplySectionTitle(title: '내 말투 학습'),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '기존에 생성했던 AI 답글을 바탕으로\n사장님의 말투를 적용할 수 있어요.',
-                                    style: hint,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  MergeSemantics(
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 20,
-                                        vertical: 18,
-                                      ),
-                                      decoration: const BoxDecoration(
-                                        color: ReplyColors.white,
-                                        borderRadius: ReplyRadius.r18,
-                                      ),
-                                      child: Row(
-                                        spacing: 16,
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              spacing: 4,
-                                              children: [
-                                                const Text(
-                                                  '채택한 답글 반영하기',
-                                                  style:
-                                                      ReplyTextStyles.bodyMBold,
-                                                ),
-                                                Text(
-                                                  '내가 채택한 AI 답글의 말투와 표현을\n새로 만드는 답글에도 반영해요',
-                                                  style: hint,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          CupertinoSwitch(
-                                            value: state.reflect,
-                                            activeTrackColor:
-                                                ReplyColors.main500,
-                                            inactiveTrackColor:
-                                                ReplyColors.gray200,
-                                            onChanged: _toggle,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  Text(
-                                    '직접 추가하기',
-                                    style: ReplyTextStyles.bodySBold.copyWith(
-                                      color: ReplyColors.gray800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  for (final reply in replies)
-                                    Container(
-                                      width: double.infinity,
-                                      margin: const EdgeInsets.only(bottom: 8),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 14,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: ReplyColors.white,
-                                        borderRadius: ReplyRadius.r14,
-                                        border: Border.all(
-                                          color: ReplyColors.gray200,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        reply,
-                                        style: ReplyTextStyles.bodyM,
-                                      ),
-                                    ),
-                                  if (_adding)
-                                    _editor()
-                                  else
-                                    ReplyButton.pill(
-                                      label: '+ 답글 추가',
-                                      type: ReplyPillType.gray,
-                                      onPressed: _start,
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    IgnorePointer(
-                      child: Align(
-                        alignment: const Alignment(0, 0.25),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            switchInCurve: Curves.easeOut,
-                            switchOutCurve: Curves.easeIn,
-                            child: _notice == null
-                                ? null
-                                : const SizedBox(
-                                    width: 282,
-                                    child: ReplyToast(
-                                      message: '아래 내 말투 학습에서 답글을 직접 추가하거나 스위치를 켜야 학습돼요',
-                                    ),
-                                  ),
                           ),
+                          const ColoredBox(
+                            color: ReplyColors.gray100,
+                            child: SizedBox(height: 13),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const ReplySectionTitle(title: '내 말투 학습'),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '기존에 생성했던 AI 답글을 바탕으로\n사장님의 말투를 적용할 수 있어요.',
+                                  style: hint,
+                                ),
+                                const SizedBox(height: 16),
+                                MergeSemantics(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 20,
+                                      vertical: 18,
+                                    ),
+                                    decoration: const BoxDecoration(
+                                      color: ReplyColors.white,
+                                      borderRadius: ReplyRadius.r18,
+                                    ),
+                                    child: Row(
+                                      spacing: 16,
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            spacing: 4,
+                                            children: [
+                                              const Text(
+                                                '채택한 답글 반영하기',
+                                                style:
+                                                    ReplyTextStyles.bodyMBold,
+                                              ),
+                                              Text(
+                                                '내가 채택한 AI 답글의 말투와 표현을\n새로 만드는 답글에도 반영해요',
+                                                style: hint,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        CupertinoSwitch(
+                                          value: state.reflect,
+                                          activeTrackColor: ReplyColors.main500,
+                                          inactiveTrackColor:
+                                              ReplyColors.gray200,
+                                          onChanged: _toggle,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                                Text(
+                                  '직접 추가하기',
+                                  style: ReplyTextStyles.bodySBold.copyWith(
+                                    color: ReplyColors.gray800,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                for (final reply in replies)
+                                  Container(
+                                    width: double.infinity,
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 14,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: ReplyColors.white,
+                                      borderRadius: ReplyRadius.r14,
+                                      border: Border.all(
+                                        color: ReplyColors.gray200,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      reply,
+                                      style: ReplyTextStyles.bodyM,
+                                    ),
+                                  ),
+                                if (_adding)
+                                  _editor()
+                                else
+                                  ReplyButton.pill(
+                                    label: '+ 답글 추가',
+                                    type: ReplyPillType.gray,
+                                    onPressed: _start,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  IgnorePointer(
+                    child: Align(
+                      alignment: const Alignment(0, 0.25),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOut,
+                          switchOutCurve: Curves.easeIn,
+                          child: _notice == null
+                              ? null
+                              : const SizedBox(
+                                  width: 282,
+                                  child: ReplyToast(
+                                    message: '아래 내 말투 학습에서 답글을 직접 추가하거나 스위치를 켜야 학습돼요',
+                                  ),
+                                ),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -17,6 +17,8 @@ double formBottomInset(BuildContext context) {
 }
 
 /// 입력칸이나 누를 수 있는 버튼이 아닌 곳을 누르면 키보드를 내린다.
+///
+/// 앱 전체를 한 번 감싸므로 화면마다 따로 넣지 않는다.
 class DismissKeyboardOnTap extends StatelessWidget {
   const DismissKeyboardOnTap({super.key, required this.child});
   final Widget child;
@@ -25,7 +27,11 @@ class DismissKeyboardOnTap extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     excludeFromSemantics: true,
-    onTap: FocusScope.of(context).unfocus,
+    onTap: () {
+      final focus = FocusManager.instance.primaryFocus;
+      // 입력 중이 아니면 화면 자체가 포커스를 갖고 있어 그대로 둔다.
+      if (focus is! FocusScopeNode) focus?.unfocus();
+    },
     child: child,
   );
 }

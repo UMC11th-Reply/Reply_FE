@@ -34,25 +34,23 @@ class NoticeScaffold extends StatelessWidget {
     final bottomInset = formBottomInset(context);
     return Scaffold(
       backgroundColor: ReplyColors.background,
-      body: DismissKeyboardOnTap(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              ReplyTopBar(title: title, onBack: onBack),
-              Expanded(child: body),
-              if (bottom case final bottom?)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    ReplySpacing.s20,
-                    ReplySpacing.s12,
-                    ReplySpacing.s20,
-                    bottomInset,
-                  ),
-                  child: SizedBox(width: double.infinity, child: bottom),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            ReplyTopBar(title: title, onBack: onBack),
+            Expanded(child: body),
+            if (bottom case final bottom?)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  ReplySpacing.s20,
+                  ReplySpacing.s12,
+                  ReplySpacing.s20,
+                  bottomInset,
                 ),
-            ],
-          ),
+                child: SizedBox(width: double.infinity, child: bottom),
+              ),
+          ],
         ),
       ),
     );

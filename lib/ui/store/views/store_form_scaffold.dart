@@ -76,57 +76,55 @@ class StoreFormScaffold<T> extends StatelessWidget {
       },
       child: Scaffold(
         backgroundColor: ReplyColors.background,
-        body: DismissKeyboardOnTap(
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                ReplyTopBar(title: title, onBack: () => _back(context)),
-                Expanded(
-                  child: switch (draft) {
-                    AsyncValue(:final value?) => SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        ReplySpacing.s20,
-                        ReplySpacing.s16,
-                        ReplySpacing.s20,
-                        ReplySpacing.s24,
-                      ),
-                      child: StoreFormLock(
-                        locked: value.isSaving,
-                        child: builder(context, value.value),
-                      ),
-                    ),
-                    AsyncError(isLoading: false) => _LoadFailure(
-                      onRetry: onRetry,
-                    ),
-                    _ => const Center(
-                      child: CircularProgressIndicator(
-                        color: ReplyColors.main500,
-                        semanticsLabel: '불러오는 중',
-                      ),
-                    ),
-                  },
-                ),
-                if (value != null)
-                  StoreFormBottom(
-                    color: ReplyColors.white,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              ReplyTopBar(title: title, onBack: () => _back(context)),
+              Expanded(
+                child: switch (draft) {
+                  AsyncValue(:final value?) => SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(
                       ReplySpacing.s20,
-                      ReplySpacing.s12,
+                      ReplySpacing.s16,
                       ReplySpacing.s20,
-                      0,
+                      ReplySpacing.s24,
                     ),
-                    bottomInset: formBottomInset(context),
-                    saveFailed: value.saveFailed,
-                    children: [
-                      ReplyButton.primary(
-                        label: '저장',
-                        onPressed: value.canSave ? () => _save(context) : null,
-                      ),
-                    ],
+                    child: StoreFormLock(
+                      locked: value.isSaving,
+                      child: builder(context, value.value),
+                    ),
                   ),
-              ],
-            ),
+                  AsyncError(isLoading: false) => _LoadFailure(
+                    onRetry: onRetry,
+                  ),
+                  _ => const Center(
+                    child: CircularProgressIndicator(
+                      color: ReplyColors.main500,
+                      semanticsLabel: '불러오는 중',
+                    ),
+                  ),
+                },
+              ),
+              if (value != null)
+                StoreFormBottom(
+                  color: ReplyColors.white,
+                  padding: const EdgeInsets.fromLTRB(
+                    ReplySpacing.s20,
+                    ReplySpacing.s12,
+                    ReplySpacing.s20,
+                    0,
+                  ),
+                  bottomInset: formBottomInset(context),
+                  saveFailed: value.saveFailed,
+                  children: [
+                    ReplyButton.primary(
+                      label: '저장',
+                      onPressed: value.canSave ? () => _save(context) : null,
+                    ),
+                  ],
+                ),
+            ],
           ),
         ),
       ),
