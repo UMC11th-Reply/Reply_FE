@@ -27,7 +27,7 @@ final class KeyboardViewController: UIInputViewController {
         let review: String
         let rating: Int?
         let flow: ReplyGeneration?
-        let context: Int
+        var context: Int
     }
 
     private static var draft: Draft?
@@ -63,6 +63,13 @@ final class KeyboardViewController: UIInputViewController {
                 Self.expiry = nil
             }
         }
+    }
+
+    /// 글을 고친 뒤에도 같은 입력창으로 알아볼 수 있게 앞뒤 글을 다시 기억합니다.
+    private func updateDraftContext() {
+        guard visible, Self.draftOwner === self, let document = Self.draft?.document,
+              document == activeDocument, document == currentDocument else { return }
+        Self.draft?.context = contextSignature()
     }
 
     private func contextSignature() -> Int {
@@ -186,6 +193,7 @@ final class KeyboardViewController: UIInputViewController {
                 returnToMain()
             }
         }
+        updateDraftContext()
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
@@ -430,6 +438,7 @@ final class KeyboardViewController: UIInputViewController {
         case .nextKeyboard: advanceToNextInputMode()
         case .category: break // 자판이 이모지 목록을 옮깁니다.
         }
+        updateDraftContext()
     }
 
     private func showPage(_ page: KeyboardPage) {
@@ -445,6 +454,11 @@ final class KeyboardViewController: UIInputViewController {
             typedOnPage = true
             // iOS 기본 자판처럼 작은따옴표를 넣으면 한글로 돌아갑니다.
             if key == "'" { showPage(.korean) }
+            return
+        }
+        // 한글로 돌아가기 전에 누른 숫자나 기호는 조합하지 않고 그대로 넣습니다.
+        guard HangulComposer.accepts(key) else {
+            insert(String(key))
             return
         }
         let proxy = textDocumentProxy

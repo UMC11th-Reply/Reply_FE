@@ -44,6 +44,11 @@ final class HangulComposerTests: XCTestCase {
     ])
   }
 
+  func testAcceptsOnlyHangul() {
+    for key in "ㄱㄲㅎㅏㅒㅣ" { XCTAssertTrue(HangulComposer.accepts(key), String(key)) }
+    for key in "1'.a😀 " { XCTAssertFalse(HangulComposer.accepts(key), String(key)) }
+  }
+
   func testDelete() {
     check([
       ("ㄷㅏㄹㄱ<", "달"), ("ㄱㅗㅏ<", "고"), ("ㄱㅏㄴ<<<", ""), ("ㄱㅏㄴㅏ<<<", ""), ("ㄱㅏㄴㅏ<ㅣ", "가니"),
