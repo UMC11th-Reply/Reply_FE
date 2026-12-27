@@ -27,7 +27,6 @@ final class KeyboardViewController: UIInputViewController {
         let review: String
         let rating: Int?
         let flow: ReplyGeneration?
-        var context: Int
     }
 
     private static var draft: Draft?
@@ -35,6 +34,11 @@ final class KeyboardViewController: UIInputViewController {
     private static var expiry: Timer?
     private var visible = false
     private var activeDocument: UUID?
+
+    private var showsDraft: Bool {
+        if case .main = screen { return false }
+        return true
+    }
 
     private func rememberDraft() {
         guard visible, let document = activeDocument, currentDocument == document else { return }
@@ -49,9 +53,7 @@ final class KeyboardViewController: UIInputViewController {
         case .review: flow = nil
         case .generation(let current): flow = current
         }
-        Self.draft = Draft(
-            document: document, review: review, rating: rating, flow: flow, context: contextSignature()
-        )
+        Self.draft = Draft(document: document, review: review, rating: rating, flow: flow)
     }
 
     private func scheduleDraftExpiry() {
@@ -63,25 +65,6 @@ final class KeyboardViewController: UIInputViewController {
                 Self.expiry = nil
             }
         }
-    }
-
-    /// 글을 고친 뒤에도 같은 입력창으로 알아볼 수 있게 앞뒤 글을 다시 기억합니다.
-    private func updateDraftContext() {
-        guard visible, Self.draftOwner === self, let document = Self.draft?.document,
-              document == activeDocument, document == currentDocument else { return }
-        Self.draft?.context = contextSignature()
-    }
-
-    private func contextSignature() -> Int {
-        let proxy = textDocumentProxy
-        var hash = Hasher()
-        hash.combine(proxy.documentContextBeforeInput)
-        hash.combine(proxy.documentContextAfterInput)
-        hash.combine(proxy.selectedText)
-        hash.combine(proxy.keyboardType)
-        hash.combine(proxy.returnKeyType)
-        hash.combine(proxy.textContentType)
-        return hash.finalize()
     }
 
     private let keys = KeyboardKeysView()
@@ -131,24 +114,27 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func restoreDraft() {
-        guard let document = currentDocument else { return }
+        guard let document = currentDocument else {
+            // 어느 입력창인지 모르는 동안에는 이전 리뷰와 답글을 보여 주지 않습니다. 확인되면 다시 시도합니다.
+            activeDocument = nil
+            returnToMain()
+            return
+        }
         activeDocument = document
         // 확장이 일시 중지되면 타이머 콜백보다 복원 요청이 먼저 올 수 있습니다.
         if let expiry = Self.expiry, expiry.fireDate <= Date() {
             Self.draft = nil
         }
-        // 키보드를 내렸다 올리면 같은 입력창이어도 문서 ID가 바뀔 수 있어, 앞뒤 글과 입력창 설정이 같으면 이어서 보여 줍니다.
-        guard let draft = Self.draft, textDocumentProxy.isSecureTextEntry != true,
-              draft.document == document || draft.context == contextSignature() else {
+        guard let draft = Self.draft,
+              DraftRestore.allows(
+                saved: draft.document, current: document, secure: textDocumentProxy.isSecureTextEntry == true
+              ) else {
             returnToMain()
             return
         }
         rating = draft.rating
         review = draft.review
-        if let saved = draft.flow {
-            // 답글은 지금 문서에만 넣을 수 있어 새 문서 ID로 다시 만듭니다.
-            var flow = ReplyGeneration(saved.example, tone: saved.tone, document: document)
-            if case .results = saved.phase { flow.finish(saved.tone) }
+        if let flow = draft.flow {
             show(.generation(flow))
         } else {
             show(.review)
@@ -157,7 +143,26 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if activeDocument == nil { restoreDraft() }
+        checkDocument()
+    }
+
+    /// 입력창이 바뀌었거나 알 수 없게 되면 이전 리뷰와 답글을 숨깁니다.
+    private func checkDocument() {
+        if visible, let document = currentDocument {
+            if activeDocument == nil {
+                restoreDraft()
+            } else if activeDocument != document {
+                activeDocument = document
+                returnToMain()
+            } else if showsDraft, textDocumentProxy.isSecureTextEntry == true {
+                returnToMain()
+            }
+        } else if visible, activeDocument != nil, showsDraft {
+            // 키보드가 열린 채 입력창을 알 수 없게 되면 내린 것처럼 숨기고, 30초 안에 같은 문서로 돌아오면 복원합니다.
+            scheduleDraftExpiry()
+            activeDocument = nil
+            returnToMain()
+        }
     }
 
     override func viewWillLayoutSubviews() {
@@ -185,15 +190,7 @@ final class KeyboardViewController: UIInputViewController {
     // Raise the 0.5s threshold if a slow host splits syllables on a device.
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        if visible, let document = currentDocument {
-            if activeDocument == nil {
-                restoreDraft()
-            } else if activeDocument != document {
-                activeDocument = document
-                returnToMain()
-            }
-        }
-        updateDraftContext()
+        checkDocument()
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
@@ -438,7 +435,6 @@ final class KeyboardViewController: UIInputViewController {
         case .nextKeyboard: advanceToNextInputMode()
         case .category: break // 자판이 이모지 목록을 옮깁니다.
         }
-        updateDraftContext()
     }
 
     private func showPage(_ page: KeyboardPage) {
