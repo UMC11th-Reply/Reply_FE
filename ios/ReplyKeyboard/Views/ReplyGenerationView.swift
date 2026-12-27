@@ -8,6 +8,7 @@ struct ReplyGenerationView: View {
     let onReady: (ReplyTone) -> Void
     let onInsert: (String) -> Void
     let configureGlobe: ((UIButton) -> Void)?
+    var onNoticeHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,12 +35,20 @@ struct ReplyGenerationView: View {
                 resultsBar
                 if flow.showsKeys, let reply = replies.first {
                     ScrollView(showsIndicators: false) {
-                        StrategyCard(reply) { onInsert(reply) }
+                        StrategyCard(reply, showsNotice: !flow.notices.isEmpty) { onInsert(reply) }
+                            .background(
+                                GeometryReader { proxy in
+                                    if !flow.notices.isEmpty {
+                                        Color.clear
+                                            .onAppear { onNoticeHeight(proxy.size.height) }
+                                            .onChange(of: proxy.size.height, perform: onNoticeHeight)
+                                    }
+                                })
+                            .padding(.horizontal, 14)
                     }
-                    .frame(height: 70)
-                    .padding(.horizontal, 14).padding(.bottom, 8)
+                    .crispEdges().padding(.bottom, 8)
                 } else {
-                    ReplyCandidates(replies: replies, onInsert: onInsert)
+                    ReplyCandidates(replies: replies, showsNotice: !flow.notices.isEmpty, onInsert: onInsert)
                 }
             }
             if let configureGlobe {
@@ -106,6 +115,7 @@ extension View {
 
 private struct ReplyCandidates: View {
     let replies: [String]
+    let showsNotice: Bool
     let onInsert: (String) -> Void
     @Namespace private var list
     @State private var content = CGRect.zero
@@ -115,7 +125,7 @@ private struct ReplyCandidates: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 8) {
                     ForEach(replies.indices, id: \.self) { index in
-                        StrategyCard(replies[index]) { onInsert(replies[index]) }
+                        StrategyCard(replies[index], showsNotice: showsNotice) { onInsert(replies[index]) }
                     }
                 }.padding(.leading, 16).padding(.trailing, 18).padding(.vertical, 6)
                     .background(

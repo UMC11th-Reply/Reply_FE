@@ -18,11 +18,15 @@ public struct PhraseCard: View {
 public struct StrategyCard: View {
   let text: String
   let warning: String?
+  let showsNotice: Bool
   let action: () -> Void
 
-  public init(_ text: String, warning: String? = nil, action: @escaping () -> Void) {
+  public init(
+    _ text: String, warning: String? = nil, showsNotice: Bool = false, action: @escaping () -> Void
+  ) {
     self.text = text
     self.warning = warning
+    self.showsNotice = showsNotice
     self.action = action
   }
 
@@ -32,6 +36,9 @@ public struct StrategyCard: View {
         Text(text).labelStyle(15)
         if let warning, !warning.isEmpty {
           Text(warning).labelStyle(12, 600, Color(rgb: 0xF59E0B))
+        }
+        if showsNotice {
+          Text("공지 포함").labelStyle(12, 600, .violet)
         }
       }.frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14).padding(.vertical, 12).panel()
