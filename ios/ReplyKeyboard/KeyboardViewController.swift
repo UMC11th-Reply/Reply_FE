@@ -583,7 +583,7 @@ extension KeyboardViewController {
         )
         if input.hasSelection || !input.after.isEmpty || tail.isEmpty {
             returnToMain()
-            showNotice(input.warning ?? "답글창에 먼저 써 주세요")
+            showNotice(input.warning ?? ConversionDraft.emptyNotice)
             return
         }
         draftRead = DraftRead(document: document, result: result)

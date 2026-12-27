@@ -2,6 +2,8 @@ import Foundation
 
 /// 변환 요청과 결과를 적용하는 시점에만 비교합니다. 입력 내용은 저장하지 않습니다.
 struct ConversionDraft: Equatable {
+    static let emptyNotice = "답글을 먼저 입력한 뒤 변환해주세요"
+
     let document: UUID
     let before: String
     let after: String
@@ -12,7 +14,7 @@ struct ConversionDraft: Equatable {
             return "커서를 답글 끝에 놓아 주세요"
         }
         if before.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "답글창에 먼저 써 주세요"
+            return Self.emptyNotice
         }
         return nil
     }
