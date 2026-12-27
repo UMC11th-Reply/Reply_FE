@@ -27,6 +27,7 @@ final class KeyboardViewController: UIInputViewController {
         let review: String
         let rating: Int?
         let flow: ReplyGeneration?
+        let context: Int
     }
 
     private static var draft: Draft?
@@ -48,7 +49,9 @@ final class KeyboardViewController: UIInputViewController {
         case .review: flow = nil
         case .generation(let current): flow = current
         }
-        Self.draft = Draft(document: document, review: review, rating: rating, flow: flow)
+        Self.draft = Draft(
+            document: document, review: review, rating: rating, flow: flow, context: contextSignature()
+        )
     }
 
     private func scheduleDraftExpiry() {
@@ -60,6 +63,18 @@ final class KeyboardViewController: UIInputViewController {
                 Self.expiry = nil
             }
         }
+    }
+
+    private func contextSignature() -> Int {
+        let proxy = textDocumentProxy
+        var hash = Hasher()
+        hash.combine(proxy.documentContextBeforeInput)
+        hash.combine(proxy.documentContextAfterInput)
+        hash.combine(proxy.selectedText)
+        hash.combine(proxy.keyboardType)
+        hash.combine(proxy.returnKeyType)
+        hash.combine(proxy.textContentType)
+        return hash.finalize()
     }
 
     private let keys = KeyboardKeysView()
@@ -115,15 +130,18 @@ final class KeyboardViewController: UIInputViewController {
         if let expiry = Self.expiry, expiry.fireDate <= Date() {
             Self.draft = nil
         }
-        // 빈 입력창은 주변 텍스트로 구분할 수 없어 같은 문서에만 복원합니다.
-        guard let draft = Self.draft, draft.document == document,
-              textDocumentProxy.isSecureTextEntry != true else {
+        // 키보드를 내렸다 올리면 같은 입력창이어도 문서 ID가 바뀔 수 있어, 앞뒤 글과 입력창 설정이 같으면 이어서 보여 줍니다.
+        guard let draft = Self.draft, textDocumentProxy.isSecureTextEntry != true,
+              draft.document == document || draft.context == contextSignature() else {
             returnToMain()
             return
         }
         rating = draft.rating
         review = draft.review
-        if let flow = draft.flow {
+        if let saved = draft.flow {
+            // 답글은 지금 문서에만 넣을 수 있어 새 문서 ID로 다시 만듭니다.
+            var flow = ReplyGeneration(saved.example, tone: saved.tone, document: document)
+            if case .results = saved.phase { flow.finish(saved.tone) }
             show(.generation(flow))
         } else {
             show(.review)
