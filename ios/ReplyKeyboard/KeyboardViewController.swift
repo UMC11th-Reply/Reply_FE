@@ -4,17 +4,20 @@ import UIKit
 
 final class KeyboardViewController: UIInputViewController {
     private enum Screen {
-        case main, review
+        case main, phrases, review
         case generation(ReplyGeneration)
 
         var showsKeys: Bool {
-            if case .generation(let flow) = self { return flow.showsKeys }
-            return true
+            switch self {
+            case .main, .review: return true
+            case .phrases: return false
+            case .generation(let flow): return flow.showsKeys
+            }
         }
 
         var toolbarHeight: CGFloat {
             switch self {
-            case .main: return 42
+            case .main, .phrases: return 42
             case .review: return 87
             case .generation(let flow):
                 if flow.editing != nil { return 315 }
@@ -38,8 +41,11 @@ final class KeyboardViewController: UIInputViewController {
     private var activeDocument: UUID?
 
     private var showsDraft: Bool {
-        if case .main = screen { return draftRead != nil || conversion.phase != .idle }
-        return true
+        switch screen {
+        case .main: return draftRead != nil || conversion.phase != .idle
+        case .phrases: return false
+        case .review, .generation: return true
+        }
     }
 
     private func rememberDraft() {
@@ -49,7 +55,7 @@ final class KeyboardViewController: UIInputViewController {
         Self.draftOwner = self
         let flow: ReplyGeneration?
         switch screen {
-        case .main:
+        case .main, .phrases:
             Self.draft = nil
             return
         case .review: flow = nil
@@ -258,11 +264,13 @@ final class KeyboardViewController: UIInputViewController {
         let expanded = conversion.longResult != nil
         let showsKeys = screen.showsKeys && !expanded
         keys.isHidden = !showsKeys
-        let barHeight = conversion.phase == .idle
+        let globeHeight: CGFloat = !showsKeys && needsInputModeSwitchKey ? 40 : 0
+        var barHeight = conversion.phase == .idle
             ? screen.toolbarHeight + noticeCardExtraHeight
             : conversionHeight + (expanded ? 220 : 0)
         let keysHeight = showsKeys ? keys.keysHeight : 0
-        let globeHeight: CGFloat = !showsKeys && needsInputModeSwitchKey ? 40 : 0
+        // 기본 문구는 지구본 줄까지 자판 자리에 넣어, 열고 닫아도 키보드 높이가 바뀌지 않습니다.
+        if case .phrases = screen { barHeight += keys.keysHeight - globeHeight }
         toolbarHeight?.constant = barHeight + globeHeight
         toolbarBottom?.constant = -keysHeight
         height?.constant = barHeight + globeHeight + keysHeight
@@ -311,8 +319,20 @@ final class KeyboardViewController: UIInputViewController {
                 MainToolbar(
                     notice: notice,
                     onGenerate: { [weak self] in self?.show(.review) },
+                    onPhrases: { [weak self] in self?.openPhrases() },
                     onConvert: { [weak self] in self?.startConversion() },
                     onNotice: { [weak self] in self?.showNotice($0) }
+                ).ignoresSafeArea()
+            )
+        case .phrases:
+            toolbar.rootView = AnyView(
+                PhraseListView(
+                    categories: PhraseCategory.examples, notice: notice,
+                    onBack: { [weak self] in self?.returnToMain() },
+                    onInsert: { [weak self] in self?.insertPhrase($0) },
+                    onNotice: { [weak self] in self?.showNotice($0) },
+                    configureGlobe: needsInputModeSwitchKey
+                        ? { [weak self] button in self?.configureGlobe(button) } : nil
                 ).ignoresSafeArea()
             )
         case .review:
@@ -367,6 +387,18 @@ final class KeyboardViewController: UIInputViewController {
                 }
             )
         }
+    }
+
+    private func openPhrases() {
+        finishComposition()
+        clearNotice()
+        show(.phrases)
+    }
+
+    private func insertPhrase(_ phrase: String) {
+        guard case .phrases = screen else { return }
+        returnToMain()
+        insert(phrase)
     }
 
     private func startGeneration(_ name: String) {

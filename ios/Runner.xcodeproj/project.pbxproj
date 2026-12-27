@@ -11,6 +11,7 @@
 		29D75ADCF2035FBAEC61EB77 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10639719943055B337CA99A /* KeyboardViewController.swift */; };
 		AC1100000000000000000003 /* PoliteConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1100000000000000000001 /* PoliteConversion.swift */; };
 		AC1100000000000000000004 /* PoliteConversionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1100000000000000000002 /* PoliteConversionView.swift */; };
+		AC1070000000000000000002 /* PhraseListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1070000000000000000001 /* PhraseListView.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
@@ -91,6 +92,7 @@
 		C10639719943055B337CA99A /* KeyboardViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		AC1100000000000000000001 /* PoliteConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/PoliteConversion.swift; sourceTree = "<group>"; };
 		AC1100000000000000000002 /* PoliteConversionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/PoliteConversionView.swift; sourceTree = "<group>"; };
+		AC1070000000000000000001 /* PhraseListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/PhraseListView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -130,6 +132,7 @@
 				C10639719943055B337CA99A /* KeyboardViewController.swift */,
 				AC1100000000000000000001 /* PoliteConversion.swift */,
 				AC1100000000000000000002 /* PoliteConversionView.swift */,
+				AC1070000000000000000001 /* PhraseListView.swift */,
 			);
 			name = ReplyKeyboard;
 			path = ReplyKeyboard;
@@ -365,6 +368,7 @@
 				29D75ADCF2035FBAEC61EB77 /* KeyboardViewController.swift in Sources */,
 				AC1100000000000000000003 /* PoliteConversion.swift in Sources */,
 				AC1100000000000000000004 /* PoliteConversionView.swift in Sources */,
+				AC1070000000000000000002 /* PhraseListView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

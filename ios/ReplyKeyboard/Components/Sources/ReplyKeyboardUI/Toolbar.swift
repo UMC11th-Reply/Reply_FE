@@ -37,15 +37,17 @@ public struct ToolbarIconButton: View {
 public struct MainToolbar: View {
   let notice: String?
   let onGenerate: () -> Void
+  let onPhrases: (() -> Void)?
   let onConvert: (() -> Void)?
   let onNotice: (String) -> Void
 
   public init(
-    notice: String?, onGenerate: @escaping () -> Void, onConvert: (() -> Void)? = nil,
-    onNotice: @escaping (String) -> Void
+    notice: String?, onGenerate: @escaping () -> Void, onPhrases: (() -> Void)? = nil,
+    onConvert: (() -> Void)? = nil, onNotice: @escaping (String) -> Void
   ) {
     self.notice = notice
     self.onGenerate = onGenerate
+    self.onPhrases = onPhrases
     self.onConvert = onConvert
     self.onNotice = onNotice
   }
@@ -56,7 +58,8 @@ public struct MainToolbar: View {
         .accessibilityLabel("Reply")
       Spacer(minLength: 0)
       ToolbarIconButton(.generate, label: "답글 자동 생성", action: onGenerate)
-      ToolbarIconButton(.phrases, label: "기본 문구", unavailable: "준비 중") {
+      ToolbarIconButton(.phrases, label: "기본 문구", unavailable: onPhrases == nil ? "준비 중" : nil) {
+        if let onPhrases { onPhrases(); return }
         onNotice("기본 문구는 준비 중이에요")
       }
       ToolbarIconButton(.polish, label: "AI 정중 변환", unavailable: onConvert == nil ? "준비 중" : nil) {
@@ -69,11 +72,11 @@ public struct MainToolbar: View {
 }
 
 /// 툴바 아래쪽에 잠깐 보이는 안내입니다. 뒤쪽 버튼과 자판 입력을 막지 않습니다.
-struct NoticeToast: View {
+public struct NoticeToast: View {
   let message: String?
-  init(_ message: String?) { self.message = message }
+  public init(_ message: String?) { self.message = message }
 
-  var body: some View {
+  public var body: some View {
     if let message {
       Text(message).lineLimit(2).labelStyle(14, 500, .white).multilineTextAlignment(.center)
         .padding(.horizontal, 18).padding(.vertical, 8)
