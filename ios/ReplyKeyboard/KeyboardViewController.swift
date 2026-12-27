@@ -14,9 +14,9 @@ final class KeyboardViewController: UIInputViewController {
 
         var toolbarHeight: CGFloat {
             switch self {
-            case .main: return 54
-            case .review: return 99
-            case .generation(let flow): return flow.showsKeys ? 129 : 270
+            case .main: return 42
+            case .review: return 87
+            case .generation(let flow): return flow.showsKeys ? 125 : 270
             }
         }
     }
@@ -34,6 +34,11 @@ final class KeyboardViewController: UIInputViewController {
     private static var expiry: Timer?
     private var visible = false
     private var activeDocument: UUID?
+
+    private var showsDraft: Bool {
+        if case .main = screen { return draftRead != nil || conversion.phase != .idle }
+        return true
+    }
 
     private func rememberDraft() {
         guard visible, let document = activeDocument, currentDocument == document else { return }
@@ -96,6 +101,10 @@ final class KeyboardViewController: UIInputViewController {
     private var lastEdit = Date.distantPast
     private var typedOnPage = false
 
+    override func loadView() {
+        inputView = ClickingInputView(frame: .zero, inputViewStyle: .keyboard)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear // 시스템 키보드 배경과 이어지게 합니다.
@@ -120,15 +129,21 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func restoreDraft() {
-        guard let document = currentDocument else { return }
+        guard let document = currentDocument else {
+            // 어느 입력창인지 모르는 동안에는 이전 리뷰와 답글을 보여 주지 않습니다. 확인되면 다시 시도합니다.
+            activeDocument = nil
+            returnToMain()
+            return
+        }
         activeDocument = document
         // 확장이 일시 중지되면 타이머 콜백보다 복원 요청이 먼저 올 수 있습니다.
         if let expiry = Self.expiry, expiry.fireDate <= Date() {
             Self.draft = nil
         }
-        // 빈 입력창은 주변 텍스트로 구분할 수 없어 같은 문서에만 복원합니다.
-        guard let draft = Self.draft, draft.document == document,
-              textDocumentProxy.isSecureTextEntry != true else {
+        guard let draft = Self.draft,
+              DraftRestore.allows(
+                saved: draft.document, current: document, secure: textDocumentProxy.isSecureTextEntry == true
+              ) else {
             returnToMain()
             return
         }
@@ -143,7 +158,26 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if activeDocument == nil { restoreDraft() }
+        checkDocument()
+    }
+
+    /// 입력창이 바뀌었거나 알 수 없게 되면 이전 리뷰와 답글을 숨깁니다.
+    private func checkDocument() {
+        if visible, let document = currentDocument {
+            if activeDocument == nil {
+                restoreDraft()
+            } else if activeDocument != document {
+                activeDocument = document
+                returnToMain()
+            } else if showsDraft, textDocumentProxy.isSecureTextEntry == true {
+                returnToMain()
+            }
+        } else if visible, activeDocument != nil, showsDraft {
+            // 키보드가 열린 채 입력창을 알 수 없게 되면 내린 것처럼 숨기고, 30초 안에 같은 문서로 돌아오면 복원합니다.
+            scheduleDraftExpiry()
+            activeDocument = nil
+            returnToMain()
+        }
     }
 
     override func viewWillLayoutSubviews() {
@@ -173,16 +207,9 @@ final class KeyboardViewController: UIInputViewController {
     // Raise the 0.5s threshold if a slow host splits syllables on a device.
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        checkDocument()
         if pendingRestore != nil { restoreCursorIfReady() }
         if draftRead != nil { continueDraftRead(); return }
-        if visible, let document = currentDocument {
-            if activeDocument == nil {
-                restoreDraft()
-            } else if activeDocument != document {
-                activeDocument = document
-                returnToMain()
-            }
-        }
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
@@ -194,6 +221,10 @@ final class KeyboardViewController: UIInputViewController {
 
     private func setUpKeys() {
         keys.onKey = { [weak self] key, repeats in self?.press(key, repeats: repeats) }
+        // 클릭음은 전체 접근을 허용한 키보드만 낼 수 있습니다. 소리를 끈 설정은 시스템이 알아서 따릅니다.
+        keys.onClick = { [weak self] in
+            if self?.hasFullAccess == true { UIDevice.current.playInputClick() }
+        }
         configureGlobe(keys.globe)
         // 누른 글자를 크게 보여 주는 말풍선이 툴바 위에 그려지도록 툴바보다 나중에 추가합니다.
         keys.frame = view.bounds
@@ -413,6 +444,8 @@ final class KeyboardViewController: UIInputViewController {
 
     private func showRatingPicker() {
         guard ratingPicker == nil else { return }
+        // 지우기를 누른 채 창을 열어도 창 뒤에서 계속 지우지 않습니다.
+        keys.cancelPresses()
         let picker = UIHostingController(
             rootView: RatingPicker(
                 rating: rating,
@@ -479,6 +512,13 @@ final class KeyboardViewController: UIInputViewController {
         guard keys.page == .korean else {
             insert(String(key))
             typedOnPage = true
+            // iOS 기본 자판처럼 작은따옴표를 넣으면 한글로 돌아갑니다.
+            if key == "'" { showPage(.korean) }
+            return
+        }
+        // 한글로 돌아가기 전에 누른 숫자나 기호는 조합하지 않고 그대로 넣습니다.
+        guard HangulComposer.accepts(key) else {
+            insert(String(key))
             return
         }
         let proxy = textDocumentProxy
@@ -546,6 +586,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 }
 
+/// 시스템 키보드 클릭음을 낼 수 있는 입력 화면입니다.
+private final class ClickingInputView: UIInputView, UIInputViewAudioFeedback {
+    var enableInputClicksWhenVisible: Bool { true }
+}
+
 /// 별점 창을 화면 전체에 덮습니다. 창이 열려 있어도 자판의 지구본으로는 키보드를 바꿀 수 있습니다.
 private final class RatingPickerOverlay: UIView {
     private let globe: UIView
@@ -606,7 +651,8 @@ extension KeyboardViewController {
 
     // iOS가 커서 바로 앞 문장만 반환할 수 있어 변환 요청과 적용 시점에만 앞부분을 확인합니다.
     private func readConversionDraft(replacingWith result: String? = nil) {
-        guard draftRead == nil, let document = currentDocument else { return }
+        guard draftRead == nil, let document = currentDocument,
+              textDocumentProxy.isSecureTextEntry != true else { return }
         clearCursorRestore()
         finishComposition()
         clearNotice()
@@ -634,7 +680,8 @@ extension KeyboardViewController {
     private func continueDraftRead() {
         guard var read = draftRead else { return }
         let proxy = textDocumentProxy
-        guard currentDocument == read.document, (proxy.selectedText ?? "").isEmpty else {
+        guard currentDocument == read.document, proxy.isSecureTextEntry != true,
+              (proxy.selectedText ?? "").isEmpty else {
             clearDraftRead()
             returnToMain()
             return
@@ -702,7 +749,8 @@ extension KeyboardViewController {
     private func restoreCursorIfReady(finalCheck: Bool = false) {
         guard let restore = pendingRestore else { return }
         let proxy = textDocumentProxy
-        guard currentDocument == restore.document, (proxy.selectedText ?? "").isEmpty else {
+        guard currentDocument == restore.document, proxy.isSecureTextEntry != true,
+              (proxy.selectedText ?? "").isEmpty else {
             clearCursorRestore()
             return
         }

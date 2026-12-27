@@ -109,7 +109,7 @@ struct InputModeButton: UIViewRepresentable {
 
 extension View {
     fileprivate func toolbarPadding() -> some View {
-        padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 6)
+        padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 6)
     }
 }
 

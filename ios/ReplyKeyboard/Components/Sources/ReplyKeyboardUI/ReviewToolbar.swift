@@ -36,8 +36,8 @@ public struct ReviewToolbar: View {
         ForEach(["정중하게", "친근하게", "짧게"], id: \.self) { tone in
           CategoryTab(tone) { onTone(tone) }
         }
-      }.disabled(review.isEmpty || picking).padding(.top, 1).padding(.bottom, 3)
-    }.padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 6)
+      }.disabled(review.isEmpty || picking).padding(.top, 1)
+    }.padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 1)
       .overlay(alignment: .bottom) { NoticeToast(notice) }
   }
 }
@@ -47,7 +47,7 @@ public struct RatingPicker: View {
   let rating: Int?
   let onSelect: (Int?) -> Void
   let onClose: () -> Void
-  private let top: CGFloat = 51
+  private let top: CGFloat = 47
 
   public init(rating: Int?, onSelect: @escaping (Int?) -> Void, onClose: @escaping () -> Void) {
     self.rating = rating
@@ -64,7 +64,8 @@ public struct RatingPicker: View {
           .accessibilityAddTraits(.isButton).accessibilityAction(.default, onClose)
         // 가로 방향에서는 키보드가 낮아 초기화 버튼까지 보이도록 줄 높이를 줄입니다.
         StarDropdown(
-          rating: rating, rowHeight: min(36, max(20, (area.size.height - top - 67) / 5)), onSelect: onSelect
+          rating: rating, rowHeight: min(36, max(20, (area.size.height - top - 67) / 5)),
+          onSelect: onSelect
         ).padding(.top, top).padding(.trailing, 9)
       }
     }
