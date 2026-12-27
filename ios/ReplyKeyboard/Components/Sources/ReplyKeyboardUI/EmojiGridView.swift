@@ -172,7 +172,8 @@ extension EmojiGridView: UICollectionViewDataSource, UICollectionViewDelegateFlo
   }
 
   func collectionView(
-    _ collectionView: UICollectionView, layout: UICollectionViewLayout, insetForSectionAt section: Int
+    _ collectionView: UICollectionView, layout: UICollectionViewLayout,
+    insetForSectionAt section: Int
   ) -> UIEdgeInsets {
     let last = section == sections.count - 1
     return UIEdgeInsets(
@@ -223,9 +224,9 @@ final class EmojiCell: UICollectionViewCell {
     let center = CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY)
     picture.bounds.size = CGSize(width: side, height: side)
     picture.center = center
-    highlight.bounds.size = CGSize(width: side * 0.975, height: side * 0.81)
+    highlight.bounds.size = CGSize(width: side * 0.85, height: side * 1.03)
     highlight.center = center
-    highlight.layer.cornerRadius = side / 4
+    highlight.layer.cornerRadius = side * 0.2
   }
 
   func show(_ emoji: Character, image: UIImage) {

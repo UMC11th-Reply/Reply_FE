@@ -13,11 +13,11 @@ final class KeyboardTests: XCTestCase {
       XCTAssertEqual(size.height, height, accuracy: 1, line: line)
       XCTAssertLessThanOrEqual(size.width, width + 1, line: line)
     }
-    check(KoreanKeys(), width: 320, height: 220)
-    check(KoreanKeys(compact: true), width: 700, height: 160)
+    check(KoreanKeys(width: 393), width: 393, height: 232)
+    check(KoreanKeys(width: 702, compact: true), width: 702, height: 172)
     for notice in [nil, "AI 정중 변환은 준비 중이에요"] {
       check(
-        MainToolbar(notice: notice, onGenerate: {}, onNotice: { _ in }), width: 320, height: 54)
+        MainToolbar(notice: notice, onGenerate: {}, onNotice: { _ in }), width: 320, height: 42)
     }
     check(StarDropdown(rating: nil) { _ in }, width: 56, height: 243)
     check(StarDropdown(rating: nil, rowHeight: 28) { _ in }, width: 56, height: 203)
@@ -39,7 +39,7 @@ final class KeyboardTests: XCTestCase {
           onBack: {}, onPaste: {}, onRating: {}, onTone: { _ in })
         let size = UIHostingController(rootView: toolbar)
           .sizeThatFits(in: CGSize(width: width, height: 900))
-        XCTAssertEqual(size.height, 99, accuracy: 1)
+        XCTAssertEqual(size.height, 87, accuracy: 1)
         XCTAssertLessThanOrEqual(size.width, width)
       }
     }
@@ -73,37 +73,140 @@ final class KeyboardTests: XCTestCase {
 
   private func layout(
     _ page: KeyboardPage = .korean, shifted: Bool = false, globe: Bool = false,
-    compact: Bool = false, width: CGFloat = 370
+    compact: Bool = false, width: CGFloat = 393
   ) -> KeyLayout {
-    KeyLayout(page: page, shifted: shifted, globe: globe, compact: compact, width: width)
+    KeyLayout(
+      page: page, shifted: shifted, screen: .init(width: width, compact: compact, globe: globe))
   }
 
-  /// Figma 109:15126의 위치와 크기입니다. Figma는 정수로 반올림되어 있어 1pt까지 허용합니다.
-  func testKeysMatchFigma() {
-    let rows = layout().rows
-    func check(_ row: Int, _ key: Int, _ x: CGFloat, _ width: CGFloat, line: UInt = #line) {
-      let frame = rows[row][key].frame
-      XCTAssertEqual(frame.minX, x, accuracy: 1, line: line)
-      XCTAssertEqual(frame.width, width, accuracy: 1.5, line: line)
-      XCTAssertEqual(frame.minY, [8, 62, 116, 170][row], line: line)
-      XCTAssertEqual(frame.height, 42, line: line)
+  /// iOS 27 기본 한국어 자판에서 잰 자리입니다. 값은 확장 화면의 왼쪽 위를 기준으로 합니다.
+  func testKeysMatchSystemKeyboard() {
+    func check(
+      _ layout: KeyLayout, _ row: Int, y: CGFloat, height: CGFloat,
+      _ edges: [Int: (CGFloat, CGFloat)],
+      line: UInt = #line
+    ) {
+      for (key, (left, right)) in edges {
+        let frame = layout.rows[row][key].frame
+        XCTAssertEqual(frame.minX, left, accuracy: 0.5, line: line)
+        XCTAssertEqual(frame.maxX, right, accuracy: 0.5, line: line)
+        XCTAssertEqual(frame.minY, y, accuracy: 0.001, line: line)
+        XCTAssertEqual(frame.height, height, line: line)
+      }
     }
-    check(0, 0, 3, 31)
-    check(0, 9, 336, 31)
-    check(1, 0, 22.5, 31)
-    check(1, 8, 316.5, 31)
-    check(2, 0, 3, 44)
-    check(2, 1, 61, 30)
-    check(2, 7, 278, 30)
-    check(2, 8, 323, 44)
-    check(3, 0, 3, 42)
-    check(3, 1, 51, 43)
-    check(3, 2, 100, 170)
-    check(3, 3, 276, 91)
+    // iPhone 15 Pro. 첫 줄은 기본 자판(576)과 같습니다. 기본 자판의 맨 아랫줄은 781까지 내려가지만 확장 화면은 777에서
+    // 끝납니다. 모자란 4pt는 줄 간격(11 → 10.33)과 아랫줄 키(43 → 41)에서 절반씩 줄입니다.
+    let regular = layout()
+    XCTAssertEqual(regular.screen.height, 232)
+    XCTAssertEqual(regular.rows[3].map(\.labelHeight), [43, 43, nil, 43])
+    XCTAssertEqual(
+      regular.rows[3][0].frame.maxY, regular.screen.height, accuracy: 0.001, "아랫줄이 확장 화면 안에 있습니다")
+    check(regular, 0, y: 31, height: 43, [0: (6.7, 39.3), 9: (354, 386.7)])
+    check(regular, 1, y: 84 + 1 / 3, height: 43, [0: (25.7, 58.3), 8: (334.7, 367.3)])
+    check(
+      regular, 2, y: 137 + 2 / 3, height: 43, [0: (6.7, 50.7), 1: (64.3, 97), 8: (342.3, 386.7)])
+    check(
+      regular, 3, y: 191, height: 41,
+      [0: (6.7, 48.7), 1: (54.7, 97), 2: (103, 290), 3: (296, 386.7)])
+    let number = layout(.number)
+    check(number, 1, y: 84 + 1 / 3, height: 43, [0: (6.7, 39.3), 9: (354, 386.7)])
+    check(number, 2, y: 137 + 2 / 3, height: 43, [1: (64.3, 112.3), 5: (280.7, 328.7)])
+    // iPhone 18 Pro Max
+    let large = layout(width: 440)
+    check(large, 0, y: 27, height: 45, [0: (6.7, 43.7), 9: (396.3, 433.7)])
+    check(large, 2, y: 139, height: 45, [0: (6.7, 56.7), 1: (71.3, 108.7), 8: (383.3, 433.7)])
+    check(large, 3, y: 195, height: 45, [2: (114.7, 325.3)])
+    // iPhone SE. 지구본이 자판 안에 있습니다.
+    let small = layout(globe: true, width: 375)
+    check(small, 2, y: 132, height: 42, [0: (6.5, 48.5), 1: (61.5, 92.5), 8: (326.5, 368.5)])
+    check(
+      small, 3, y: 186, height: 42,
+      [0: (6.5, 46.5), 1: (52.5, 92.5), 2: (98.5, 129.5), 3: (135.5, 276.5), 4: (282.5, 368.5)])
+    // 가로 방향의 iPhone 15 Pro와 SE
+    let wide = layout(compact: true, width: 702)
+    check(wide, 0, y: 18, height: 32, [0: (4, 68), 9: (634, 698)])
+    check(wide, 2, y: 98, height: 32, [0: (4, 89), 1: (109, 173), 8: (613, 698)])
+    check(wide, 3, y: 138, height: 32, [1: (74, 138), 2: (144, 558), 3: (564, 698)])
+    let smallWide = layout(globe: true, compact: true, width: 667)
+    check(smallWide, 0, y: 18, height: 32, [0: (72, 119), 9: (548, 595)])
+    check(smallWide, 3, y: 138, height: 32, [2: (178, 214), 3: (220, 489), 4: (495, 595)])
+  }
+
+  func testPopup() throws {
+    let keys = layout()
+    func popup(_ layout: KeyLayout, _ row: Int, _ key: Int) -> CGRect {
+      layout.popup(for: layout.rows[row][key].frame)
+    }
+    let middle = popup(keys, 1, 4)
+    XCTAssertEqual(middle.width, 56.7, accuracy: 0.5)
+    XCTAssertEqual(middle.height, 60.3, accuracy: 0.5)
+    XCTAssertEqual(middle.midX, keys.rows[1][4].frame.midX, accuracy: 0.01)
+    XCTAssertEqual(keys.rows[1][4].frame.minY - middle.maxY, 3.3, accuracy: 0.1)
+    let wide = popup(layout(.number), 2, 1)
+    XCTAssertEqual(wide.width, 72, accuracy: 0.5)
+    XCTAssertEqual(wide.height, 65.5, accuracy: 0.5)
+
+    // 양 끝에서는 화면 안쪽에 붙고, 첫 줄에서도 메인 툴바(42)를 더한 키보드 위로 잘리지 않습니다.
+    for screen in [
+      layout(), layout(width: 402), layout(width: 440), layout(globe: true, width: 375),
+      layout(compact: true, width: 702), layout(globe: true, compact: true, width: 667),
+    ] {
+      for key in screen.rows[0].indices {
+        let frame = popup(screen, 0, key)
+        XCTAssertGreaterThanOrEqual(frame.minX, 0)
+        XCTAssertLessThanOrEqual(frame.maxX, screen.screen.width)
+        XCTAssertGreaterThanOrEqual(frame.minY, -42.4)
+      }
+    }
+    XCTAssertEqual(popup(keys, 0, 0).minX, 0)
+    XCTAssertEqual(popup(keys, 0, 9).maxX, 393, accuracy: 0.01)
+  }
+
+  @MainActor
+  func testPopupStaysBriefly() {
+    let typing = Typing()
+    typing.up(typing.down(.character("ㄱ")), .character("ㄱ"))
+    XCTAssertEqual(typing.sent, [.character("ㄱ")], "보여 주는 동안 입력을 늦추지 않습니다")
+    XCTAssertEqual(typing.view.shownKeys, [.character("ㄱ")])
+    let next = typing.down(.character("ㅏ"))
+    XCTAssertEqual(typing.view.shownKeys, [.character("ㅏ")])
+    typing.up(next, .character("ㅏ"))
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+    XCTAssertEqual(typing.view.shownKeys, [])
+
+    typing.up(typing.down(.character("ㄴ")), .character("ㄴ"))
+    typing.view.cancelPresses()
+    XCTAssertEqual(typing.view.shownKeys, [])
+
+    // 옆 키로 미끄러져 떼면 입력한 키를 보여 줍니다.
+    typing.up(typing.down(.character("ㄱ")), .character("ㅅ"))
+    XCTAssertEqual(typing.sent.last, .character("ㅅ"))
+    XCTAssertEqual(typing.view.shownKeys, [.character("ㅅ")])
+  }
+
+  /// Shift를 누른 채 글자를 치다가 별점 창이 열려도 다음 글자가 쌍자음이 되지 않습니다.
+  @MainActor
+  func testCancelPressesReleasesHeldShift() {
+    for types in [true, false] {
+      let typing = Typing()
+      let record = typing.view.onKey
+      typing.view.onKey = { [view = typing.view] key, count in
+        record(key, count)
+        if key == .shift { view.shifted.toggle() }
+      }
+      let shift = typing.down(.shift)
+      if types { typing.up(typing.down(.character("ㅂ")), .character("ㅂ")) }
+      typing.view.cancelPresses()
+      // 글자를 치지 않았으면 Shift를 한 번 누른 것과 같아 켜 둡니다.
+      XCTAssertEqual(typing.view.shifted, !types)
+      XCTAssertFalse(typing.view.holdsShift)
+      typing.up(shift, .shift)
+      XCTAssertEqual(typing.view.shifted, !types)
+    }
   }
 
   func testPagesShareSpecialKeyPositions() {
-    for (globe, compact, width) in [(false, false, 370), (true, false, 300), (false, true, 730)]
+    for (globe, compact, width) in [(false, false, 393), (true, false, 320), (false, true, 702)]
       as [(Bool, Bool, CGFloat)]
     {
       let pages = [KeyboardPage.korean, .number, .symbol].map {
@@ -116,10 +219,10 @@ final class KeyboardTests: XCTestCase {
         let keys = page.flatMap { $0 }
         XCTAssertEqual(Set(keys.map(\.id)).count, keys.count)
         for row in page {
-          XCTAssertGreaterThanOrEqual(row[0].frame.minX, 3)
-          XCTAssertLessThanOrEqual(row.last?.frame.maxX ?? .infinity, width - 3 + 0.01)
+          XCTAssertGreaterThanOrEqual(row[0].frame.minX, 4)
+          XCTAssertLessThanOrEqual(row.last?.frame.maxX ?? .infinity, width - 4 + 0.01)
           for (left, right) in zip(row, row.dropFirst()) {
-            XCTAssertGreaterThanOrEqual(right.frame.minX - left.frame.maxX, 5.99)
+            XCTAssertGreaterThanOrEqual(right.frame.minX - left.frame.maxX, 5.6)
           }
         }
       }
@@ -137,12 +240,77 @@ final class KeyboardTests: XCTestCase {
       }
     }
     // 줄 사이, 가장자리, 자판 바깥
-    XCTAssertEqual(keys.key(at: CGPoint(x: 18, y: 55)), .character("ㅂ"))
-    XCTAssertEqual(keys.key(at: CGPoint(x: 24, y: 57)), .character("ㅁ"))
-    XCTAssertEqual(keys.key(at: CGPoint(x: -8, y: 80)), .character("ㅁ"))
-    XCTAssertEqual(keys.key(at: CGPoint(x: 380, y: 0)), .character("ㅔ"))
-    XCTAssertEqual(keys.key(at: CGPoint(x: 180, y: 219)), .space)
-    XCTAssertNil(keys.key(at: CGPoint(x: 180, y: -1)))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 28, y: 78)), .character("ㅂ"))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 34, y: 81)), .character("ㅁ"))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 0, y: 100)), .character("ㅁ"))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 393, y: 20)), .character("ㅔ"))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 190, y: 231)), .space)
+    // 툴바 버튼 바로 아래를 눌러도 첫 줄 글자가 들어가지 않습니다.
+    XCTAssertNil(keys.key(at: CGPoint(x: 190, y: 8)))
+    // 홈 버튼 기종의 가로 방향은 양옆이 비어 있습니다. iOS 기본 자판도 이 여백을 누르면 끝 키가 눌립니다.
+    let wide = layout(globe: true, compact: true, width: 667)
+    XCTAssertEqual(wide.key(at: CGPoint(x: 660, y: 114)), .delete)
+    XCTAssertEqual(wide.key(at: CGPoint(x: 660, y: 34)), .character("ㅔ"))
+  }
+
+  /// 셋째 줄과 아랫줄 사이는 기본 자판에서 잰 비율로 나눕니다. 셋째 줄 키는 보이는 모양 전체를 지킵니다.
+  func testTouchesAboveBottomRow() {
+    for page in [KeyboardPage.korean, .number, .symbol] {
+      for width: CGFloat in [375, 390, 393, 402, 413] {
+        let keys = layout(page, width: width)
+        let third = keys.rows[2]
+        let gapTop = third[0].frame.maxY
+        let bottomTop = keys.rows[3][0].frame.minY
+        for item in third {
+          for x in stride(from: item.frame.minX, through: item.frame.maxX, by: 1) {
+            for y in stride(from: item.frame.minY, through: item.frame.maxY, by: 0.5) {
+              XCTAssertEqual(keys.key(at: CGPoint(x: x, y: y)), item.id)
+            }
+          }
+        }
+        for item in keys.rows[3] {
+          // 스페이스는 틈을 거의 다, 엔터는 아래쪽 3pt를 받고, 123과 이모지 위의 틈은 셋째 줄이 받습니다.
+          let start = item.id == .space ? gapTop + 1 : item.id == .enter ? bottomTop - 3 : bottomTop
+          for x in stride(from: item.frame.minX, through: item.frame.maxX, by: 1) {
+            for y in stride(from: start + 0.1, through: keys.screen.height, by: 0.5) {
+              XCTAssertEqual(keys.key(at: CGPoint(x: x, y: y)), item.id)
+            }
+            let above = keys.key(at: CGPoint(x: x, y: start - 0.1))
+            XCTAssertTrue(third.contains { $0.id == above }, "\(item.id) 위")
+          }
+        }
+      }
+    }
+  }
+
+  /// 기본 자판과 줄 자리가 같은 기종은 줄 사이를 절반씩 나누는 원래 동작을 지킵니다.
+  func testTouchesAboveBottomRowOnOtherScreens() {
+    let screens = [
+      layout(width: 440), layout(globe: true, width: 375), layout(compact: true, width: 734),
+      layout(globe: true, compact: true, width: 667),
+    ]
+    for keys in screens {
+      XCTAssertEqual(keys.screen.cut, 0)
+      for item in keys.rows[3] {
+        let middle = (keys.rows[2][0].frame.maxY + item.frame.minY) / 2
+        let x = item.frame.midX
+        XCTAssertEqual(keys.key(at: CGPoint(x: x, y: middle + 0.6)), item.id)
+        let above = keys.key(at: CGPoint(x: x, y: middle - 0.6))
+        XCTAssertTrue(keys.rows[2].contains { $0.id == above })
+        XCTAssertEqual(keys.key(at: CGPoint(x: x, y: middle + 0.6), held: above), item.id)
+      }
+    }
+  }
+
+  /// 폭이 정해지기 전에도 크기가 음수인 키를 만들지 않습니다.
+  func testNoNegativeSizesBeforeLayout() {
+    for page in [KeyboardPage.korean, .number, .symbol, .emoji] {
+      for (globe, compact) in [(false, false), (true, false), (false, true), (true, true)] {
+        for item in layout(page, globe: globe, compact: compact, width: 0).rows.joined() {
+          XCTAssertGreaterThanOrEqual(item.frame.size.width, 0)
+        }
+      }
+    }
   }
 
   @MainActor
@@ -186,7 +354,7 @@ final class KeyboardTests: XCTestCase {
       view.showsGlobe = globe
       view.layoutIfNeeded()
       resizedAt = ProcessInfo.processInfo.systemUptime
-      keys = KeyLayout(page: .korean, shifted: false, globe: globe, compact: false, width: 370)
+      keys = KeyLayout(page: .korean, shifted: false, screen: .init(width: 390, globe: globe))
         .rows.flatMap { $0 }
       view.onKey = { [weak self] key, count in
         self?.sent.append(key)
@@ -197,7 +365,8 @@ final class KeyboardTests: XCTestCase {
 
     func place(_ touch: FakeTouch, _ key: KeyboardKey, dy: CGFloat, after: TimeInterval) {
       let frame = keys.first { $0.id == key }?.frame ?? .zero
-      touch.point = CGPoint(x: frame.midX + 10, y: frame.midY + 54 + dy)
+      touch.point = CGPoint(
+        x: frame.midX, y: frame.midY + view.bounds.height - view.keysHeight + dy)
       touch.time = resizedAt + after
     }
 
@@ -236,6 +405,30 @@ final class KeyboardTests: XCTestCase {
     XCTAssertEqual(typing.sent.suffix(2), [.shift, .character("ㅂ")])
   }
 
+  /// 누른 채 조금 밀린 손가락은 처음 누른 줄을 지키고, 확실히 옮기면 옮긴 키가 입력됩니다.
+  @MainActor
+  func testSlippingBetweenBottomRows() {
+    func result(_ from: KeyboardKey, _ to: KeyboardKey, dy: CGFloat) -> [KeyboardKey] {
+      let typing = Typing()
+      let touch = typing.down(from)
+      typing.move(touch, to: to, dy: dy)
+      typing.up(touch, to, dy: dy)
+      return typing.sent
+    }
+    // 셋째 줄 키의 가운데에서 아랫줄까지 31.8pt, 아랫줄 키의 가운데에서 셋째 줄까지 30.8pt입니다.
+    for letter in "ㅊㅍㅠㅜ".map(KeyboardKey.character) {
+      XCTAssertEqual(result(letter, letter, dy: 31), [letter])
+      XCTAssertEqual(result(letter, letter, dy: 33), [.space])
+      XCTAssertEqual(result(letter, .space, dy: 0), [.space])
+    }
+    XCTAssertEqual(result(.space, .space, dy: -20.5 - 16), [.space])
+    XCTAssertEqual(result(.space, .space, dy: -40), [.space])
+    XCTAssertEqual(result(.space, .character("ㅍ"), dy: 0), [.character("ㅍ")])
+    // 삭제는 닿을 때 한 번 지우고, 엔터 쪽으로 밀려도 줄을 바꾸지 않습니다.
+    XCTAssertEqual(result(.delete, .delete, dy: 31), [.delete])
+    XCTAssertEqual(result(.shift, .shift, dy: 31), [.shift])
+  }
+
   // "께서"를 빠르게 치면 앞 글자를 떼기 전에 다음 글자가 닿습니다.
   @MainActor
   func testRolloverAfterShift() {
@@ -259,6 +452,42 @@ final class KeyboardTests: XCTestCase {
       let expected = (holding ? "ㄲㅖㅆ" : "ㄲㅔㅅ").map(KeyboardKey.character)
       XCTAssertEqual(typing.sent, [.shift] + expected + (holding ? [.shift] : []))
       XCTAssertFalse(typing.view.shifted)
+    }
+  }
+
+  /// 화면이 막 바뀌었을 때 누른 Shift도 떼기 전까지 쌍자음을 유지합니다.
+  @MainActor
+  func testHeldShiftAfterResize() {
+    // 첫 글자를 Shift의 좌표가 정해지기 전이나 뒤에 칩니다.
+    for early in [false, true] {
+      let typing = Typing()
+      let record = typing.view.onKey
+      typing.view.onKey = { [view = typing.view] key, count in
+        record(key, count)
+        if key == .shift { view.shifted.toggle() } else if !view.holdsShift { view.shifted = false }
+      }
+      let shift = typing.down(.shift, after: 0.01)
+      if early { typing.up(typing.down(.character("ㅂ")), .character("ㅂ")) }
+      XCTAssertEqual(typing.sent, [])
+      typing.move(shift, to: .shift)
+      typing.view.layoutIfNeeded()
+      for _ in 0..<(early ? 1 : 2) { typing.up(typing.down(.character("ㅂ")), .character("ㅂ")) }
+      XCTAssertEqual(typing.sent, [.shift, .character("ㅃ"), .character("ㅃ")])
+      typing.up(shift, .shift)
+      XCTAssertFalse(typing.view.holdsShift)
+      XCTAssertFalse(typing.view.shifted)
+    }
+  }
+
+  /// 2배율 화면에서도 키의 위아래 끝이 물리 픽셀에 놓입니다.
+  func testKeysOnPixels() {
+    for scale: CGFloat in [2, 3] {
+      let screen = KeyLayout.Screen(width: 393, scale: scale)
+      for item in KeyLayout(page: .korean, shifted: false, screen: screen).rows.joined() {
+        for edge in [item.frame.minX, item.frame.maxX, item.frame.minY, item.frame.maxY] {
+          XCTAssertEqual(edge * scale, (edge * scale).rounded(), accuracy: 0.001)
+        }
+      }
     }
   }
 
@@ -469,6 +698,24 @@ final class KeyboardTests: XCTestCase {
   }
 
   @MainActor
+  func testClicks() {
+    let typing = Typing()
+    var clicks = 0
+    typing.view.onClick = { clicks += 1 }
+    let first = typing.down(.character("ㄱ"))
+    XCTAssertEqual(clicks, 1, "떼기 전, 닿을 때 소리가 납니다")
+    let second = typing.down(.character("ㅏ"))
+    typing.up(first, .character("ㄱ"))
+    typing.up(second, .character("ㅏ"))
+    XCTAssertEqual(clicks, 2)
+    let delete = typing.down(.delete)
+    wait(0.8)
+    typing.up(delete, .delete)
+    XCTAssertEqual(clicks - 2, typing.repeats.count - 2)
+    XCTAssertGreaterThan(clicks, 4)
+  }
+
+  @MainActor
   func testCancelPressesDuringDeleteCallbackDoesNotLeaveTimer() {
     for cancelAt in [0, 1] {
       let typing = Typing()
@@ -542,7 +789,9 @@ final class KeyboardTests: XCTestCase {
       var (red, green, blue): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
       UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         .getRed(&red, green: &green, blue: &blue, alpha: nil)
-      let linear = [red, green, blue].map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+      let linear = [red, green, blue].map {
+        $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4)
+      }
       return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
     }
     func contrast(_ front: Color, _ back: Color) -> CGFloat {
@@ -635,7 +884,7 @@ final class KeyboardTests: XCTestCase {
         ConversionStatus(.done("변환된 문장"))
         ConversionStatus(.complete)
         ConvertResultCard("바꾼 글") {}
-        KoreanKeys(pressed: [.character("ㅁ")]).frame(width: 370)
+        KoreanKeys(width: 358, pressed: [.character("ㅁ")])
       }.frame(width: 358).padding(16).background(Color(rgb: 0xDADADA)))
     renderer.scale = 2
     let image = try XCTUnwrap(renderer.uiImage)
@@ -643,5 +892,15 @@ final class KeyboardTests: XCTestCase {
     let attachment = XCTAttachment(image: image)
     attachment.lifetime = .keepAlways
     add(attachment)
+  }
+}
+
+extension KoreanKeys {
+  fileprivate init(width: CGFloat, compact: Bool = false, pressed: Set<KeyboardKey> = []) {
+    self.init(
+      page: .korean, shifted: false,
+      layout: KeyLayout(
+        page: .korean, shifted: false, screen: .init(width: width, compact: compact)),
+      pressed: pressed, category: .people)
   }
 }

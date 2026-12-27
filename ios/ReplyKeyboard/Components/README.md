@@ -41,9 +41,11 @@ struct RatingBar: View {
 - `ConversionStatus`는 변환 중, 결과, 완료 상태를 표시합니다. `ConvertResultCard`의 `scroll`을 켜면 높이가 180pt로 제한되며 긴 내용에 스크롤 바가 표시됩니다.
 - `GeneratingIndicator`, `SkeletonCard`, `ContextTag`, `UnderlinedLink`, `PhraseCard`, `StrategyCard`로 생성 중 상태, 상황 변경과 결과를 구성합니다. 경고는 `warning` 값이 있을 때만 표시됩니다.
 - `KeyboardKeysView`는 한글·숫자·기호 자판의 터치를 받는 UIKit 뷰입니다. 여러 손가락 입력, 키 사이 터치, 길게 눌러 지우기를 처리하고 누른 키를 `onKey`로 전달합니다. 조합과 삽입은 확장 컨트롤러가 처리합니다. 키보드 전환 버튼은 `showsGlobe`로 켜고 `globe`에 시스템 동작을 연결합니다. 자판을 숨기는 화면에서는 `NextKeyboardButton`을 씁니다.
-- `KoreanKeys`는 자판을 그리기만 합니다. 높이는 세로 220pt, 가로 160pt입니다. `HangulComposer`는 두벌식 한글을 조합합니다.
+- `KoreanKeys`는 자판을 그리기만 합니다. `HangulComposer`는 두벌식 한글을 조합합니다.
+- 자판의 배치는 iOS 27 기본 한국어 자판에서 잰 값으로 `KeyLayout`이 화면 폭에 맞춰 계산합니다. `KeyLayout.Screen`이 기기별 키 높이·줄 간격·여백을, `KeyGlyph`가 글자별 크기와 자리를 정합니다. 높이는 `KeyboardKeysView.keysHeight`로 얻습니다(iPhone 15 Pro 세로 232pt, 가로 172pt). 폭 390~413의 기종은 기본 자판의 맨 아랫줄이 확장 화면보다 4pt 아래까지 내려갑니다. 첫 줄은 기본 자판과 같은 자리에 두고, 모자란 4pt를 줄 간격(11 → 10.33pt)과 아랫줄 키 높이(43 → 41pt)에서 절반씩 줄입니다(`Screen.cut`). 이 기종에서는 셋째 줄과 아랫줄 사이의 터치도 기본 자판에서 잰 대로 나눠 스페이스가 틈을 거의 다 받습니다.
+- 글자 키는 누르는 동안 위쪽에 확대 팝업을 보여 줍니다. 팝업은 `KeyboardKeysView`의 위쪽으로 넘쳐 그려지므로, 컨트롤러는 자판을 툴바보다 나중에 추가합니다.
 - 이모지 패널은 자판의 한 페이지입니다. `KeyboardKeysView.page`를 `.emoji`로 바꾸면 같은 높이 안에 이모지 목록과 카테고리 줄이 나타납니다. 고른 이모지는 글자 키처럼 `onKey`의 `.character`로 전달됩니다. 카테고리 이동은 패널 안에서 처리합니다. 피부색 선택, 검색, 최근 사용은 없습니다.
-- 이모지 패널의 크기·간격·색은 iOS 기본 이모지 자판에서 잰 값입니다. 목록은 툴바 아래 빈 곳까지 4pt 올라가고, 줄 간격은 그 높이를 네 줄로 나눠 정하므로 기본 자판(54pt)보다 좁은 46.5pt입니다. 스크롤 막대는 시스템의 표준 표시를 기본 자판과 같은 자리에 둔 것입니다. 카테고리 아이콘 중 `category*.svg`는 SF Symbols에 비슷한 모양이 없어 직접 그렸고, 라이트와 다크의 모양이 다릅니다.
+- 이모지 패널의 크기·간격·색은 iOS 기본 이모지 자판에서 잰 값입니다. 목록은 툴바 아래 빈 곳까지 4pt 올라가고, 줄 간격은 그 높이를 네 줄로 나눠 정하므로 기본 자판(54pt)보다 좁은 49.5pt입니다. 스크롤 막대는 시스템의 표준 표시를 기본 자판과 같은 자리에 둔 것입니다. 카테고리 아이콘 중 `category*.svg`는 SF Symbols에 비슷한 모양이 없어 직접 그렸고, 라이트와 다크의 모양이 다릅니다.
 - `WordDeletion`은 지우기를 오래 누를 때 한 번에 지울 글자 수를 셉니다. iOS 기본 자판처럼 이모지 하나를 한 단어로 봅니다.
 - `MainToolbar`와 `ReviewToolbar`의 `notice`에 문구를 전달하면 안내를 표시합니다. 아직 연결하지 않은 버튼은 `ToolbarIconButton`의 `unavailable`로 흐리게 표시하고, 누르면 준비 중임을 안내합니다.
 - `ReplyInput`은 앱 내부 입력 필드입니다. 외부 앱의 답글은 확장 컨트롤러가 `textDocumentProxy`로 삽입합니다. 패키지는 클립보드, 네트워크, App Group에 접근하지 않습니다.

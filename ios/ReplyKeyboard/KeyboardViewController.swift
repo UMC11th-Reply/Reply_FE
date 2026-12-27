@@ -6,7 +6,7 @@ final class KeyboardViewController: UIInputViewController {
     private enum Screen {
         case main, review
 
-        var toolbarHeight: CGFloat { self == .main ? 54 : 99 }
+        var toolbarHeight: CGFloat { self == .main ? 42 : 87 }
     }
 
     private let keys = KeyboardKeysView()
@@ -27,6 +27,10 @@ final class KeyboardViewController: UIInputViewController {
     private var textAfterCursor = ""
     private var lastEdit = Date.distantPast
     private var typedOnPage = false
+
+    override func loadView() {
+        inputView = ClickingInputView(frame: .zero, inputViewStyle: .keyboard)
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -68,6 +72,10 @@ final class KeyboardViewController: UIInputViewController {
 
     private func setUpKeys() {
         keys.onKey = { [weak self] key, repeats in self?.press(key, repeats: repeats) }
+        // 클릭음은 전체 접근을 허용한 키보드만 낼 수 있습니다. 소리를 끈 설정은 시스템이 알아서 따릅니다.
+        keys.onClick = { [weak self] in
+            if self?.hasFullAccess == true { UIDevice.current.playInputClick() }
+        }
         keys.globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         // 누른 글자를 크게 보여 주는 말풍선이 툴바 위에 그려지도록 툴바보다 나중에 추가합니다.
         keys.frame = view.bounds
@@ -198,6 +206,8 @@ final class KeyboardViewController: UIInputViewController {
 
     private func showRatingPicker() {
         guard ratingPicker == nil else { return }
+        // 지우기를 누른 채 창을 열어도 창 뒤에서 계속 지우지 않습니다.
+        keys.cancelPresses()
         let picker = UIHostingController(
             rootView: RatingPicker(
                 rating: rating,
@@ -261,6 +271,8 @@ final class KeyboardViewController: UIInputViewController {
         guard keys.page == .korean else {
             insert(String(key))
             typedOnPage = true
+            // iOS 기본 자판처럼 작은따옴표를 넣으면 한글로 돌아갑니다.
+            if key == "'" { showPage(.korean) }
             return
         }
         let proxy = textDocumentProxy
@@ -326,6 +338,11 @@ final class KeyboardViewController: UIInputViewController {
         finishComposition()
         textDocumentProxy.insertText(value)
     }
+}
+
+/// 시스템 키보드 클릭음을 낼 수 있는 입력 화면입니다.
+private final class ClickingInputView: UIInputView, UIInputViewAudioFeedback {
+    var enableInputClicksWhenVisible: Bool { true }
 }
 
 /// 별점 창을 화면 전체에 덮습니다. 창이 열려 있어도 자판의 지구본으로는 키보드를 바꿀 수 있습니다.

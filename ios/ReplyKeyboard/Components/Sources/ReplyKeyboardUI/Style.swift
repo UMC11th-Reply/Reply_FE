@@ -25,19 +25,18 @@ extension Color {
   package static let fog = Color(rgb: 0xEDEEF0)
 
   static let surface = Color(0xFFFFFF, dark: 0xFFFFFF, darkAlpha: 0.16)
-  static let popover = Color(0xFFFFFF, dark: 0x6A6A6A)
+  static let popover = Color(0xFFFFFF, dark: 0x565656)
   static let dropdown = Color(0xFFFFFF, dark: 0x434343)
   static let accent = Color(0x4A2FE8, dark: 0xB4A8FF)
   static let emptyStar = Color(0xD2D3D9, dark: 0x8E9096)
   static let keyInk = Color(0x000000, dark: 0xFFFFFF)
-  static let specialKey = Color(0xABB0BC, dark: 0xFFFFFF, darkAlpha: 0.08)
-  static let pressedKey = Color(0xE5E5E5, dark: 0x797979)
-  static let pressedSpace = Color(0xC4C5C8, dark: 0x797979)
-  static let pressedSpecialKey = Color(0xFFFFFF, dark: 0x797979)
+  static let pressedKey = Color(0xE5E5E5, dark: 0x696969)
+  static let pressedSpecialKey = Color(0xC5C5C9, dark: 0x828282)
+  static let language = Color(0xCCCCCC, dark: 0xFFFFFF, darkAlpha: 0.3)
   static let selectedCategory = Color(0xBDBFCA, dark: 0xFFFFFF, darkAlpha: 0.135)
   static let barText = Color(0x161617, dark: 0xFFFFFF, darkAlpha: 0.85)
   static let barIcon = Color(0x2B2B2C, dark: 0xFFFFFF, darkAlpha: 0.72)
-  static let pressedEmoji = Color(0xFFFFFF, dark: 0x797979)
+  static let pressedEmoji = Color(0xC0C0C4, dark: 0x797979)
 }
 
 enum KeyboardType {

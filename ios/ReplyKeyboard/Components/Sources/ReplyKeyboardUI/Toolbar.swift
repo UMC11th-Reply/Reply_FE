@@ -25,7 +25,8 @@ public struct ToolbarIconButton: View {
       icon.tinted(22).foregroundColor(.ink).opacity(enabled && unavailable == nil ? 1 : 0.3)
         .frame(width: 36, height: 36)
         .panel(
-          selected && enabled ? Color(rgb: 0xE7E2FE) : .surface, shadow: selected ? 0 : 0.1, blur: 2)
+          selected && enabled ? Color(rgb: 0xE7E2FE) : .surface, shadow: selected ? 0 : 0.1, blur: 2
+        )
     }.buttonStyle(KeyPressStyle()).accessibilityLabel(label)
       .accessibilityValue(unavailable ?? "")
       .accessibilityAddTraits(selected ? .isSelected : [])
@@ -58,7 +59,7 @@ public struct MainToolbar: View {
       ToolbarIconButton(.polish, label: "AI 정중 변환", unavailable: "준비 중") {
         onNotice("AI 정중 변환은 준비 중이에요")
       }
-    }.padding(.horizontal, 14).frame(height: 54)
+    }.padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 1)
       .overlay(alignment: .bottom) { NoticeToast(notice) }
   }
 }
@@ -73,7 +74,7 @@ struct NoticeToast: View {
       Text(message).lineLimit(2).labelStyle(14, 500, .white).multilineTextAlignment(.center)
         .padding(.horizontal, 18).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.primaryInk))
-        .opacity(0.92).padding(.bottom, 8).allowsHitTesting(false)
+        .opacity(0.92).allowsHitTesting(false)
         // 두 줄 안내는 Figma처럼 자판 첫 줄에 걸치게 내려 말투 버튼을 덜 가립니다.
         .offset(y: message.contains("\n") ? 45 : 0)
     }
