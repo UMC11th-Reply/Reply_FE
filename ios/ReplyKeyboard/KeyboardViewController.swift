@@ -5,8 +5,61 @@ import UIKit
 final class KeyboardViewController: UIInputViewController {
     private enum Screen {
         case main, review
+        case generation(ReplyGeneration)
 
-        var toolbarHeight: CGFloat { self == .main ? 54 : 99 }
+        var showsKeys: Bool {
+            if case .generation(let flow) = self { return flow.showsKeys }
+            return true
+        }
+
+        var toolbarHeight: CGFloat {
+            switch self {
+            case .main: return 54
+            case .review: return 99
+            case .generation(let flow): return flow.showsKeys ? 129 : 270
+            }
+        }
+    }
+
+    // 화면이 사라지기 전에 새 컨트롤러가 연결될 수 있어 변경 시점에 메모리에만 보관합니다.
+    private struct Draft {
+        let document: UUID
+        let review: String
+        let rating: Int?
+        let flow: ReplyGeneration?
+    }
+
+    private static var draft: Draft?
+    private static weak var draftOwner: KeyboardViewController?
+    private static var expiry: Timer?
+    private var visible = false
+    private var activeDocument: UUID?
+
+    private func rememberDraft() {
+        guard visible, let document = activeDocument, currentDocument == document else { return }
+        Self.expiry?.invalidate()
+        Self.expiry = nil
+        Self.draftOwner = self
+        let flow: ReplyGeneration?
+        switch screen {
+        case .main:
+            Self.draft = nil
+            return
+        case .review: flow = nil
+        case .generation(let current): flow = current
+        }
+        Self.draft = Draft(document: document, review: review, rating: rating, flow: flow)
+    }
+
+    private func scheduleDraftExpiry() {
+        // 새 키보드가 먼저 열린 경우 이전 컨트롤러의 종료 이벤트는 무시합니다.
+        guard Self.draftOwner === self, Self.draft != nil, Self.expiry == nil else { return }
+        Self.expiry = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                Self.draft = nil
+                Self.expiry = nil
+            }
+        }
     }
 
     private let keys = KeyboardKeysView()
@@ -40,20 +93,62 @@ final class KeyboardViewController: UIInputViewController {
         updateHeight()
     }
 
+    // 입력창 연결이 해제되는 순간에는 nonnull 선언과 달리 nil이 전달될 수 있습니다.
+    private var currentDocument: UUID? {
+        (textDocumentProxy as? NSObject)?.value(forKey: #keyPath(UITextDocumentProxy.documentIdentifier)) as? UUID
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        returnToMain()
+        visible = true
+        restoreDraft()
+    }
+
+    private func restoreDraft() {
+        guard let document = currentDocument else { return }
+        activeDocument = document
+        // 확장이 일시 중지되면 타이머 콜백보다 복원 요청이 먼저 올 수 있습니다.
+        if let expiry = Self.expiry, expiry.fireDate <= Date() {
+            Self.draft = nil
+        }
+        // 빈 입력창은 주변 텍스트로 구분할 수 없어 같은 문서에만 복원합니다.
+        guard let draft = Self.draft, draft.document == document,
+              textDocumentProxy.isSecureTextEntry != true else {
+            returnToMain()
+            return
+        }
+        rating = draft.rating
+        review = draft.review
+        if let flow = draft.flow {
+            show(.generation(flow))
+        } else {
+            show(.review)
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if activeDocument == nil { restoreDraft() }
     }
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         // iOS가 지구본을 직접 보여 주는 기종에서는 겹치지 않게 숨깁니다.
-        keys.showsGlobe = needsInputModeSwitchKey
+        if keys.showsGlobe != needsInputModeSwitchKey {
+            keys.showsGlobe = needsInputModeSwitchKey
+            if !screen.showsKeys { renderToolbar() }
+        }
         updateHeight()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        returnToMain()
+        visible = false
+        scheduleDraftExpiry()
+        finishComposition()
+        keys.cancelPresses()
+        clearNotice()
+        closeRatingPicker()
+        toolbar.rootView = AnyView(EmptyView())
         super.viewWillDisappear(animated)
     }
 
@@ -61,14 +156,26 @@ final class KeyboardViewController: UIInputViewController {
     // Raise the 0.5s threshold if a slow host splits syllables on a device.
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        if visible, let document = currentDocument {
+            if activeDocument == nil {
+                restoreDraft()
+            } else if activeDocument != document {
+                activeDocument = document
+                returnToMain()
+            }
+        }
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
     // MARK: 화면
 
+    private func configureGlobe(_ button: UIButton) {
+        button.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+    }
+
     private func setUpKeys() {
         keys.onKey = { [weak self] key, repeats in self?.press(key, repeats: repeats) }
-        keys.globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        configureGlobe(keys.globe)
         // 누른 글자를 크게 보여 주는 말풍선이 툴바 위에 그려지도록 툴바보다 나중에 추가합니다.
         keys.frame = view.bounds
         keys.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -96,13 +203,18 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateHeight() {
-        toolbarHeight?.constant = screen.toolbarHeight
-        toolbarBottom?.constant = -keys.keysHeight
-        height?.constant = screen.toolbarHeight + keys.keysHeight
+        let keysHeight = screen.showsKeys ? keys.keysHeight : 0
+        let globeHeight: CGFloat = !screen.showsKeys && needsInputModeSwitchKey ? 40 : 0
+        toolbarHeight?.constant = screen.toolbarHeight + globeHeight
+        toolbarBottom?.constant = -keysHeight
+        height?.constant = screen.toolbarHeight + globeHeight + keysHeight
     }
 
     private func show(_ screen: Screen) {
+        if !screen.showsKeys { keys.cancelPresses() }
+        keys.isHidden = !screen.showsKeys
         self.screen = screen
+        rememberDraft()
         updateHeight()
         renderToolbar()
     }
@@ -126,14 +238,54 @@ final class KeyboardViewController: UIInputViewController {
                     onBack: { [weak self] in self?.returnToMain() },
                     onPaste: { [weak self] in self?.pasteReview() },
                     onRating: { [weak self] in self?.showRatingPicker() },
-                    onTone: { [weak self] _ in
-                        guard let self, self.checkRepliesLeft() else { return }
-                        // C103(#58)의 답글 생성 화면을 연결할 자리입니다.
-                        self.showNotice("답글 만들기는 준비 중이에요")
-                    }
+                    onTone: { [weak self] in self?.startGeneration($0) }
                 ).ignoresSafeArea()
             )
+        case .generation(let flow):
+            let globe: ((UIButton) -> Void)? = !flow.showsKeys && needsInputModeSwitchKey
+                ? { [weak self] button in self?.configureGlobe(button) } : nil
+            toolbar.rootView = AnyView(
+                ReplyGenerationView(
+                    flow: flow,
+                    onBack: { [weak self] in self?.show(.review) },
+                    onTone: { [weak self] tone in
+                        guard let self, case .generation(var current) = self.screen else { return }
+                        current.generate(tone)
+                        self.show(.generation(current))
+                    },
+                    onReady: { [weak self] tone in
+                        guard let self, case .generation(var current) = self.screen else { return }
+                        current.finish(tone)
+                        self.show(.generation(current))
+                    },
+                    onInsert: { [weak self] in self?.insertCandidate($0) },
+                    configureGlobe: globe
+                ).ignoresSafeArea()
+                .overlay(alignment: .bottom) {
+                    if let notice {
+                        Text(notice).font(.subheadline).padding(10)
+                            .foregroundColor(.white).background(Color.black.opacity(0.9))
+                            .cornerRadius(12).allowsHitTesting(false)
+                    }
+                }
+            )
         }
+    }
+
+    private func startGeneration(_ name: String) {
+        guard let document = currentDocument, !review.isEmpty, let tone = ReplyTone(rawValue: name), checkRepliesLeft() else { return }
+        finishComposition()
+        clearNotice()
+        showPage(.korean)
+        let example = ReviewExample(review: review, rating: rating)
+        show(.generation(ReplyGeneration(example, tone: tone, document: document)))
+    }
+
+    private func insertCandidate(_ reply: String) {
+        guard case .generation(let flow) = screen,
+              let document = currentDocument, flow.contains(reply, in: document) else { return }
+        returnToMain()
+        insert(reply)
     }
 
     /// 메인 툴바와 한글 자판으로 돌아가고, 입력하던 리뷰와 별점을 비웁니다.
@@ -185,6 +337,7 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         review = String(text.prefix(1000))
+        rememberDraft()
         clearNotice()
         if text.count > 1000 { showNotice("앞 1,000자만 사용해요") } else { renderToolbar() }
     }
@@ -203,6 +356,7 @@ final class KeyboardViewController: UIInputViewController {
                 rating: rating,
                 onSelect: { [weak self] value in
                     self?.rating = value
+                    self?.rememberDraft()
                     self?.closeRatingPicker()
                 },
                 onClose: { [weak self] in self?.closeRatingPicker() }
