@@ -8,6 +8,7 @@ import 'package:reply/data/clock.dart';
 import 'package:reply/data/repositories/notice_repository.dart';
 import 'package:reply/domain/models/store_notice.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
+import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/report/widgets/report_sections.dart';
@@ -122,6 +123,11 @@ bool _canPress(WidgetTester tester, String label) =>
         .onPressed !=
     null;
 
+String _selectedInsertion(WidgetTester tester) => tester
+    .widgetList<ReplySelectChip>(find.byType(ReplySelectChip))
+    .singleWhere((chip) => chip.selected)
+    .label;
+
 const _pinned = '단체 주문은 하루 전에 전화로 말씀해 주세요.';
 const _cookie = '11월 한 달간 음료 주문 시 쿠키를 드려요.';
 const _dayOff = '12월 2일은 가게 정비로 하루 쉬어요.';
@@ -166,7 +172,11 @@ void main() {
     await _tap(tester, find.text('21'));
     expect(_canPress(tester, '선택 완료'), isFalse, reason: '지난 날은 고를 수 없다');
     await _tap(tester, find.text('30'));
-    expect(find.text('11월 22일 ~ 11월 30일 · 9일'), findsOneWidget);
+    expect(find.text('11.22(일) ~ 11.30(월)'), findsOneWidget);
+    expect(find.text('9일'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('11월 22일 ~ 11월 30일')), findsOneWidget);
+    expect(find.text('시작'), findsOneWidget);
+    expect(find.text('종료'), findsOneWidget);
     await _tap(tester, find.text('선택 완료'));
     expect(find.text('11월 30일 (월)'), findsOneWidget);
     await _tap(tester, find.text('등록하기'));
@@ -186,7 +196,8 @@ void main() {
     await _tap(tester, find.text('24'));
     expect(_canPress(tester, '선택 완료'), isFalse, reason: '앞날을 누르면 새 시작하는 날이다');
     await _tap(tester, find.text('24'));
-    expect(find.text('11월 24일 ~ 11월 24일 · 1일'), findsOneWidget);
+    expect(find.text('11.24(화)'), findsOneWidget);
+    expect(find.text('1일'), findsOneWidget);
     await _tap(tester, find.text('선택 완료'));
     await _tap(tester, find.text('등록하기'));
     expect(find.text('예정'), findsOneWidget);
@@ -202,7 +213,8 @@ void main() {
     expect(_canPress(tester, '변경 사항 저장'), isTrue);
     await _tap(tester, find.text('11월 30일 (월)'));
     await _tap(tester, find.text('28'));
-    expect(find.text('11월 1일 ~ 11월 28일 · 28일'), findsOneWidget);
+    expect(find.text('11.1(일) ~ 11.28(토)'), findsOneWidget);
+    expect(find.text('28일'), findsOneWidget);
     await _tap(tester, find.text('선택 완료'));
     await _tap(tester, find.text('변경 사항 저장'));
     expect(find.text('11월 1일 ~ 11월 28일'), findsOneWidget);
@@ -213,9 +225,16 @@ void main() {
     await _tap(tester, find.text(_dayOff));
     await _tap(tester, find.text('맨 위에 고정하기'));
     expect(find.text('노출 기간'), findsNothing);
+    await _tap(tester, find.text('맨 위에 고정하기'));
+    expect(find.text('12월 2일 (수)'), findsOneWidget, reason: '고정을 풀면 날짜가 돌아온다');
+    await _tap(tester, find.text('맨 위에 고정하기'));
     await _tap(tester, find.text('변경 사항 저장'));
     expect(_contents(tester), [_pinned, _dayOff, _cookie, _ended]);
-    expect(find.text('계속 노출'), findsNWidgets(2));
+    expect(
+      find.textContaining(' ~ '),
+      findsNWidgets(2),
+      reason: '고정한 공지는 기간이 없다',
+    );
   });
 
   testWidgets('고정이 3개면 더 고정하지 않고 알린다', (tester) async {
@@ -231,12 +250,16 @@ void main() {
     await _tap(tester, find.text('공지 d'));
     await _tap(tester, find.text('맨 위에 고정하기'));
     expect(find.textContaining('고정은 최대 3개까지 할 수 있어요'), findsOneWidget);
-    expect(find.text('노출 기간'), findsOneWidget);
+    expect(find.text('11월 30일 (월)'), findsOneWidget);
     await _tap(tester, find.byTooltip('뒤로가기'));
     await _tap(tester, find.text('공지 a'));
     await _tap(tester, find.text('맨 위에 고정하기'));
     await _tap(tester, find.text('맨 위에 고정하기'));
-    expect(find.text('노출 기간'), findsNothing, reason: '자기 자신은 세지 않는다');
+    expect(
+      tester.getSemantics(find.text('맨 위에 고정하기')),
+      isSemantics(isToggled: true),
+      reason: '자기 자신은 세지 않는다',
+    );
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 
@@ -257,7 +280,7 @@ void main() {
     );
     await _open(tester, repository);
     await _tap(tester, find.text('공지 a'));
-    expect(find.text('리뷰와 관련 있는 답글에만 들어가요'), findsOneWidget);
+    expect(_selectedInsertion(tester), '관련 있을 때만');
     await _tap(tester, find.text('모든 답글에'));
     await _tap(tester, find.text('변경 사항 저장'));
     expect(find.text('모든 답글에'), findsNWidgets(2));
@@ -265,7 +288,7 @@ void main() {
     await _tap(tester, find.text('공지 b'));
     await _tap(tester, find.text('모든 답글에'));
     expect(find.textContaining('1개만 설정할 수 있어요'), findsOneWidget);
-    expect(find.text('리뷰와 관련 있는 답글에만 들어가요'), findsOneWidget);
+    expect(_selectedInsertion(tester), '관련 있을 때만');
     await tester.pumpAndSettle(const Duration(seconds: 3));
     await _tap(tester, find.byTooltip('뒤로가기'));
 
@@ -287,14 +310,13 @@ void main() {
     expect(find.text('종료'), findsOneWidget);
     await _tap(tester, find.bySemanticsLabel('다시 쓰기'));
     expect(find.text('끝난 공지'), findsOneWidget);
-    expect(find.text('31일 동안 보였어요'), findsOneWidget);
+    expect(find.text('기간이 끝난 공지예요'), findsOneWidget);
     expect(_canPress(tester, '다시 등록하기'), isFalse);
     await _tap(tester, find.text('10월 31일 (토)'));
     expect(find.text('시작하는 날을 골라 주세요'), findsOneWidget);
     await _tap(tester, find.text('23'));
     await _tap(tester, find.text('29'));
     await _tap(tester, find.text('선택 완료'));
-    expect(find.textContaining('동안 보였어요'), findsNothing);
     await _tap(tester, find.text('다시 등록하기'));
     expect(find.text('종료'), findsNothing);
     expect(find.text('11월 23일 ~ 11월 29일'), findsOneWidget);
@@ -350,11 +372,47 @@ void main() {
     for (var i = 0; i < 3; i++) {
       await _tap(tester, find.byTooltip('다음 달'));
     }
-    expect(find.text('2027년 2월'), findsOneWidget);
+    expect(find.text('2027.2'), findsOneWidget);
     expect(find.text('28'), findsOneWidget);
     expect(find.text('29'), findsNothing);
     expect(previous().onPressed, isNotNull);
   });
+
+  testWidgets('올해가 아닌 날짜는 기간 요약에 연도를 함께 쓴다', (tester) async {
+    await _open(tester, repository, location: '/notices/new');
+    await _tap(tester, find.text('끝나는 날'));
+    await _tap(tester, find.byTooltip('다음 달'));
+    await _tap(tester, find.byTooltip('다음 달'));
+    await _tap(tester, find.text('5'));
+    expect(find.text('11.22(일) ~ 2027.1.5(화)'), findsOneWidget);
+    expect(find.text('45일'), findsOneWidget);
+  });
+
+  for (final safeBottom in [34.0, 0.0]) {
+    testWidgets('안내 토스트는 하단 버튼을 가리지 않는다 (하단 $safeBottom)', (tester) async {
+      tester.view.viewPadding = FakeViewPadding(bottom: safeBottom);
+      tester.view.padding = FakeViewPadding(bottom: safeBottom);
+      addTearDown(tester.view.reset);
+      await repository.save(
+        NoticeBoard(
+          notices: [
+            for (final id in ['a', 'b', 'c']) _notice(id, isPinned: true),
+            _notice('d'),
+          ],
+        ),
+      );
+      await _open(tester, repository, location: '/notices/d');
+      await _tap(tester, find.text('맨 위에 고정하기'));
+      final button = find.widgetWithText(ReplyButton, '변경 사항 저장');
+      expect(
+        tester.getRect(button).top -
+            tester.getRect(find.byType(ReplyToast)).bottom,
+        closeTo(40, 1),
+      );
+      await _tap(tester, button);
+      expect(find.byType(NoticeFormScreen), findsNothing);
+    });
+  }
 
   testWidgets('추천 문구는 채워서 열고 저장하기 전에는 목록에 넣지 않는다', (tester) async {
     const text = '음료는 한 번 더 밀봉해서 보내 드려요.';
@@ -375,7 +433,7 @@ void main() {
       await _tap(tester, find.text('취소'));
       expect(find.text(content), findsOneWidget);
       await _tap(tester, find.text('삭제'));
-      await _tap(tester, find.text('삭제').last);
+      await _tap(tester, find.text('삭제하기'));
       expect(find.text(content), findsNothing);
     }
     expect(find.byType(NoticeEmptyCard), findsOneWidget);
@@ -476,7 +534,7 @@ void main() {
     await _tap(tester, find.text('공지 삭제하기'));
     await _tap(tester, find.text('취소'));
     await _tap(tester, find.text('공지 삭제하기'));
-    await _tap(tester, find.text('삭제'));
+    await _tap(tester, find.text('삭제하기'));
     expect(_contents(tester), [_pinned, _dayOff, _ended]);
   });
 
@@ -514,6 +572,7 @@ void main() {
     await _tap(tester, find.byTooltip('뒤로가기'));
     expect(find.text(_pinned), findsNothing);
     expect(find.text('지금은 답글에 공지를 넣지 않고 있어요'), findsOneWidget);
+    expect(find.textContaining("'답글에 공지 넣기'를 켜면"), findsOneWidget);
     await _tap(tester, find.text('답글에 공지 넣기 켜기'));
     expect(find.text(_pinned), findsOneWidget);
   });
@@ -546,7 +605,7 @@ void main() {
     expect(find.text('바꾼 내용'), findsOneWidget);
     expect(_canPress(tester, '변경 사항 저장'), isFalse);
     await _tap(tester, find.text('11월 30일 (월)'));
-    expect(find.text('2026년 12월'), findsOneWidget);
+    expect(find.text('2026.12'), findsOneWidget);
     await _tap(tester, find.text('15'));
     await _tap(tester, find.text('선택 완료'));
     await _tap(tester, find.text('변경 사항 저장'));
@@ -592,7 +651,7 @@ void main() {
     await tester.fling(find.text(_cookie), const Offset(-200, 0), 800);
     await tester.pumpAndSettle();
     await _tap(tester, find.text('삭제'));
-    final delete = tester.getCenter(find.text('삭제').last);
+    final delete = tester.getCenter(find.text('삭제하기'));
     await tester.tapAt(delete);
     await tester.pump(const Duration(milliseconds: 60));
     await tester.pump(const Duration(milliseconds: 150));
@@ -632,7 +691,7 @@ void main() {
     _now = DateTime(2026, 11, 23);
     await _tap(tester, find.text('모든 답글에'));
     expect(find.textContaining('1개만 설정할 수 있어요'), findsNothing);
-    expect(find.text('새로 만드는 모든 답글에 들어가요'), findsOneWidget);
+    expect(_selectedInsertion(tester), '모든 답글에');
   });
 
   testWidgets('다시 등록할 날짜를 고른 뒤 지나가면 날짜를 다시 고르게 한다', (tester) async {
@@ -645,7 +704,6 @@ void main() {
     _now = DateTime(2026, 11, 23);
     await _tap(tester, find.text('다시 등록하기'));
     expect(find.text('오늘이나 그 뒤의 날짜를 골라 주세요'), findsOneWidget);
-    expect(find.textContaining('동안 보였어요'), findsNothing);
   });
 
   testWidgets('새 공지의 기간이 지나가면 끝나는 날만 다시 골라도 등록한다', (tester) async {

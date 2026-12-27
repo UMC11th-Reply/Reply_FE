@@ -5,6 +5,7 @@ import '../../../domain/models/store_info.dart';
 import '../../core/reply_icon.dart';
 import '../../core/reply_inputs.dart';
 import '../../core/reply_tokens.dart';
+import '../../history/widgets/reply_history_widgets.dart';
 import '../view_models/store_menu_view_model.dart';
 import 'store_form_scaffold.dart';
 
@@ -39,12 +40,18 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
         MenuAddResult.empty => '이름을 적어 주세요',
         MenuAddResult.tooLong => '$menuNameMaxLength자까지 쓸 수 있어요',
         MenuAddResult.duplicated => '이미 등록했어요',
-        // 가득 찼다는 안내는 입력칸 아래에 늘 보인다.
         MenuAddResult.full => null,
       };
     });
+    if (result == MenuAddResult.full) _showFull();
     return result == MenuAddResult.added;
   }
+
+  void _showFull() => showReplyToast(
+    context,
+    '최대 $storeMenuMaxCount개까지 등록할 수 있어요.\n안 쓰는 항목을 지우고 추가해 주세요',
+    aboveButton: true,
+  );
 
   Future<bool> _save() async {
     // 입력칸에 적어 두고 추가하지 않은 메뉴도 함께 저장한다.
@@ -65,10 +72,13 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
       focus: _focus,
       error: _error,
       onAdd: (name) {
+        if (!_add(name)) return;
+        if (menus.length + 1 >= storeMenuMaxCount) return _showFull();
         // 이어서 여러 메뉴를 적을 수 있게 키보드를 닫지 않는다.
-        if (_add(name)) _focus.requestFocus();
+        _focus.requestFocus();
       },
       onInputChanged: () => setState(() => _error = null),
+      onFullPressed: _showFull,
       onRemove: _viewModel.remove,
     ),
   );
@@ -82,6 +92,7 @@ class _MenuForm extends StatelessWidget {
     required this.error,
     required this.onAdd,
     required this.onInputChanged,
+    required this.onFullPressed,
     required this.onRemove,
   });
 
@@ -91,6 +102,7 @@ class _MenuForm extends StatelessWidget {
   final String? error;
   final ValueChanged<String> onAdd;
   final VoidCallback onInputChanged;
+  final VoidCallback onFullPressed;
   final ValueChanged<String> onRemove;
 
   @override
@@ -99,38 +111,32 @@ class _MenuForm extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ReplyInputField.add(
-          controller: input,
-          focusNode: focus,
-          enabled: !isFull,
-          placeholder: isFull ? '더 추가할 수 없어요' : '예) 딸기 라떼',
-          maxLength: menuNameMaxLength,
-          onConfirm: onAdd,
-          onChanged: (_) => onInputChanged(),
+        _FullInput(
+          onPressed: isFull ? onFullPressed : null,
+          child: ReplyInputField.add(
+            controller: input,
+            focusNode: focus,
+            enabled: !isFull,
+            placeholder: isFull ? '더 추가할 수 없어요' : '예) 딸기 라떼',
+            maxLength: menuNameMaxLength,
+            onConfirm: onAdd,
+            onChanged: (_) => onInputChanged(),
+          ),
         ),
         if (error case final error?) ...[
           const SizedBox(height: ReplySpacing.s8),
           StoreErrorText(error),
         ],
-        if (isFull) ...[
-          const SizedBox(height: ReplySpacing.s24),
-          Text(
-            '최대 $storeMenuMaxCount개까지 등록할 수 있어요. 안 쓰는 항목을 지우고 추가해 주세요',
-            style: ReplyTextStyles.caption.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
-              color: ReplyColors.gray600,
-            ),
-          ),
-        ],
         const SizedBox(height: ReplySpacing.s24),
-        Wrap(
-          spacing: ReplySpacing.s4,
+        Row(
+          spacing: ReplySpacing.s8,
           children: [
-            Text(
-              '등록한 메뉴 및 서비스',
-              style: ReplyTextStyles.bodySBold.copyWith(
-                color: ReplyColors.gray800,
+            Expanded(
+              child: Text(
+                '등록한 메뉴 및 서비스',
+                style: ReplyTextStyles.bodySBold.copyWith(
+                  color: ReplyColors.gray800,
+                ),
               ),
             ),
             Text(
@@ -141,7 +147,7 @@ class _MenuForm extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: ReplySpacing.s4),
+        const SizedBox(height: ReplySpacing.s8),
         if (menus.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: ReplySpacing.s24),
@@ -163,6 +169,22 @@ class _MenuForm extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 다 채운 입력칸. 누르면 안내를 띄우는 버튼으로 읽힌다.
+class _FullInput extends StatelessWidget {
+  const _FullInput({required this.onPressed, required this.child});
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: onPressed == null ? null : '더 추가할 수 없어요',
+    button: onPressed == null ? null : true,
+    excludeSemantics: onPressed != null,
+    onTap: onPressed,
+    child: GestureDetector(onTap: onPressed, child: child),
+  );
 }
 
 class _MenuRow extends StatelessWidget {

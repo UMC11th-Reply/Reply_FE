@@ -57,8 +57,8 @@ class ReplyButton extends StatelessWidget {
     required this.onPressed,
     ReplyPillType this.type = ReplyPillType.light,
     this.disabledLabelColor,
-  }) : _kind = _ButtonKind.pill,
-       showArrow = false;
+    this.showArrow = false,
+  }) : _kind = _ButtonKind.pill;
   const ReplyButton.link({
     super.key,
     required this.label,
@@ -156,6 +156,7 @@ class ReplyButton extends StatelessWidget {
       _ => EdgeInsets.zero,
     };
     final link = _kind == _ButtonKind.link;
+    final smallArrow = link || _kind == _ButtonKind.pill;
     final text = Text(label, textAlign: TextAlign.center);
     return TextButton(
       onPressed: onPressed,
@@ -199,13 +200,13 @@ class ReplyButton extends StatelessWidget {
           ? text
           : Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: link ? ReplySpacing.s2 : ReplySpacing.s4,
+              spacing: smallArrow ? ReplySpacing.s2 : ReplySpacing.s4,
               children: [
                 Flexible(child: text),
                 Builder(
                   builder: (context) => ReplyIcon(
                     ReplyGlyph.chevron,
-                    size: link ? 16 : 20,
+                    size: smallArrow ? 16 : 20,
                     color: DefaultTextStyle.of(context).style.color,
                   ),
                 ),

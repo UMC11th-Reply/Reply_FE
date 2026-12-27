@@ -118,7 +118,7 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
                                   notice.content,
                                   style: ReplyTextStyles.bodyMMedium.copyWith(
                                     color: isEnded
-                                        ? ReplyColors.gray600
+                                        ? ReplyColors.gray400
                                         : ReplyColors.black,
                                   ),
                                 ),
@@ -131,14 +131,14 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
                                     if (notice.insertion ==
                                         NoticeInsertion.everyReply)
                                       NoticeTag.everyReply(),
-                                    Text(
-                                      noticePeriod(notice, widget.today),
-                                      style: ReplyTextStyles.caption.copyWith(
-                                        color: isEnded
-                                            ? ReplyColors.gray600
-                                            : ReplyColors.gray400,
+                                    if (noticePeriod(notice, widget.today)
+                                        case final period?)
+                                      Text(
+                                        period,
+                                        style: ReplyTextStyles.caption.copyWith(
+                                          color: ReplyColors.gray400,
+                                        ),
                                       ),
-                                    ),
                                   ],
                                 ),
                               ],

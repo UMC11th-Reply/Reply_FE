@@ -62,6 +62,8 @@ class HomeNoticeSection extends ConsumerWidget {
         else if (hasRegistered && !board!.isEnabled)
           NoticeEmptyCard(
             title: '지금은 답글에 공지를 넣지 않고 있어요',
+            description: "'답글에 공지 넣기'를 켜면 새로 만드는\nAI 답글 끝에 공지 내용이 함께 들어가요",
+            showArrow: true,
             actionLabel: '답글에 공지 넣기 켜기',
             onAction: () => _enable(context, ref),
           )
