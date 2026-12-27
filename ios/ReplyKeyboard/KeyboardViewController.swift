@@ -247,7 +247,7 @@ final class KeyboardViewController: UIInputViewController {
                     flow: conversion,
                     showsGlobe: needsInputModeSwitchKey,
                     onBack: { [weak self] in self?.returnToMain() },
-                    onRefresh: { [weak self] in self?.startConversion() },
+                    onRefresh: { [weak self] in self?.refreshConversion() },
                     onReady: { [weak self] result in
                         guard let self, self.conversion.phase == .loading else { return }
                         self.conversion.finish(result)
@@ -561,14 +561,26 @@ extension KeyboardViewController {
             showNotice(ConversionDraft.emptyNotice)
             return
         }
+        guard canConvert() else { return }
+        readConversionDraft()
+    }
+
+    private func refreshConversion() {
+        guard case .result = conversion.phase, draftRead == nil,
+              let draft = conversion.draft, currentDocument == draft.document,
+              canConvert() else { return }
+        clearNotice()
+        beginConversion(draft)
+    }
+
+    private func canConvert() -> Bool {
         #if !targetEnvironment(simulator)
         if let reason = PoliteConversion.unavailableReason(hasAccess: hasFullAccess) {
             showNotice(reason)
-            return
+            return false
         }
         #endif
-        guard checkRepliesLeft() else { return }
-        readConversionDraft()
+        return checkRepliesLeft()
     }
 
     private func insertConversion() {
@@ -587,7 +599,7 @@ extension KeyboardViewController {
             document: document, before: tail, after: proxy.documentContextAfterInput ?? "",
             hasSelection: !(proxy.selectedText ?? "").isEmpty
         )
-        if input.hasSelection || !input.after.isEmpty || tail.isEmpty {
+        if input.hasSelection || (input.after.isEmpty && tail.isEmpty) {
             returnToMain()
             showNotice(input.warning ?? ConversionDraft.emptyNotice)
             return
@@ -611,15 +623,23 @@ extension KeyboardViewController {
             return
         }
         let part = proxy.documentContextBeforeInput ?? ""
+        let after = proxy.documentContextAfterInput ?? ""
+        // 중간에서 수정한 경우 먼저 끝까지 이동한 뒤 이전 문장들을 읽습니다.
+        if read.parts.isEmpty, !after.isEmpty {
+            proxy.adjustTextPosition(byCharacterOffset: after.utf16.count)
+            return
+        }
         if read.returning {
             clearDraftRead()
-            guard part == read.parts.first, (proxy.documentContextAfterInput ?? "").isEmpty else {
+            let original = read.parts.reversed().joined()
+            // 삽입 직후와 커서 복귀 시 iOS가 제공하는 문맥의 길이는 다를 수 있습니다.
+            guard !part.isEmpty, original.hasSuffix(part), after.isEmpty else {
                 returnToMain()
                 showNotice("답글이 바뀌었어요. 다시 변환해 주세요")
                 return
             }
             let draft = ConversionDraft(
-                document: read.document, before: read.parts.reversed().joined(), after: "", hasSelection: false
+                document: read.document, before: original, after: "", hasSelection: false
             )
             finishDraftRead(draft, replacingWith: read.result)
         } else if part.isEmpty {
@@ -659,7 +679,13 @@ extension KeyboardViewController {
             let proxy = textDocumentProxy
             for _ in draft.before { proxy.deleteBackward() }
             proxy.insertText(result)
-        } else if let warning = conversion.begin(draft) {
+        } else {
+            beginConversion(draft)
+        }
+    }
+
+    private func beginConversion(_ draft: ConversionDraft) {
+        if let warning = conversion.begin(draft) {
             returnToMain()
             showNotice(warning)
         } else {

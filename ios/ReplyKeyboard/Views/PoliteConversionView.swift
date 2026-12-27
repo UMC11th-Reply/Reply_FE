@@ -20,7 +20,7 @@ struct PoliteConversionView: View {
                     ConversionStatus(.loading)
                         .task {
                             do {
-                                let result = try await PoliteConversion.mockResult(index: flow.example)
+                                let result = try await flow.mockResult()
                                 try Task.checkCancellation()
                                 onReady(result)
                             } catch {

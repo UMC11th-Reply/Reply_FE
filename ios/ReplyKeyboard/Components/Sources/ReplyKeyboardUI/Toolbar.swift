@@ -119,9 +119,12 @@ public struct ConversionStatus: View {
   public var body: some View {
     switch phase {
     case .done(let text):
-      Text(text).labelStyle(14, 400).fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14).padding(.vertical, 8).panel(shadow: 0.10)
+      ScrollView(.horizontal, showsIndicators: false) {
+        Text(text.components(separatedBy: .newlines).joined(separator: " "))
+          .labelStyle(14, 400).lineLimit(1).fixedSize()
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 14).padding(.vertical, 8).panel(shadow: 0.10)
     case .loading: message("변환하고 있어요...").panel(.lavender, shadow: 0)
     case .complete: message("변환 완료!")
     }
