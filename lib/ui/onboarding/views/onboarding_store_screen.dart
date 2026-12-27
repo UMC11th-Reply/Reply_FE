@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/models/store_info.dart';
 import '../../core/reply_buttons.dart';
+import '../../core/reply_keyboard.dart';
 import '../../core/reply_tokens.dart';
 import '../../store/view_models/store_profile_view_model.dart';
 import '../../store/views/store_form_scaffold.dart';
@@ -70,7 +71,7 @@ class OnboardingStoreScreen extends ConsumerWidget {
                 ReplySpacing.s16,
                 0,
               ),
-              keyboardOpen: MediaQuery.viewInsetsOf(context).bottom > 0,
+              bottomInset: formBottomInset(context),
               saveFailed: draft?.saveFailed ?? false,
               children: [
                 ConstrainedBox(

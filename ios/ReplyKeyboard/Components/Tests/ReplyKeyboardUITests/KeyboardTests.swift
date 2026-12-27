@@ -24,6 +24,10 @@ final class KeyboardTests: XCTestCase {
     check(ReviewPasteField(review: "") {}, width: 240, height: 36)
     check(StrategyCard("답글 내용") {}, width: 358, height: 47)
     check(StrategyCard("답글 내용", warning: "주의") {}, width: 358, height: 69)
+    check(StrategyCard("답글 내용", showsNotice: true) {}, width: 358, height: 69)
+    check(
+      StrategyCard("맛있게 드셔 주셔서 감사해요! 단체 주문도 가능해요. 단체 주문은 하루 전에 전화로 말씀해 주세요.", showsNotice: true) {},
+      width: 362, height: 92)
     check(SkeletonCard(), width: 358, height: 60)
     check(ConvertResultCard("바꾼 글") {}, width: 358, height: 56)
     check(ConvertResultCard("바꾼 글", scroll: true) {}, width: 320, height: 180)

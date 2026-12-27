@@ -1,17 +1,13 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/reply_buttons.dart';
 import '../../core/reply_feedback.dart';
+import '../../core/reply_keyboard.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/store_draft_view_model.dart';
-
-// 피그마 하단 버튼 영역의 아래 여백. 홈 표시줄 높이를 포함한 값이다.
-const _bottomInset = 34.0;
 
 /// 마이에서 여는 가게 정보 화면의 공통 틀. 불러오기, 저장, 나가기 확인을 맡는다.
 class StoreFormScaffold<T> extends StatelessWidget {
@@ -119,7 +115,7 @@ class StoreFormScaffold<T> extends StatelessWidget {
                     ReplySpacing.s20,
                     0,
                   ),
-                  keyboardOpen: MediaQuery.viewInsetsOf(context).bottom > 0,
+                  bottomInset: formBottomInset(context),
                   saveFailed: value.saveFailed,
                   children: [
                     ReplyButton.primary(
@@ -154,7 +150,7 @@ class StoreFormBottom extends StatelessWidget {
   const StoreFormBottom({
     super.key,
     required this.padding,
-    required this.keyboardOpen,
+    required this.bottomInset,
     required this.saveFailed,
     required this.children,
     this.color = Colors.transparent,
@@ -163,38 +159,33 @@ class StoreFormBottom extends StatelessWidget {
   final Color color;
   final EdgeInsets padding;
 
-  /// Scaffold 안에서는 키보드 높이를 알 수 없어 화면에서 받는다.
-  final bool keyboardOpen;
+  /// 화면에서 [formBottomInset]으로 구한 값.
+  final double bottomInset;
   final bool saveFailed;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final bottom = keyboardOpen
-        ? ReplySpacing.s12
-        : max(MediaQuery.paddingOf(context).bottom, _bottomInset);
-    return ColoredBox(
-      color: color,
-      child: Padding(
-        padding: padding.copyWith(bottom: bottom),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (saveFailed)
-              const Padding(
-                padding: EdgeInsets.only(bottom: ReplySpacing.s8),
-                child: StoreErrorText(
-                  '저장하지 못했어요. 잠시 후 다시 시도해 주세요',
-                  textAlign: TextAlign.center,
-                ),
+  Widget build(BuildContext context) => ColoredBox(
+    color: color,
+    child: Padding(
+      padding: padding.copyWith(bottom: bottomInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (saveFailed)
+            const Padding(
+              padding: EdgeInsets.only(bottom: ReplySpacing.s8),
+              child: StoreErrorText(
+                '저장하지 못했어요. 잠시 후 다시 시도해 주세요',
+                textAlign: TextAlign.center,
               ),
-            ...children,
-          ],
-        ),
+            ),
+          ...children,
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class StoreErrorText extends StatelessWidget {

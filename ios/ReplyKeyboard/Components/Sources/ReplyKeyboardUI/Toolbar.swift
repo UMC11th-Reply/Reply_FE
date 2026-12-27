@@ -185,7 +185,7 @@ public struct ReviewPasteField: View {
 
 extension View {
   /// iOS 26부터 ScrollView 가장자리에 붙는 흐림 효과가 한 줄 글자를 가려서 끕니다.
-  @ViewBuilder fileprivate func crispEdges() -> some View {
+  @ViewBuilder public func crispEdges() -> some View {
     if #available(iOS 26.0, *) { scrollEdgeEffectHidden() } else { self }
   }
 }

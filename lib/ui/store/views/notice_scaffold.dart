@@ -1,14 +1,10 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/reply_buttons.dart';
+import '../../core/reply_keyboard.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
-
-// 피그마 하단 버튼 영역의 아래 여백. 홈 표시줄 높이를 포함한 값이다.
-const _bottomInset = 34.0;
 
 void leaveNotice(BuildContext context, {String fallback = '/'}) {
   if (Navigator.canPop(context)) {
@@ -35,7 +31,7 @@ class NoticeScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final bottomInset = formBottomInset(context);
     return Scaffold(
       backgroundColor: ReplyColors.background,
       body: SafeArea(
@@ -50,9 +46,7 @@ class NoticeScaffold extends StatelessWidget {
                   ReplySpacing.s20,
                   ReplySpacing.s12,
                   ReplySpacing.s20,
-                  keyboardOpen
-                      ? ReplySpacing.s12
-                      : max(MediaQuery.paddingOf(context).bottom, _bottomInset),
+                  bottomInset,
                 ),
                 child: SizedBox(width: double.infinity, child: bottom),
               ),

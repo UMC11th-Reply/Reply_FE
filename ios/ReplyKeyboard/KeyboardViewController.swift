@@ -64,6 +64,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private let keys = KeyboardKeysView()
     private let toolbar = UIHostingController(rootView: AnyView(EmptyView()))
+    private var noticeCardExtraHeight: CGFloat = 0
     private var toolbarHeight: NSLayoutConstraint?
     private var toolbarBottom: NSLayoutConstraint?
     private var height: NSLayoutConstraint?
@@ -72,12 +73,14 @@ final class KeyboardViewController: UIInputViewController {
         let document: UUID
         let result: String?
         var parts: [String] = []
-        var offset = 0
+        var cursor = DraftCursor()
         var returning = false
     }
 
     private var draftRead: DraftRead?
     private var readTimer: Timer?
+    private var pendingRestore: (document: UUID, cursor: DraftCursor)?
+    private var restoreTimer: Timer?
     private var conversion = PoliteConversion()
     private var conversionHeight: CGFloat = 54
     private var screen = Screen.main
@@ -170,6 +173,7 @@ final class KeyboardViewController: UIInputViewController {
     // Raise the 0.5s threshold if a slow host splits syllables on a device.
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        if pendingRestore != nil { restoreCursorIfReady() }
         if draftRead != nil { continueDraftRead(); return }
         if visible, let document = currentDocument {
             if activeDocument == nil {
@@ -221,7 +225,9 @@ final class KeyboardViewController: UIInputViewController {
         let expanded = conversion.longResult != nil
         let showsKeys = screen.showsKeys && !expanded
         keys.isHidden = !showsKeys
-        let barHeight = conversion.phase == .idle ? screen.toolbarHeight : conversionHeight + (expanded ? 220 : 0)
+        let barHeight = conversion.phase == .idle
+            ? screen.toolbarHeight + noticeCardExtraHeight
+            : conversionHeight + (expanded ? 220 : 0)
         let keysHeight = showsKeys ? keys.keysHeight : 0
         let globeHeight: CGFloat = !showsKeys && needsInputModeSwitchKey ? 40 : 0
         toolbarHeight?.constant = barHeight + globeHeight
@@ -232,6 +238,7 @@ final class KeyboardViewController: UIInputViewController {
     private func show(_ screen: Screen) {
         if !screen.showsKeys { keys.cancelPresses() }
         cancelDraftRead()
+        noticeCardExtraHeight = 0
         self.screen = screen
         rememberDraft()
         updateHeight()
@@ -303,7 +310,14 @@ final class KeyboardViewController: UIInputViewController {
                         self.show(.generation(current))
                     },
                     onInsert: { [weak self] in self?.insertCandidate($0) },
-                    configureGlobe: globe
+                    configureGlobe: globe,
+                    onNoticeHeight: { [weak self] height in
+                        guard let self, case .generation(let current) = self.screen,
+                              current.showsKeys, !current.notices.isEmpty else { return }
+                        // 기본 두 줄(70pt)을 넘으면 네 줄과 공지 표시까지 확장하고, 나머지는 스크롤합니다.
+                        self.noticeCardExtraHeight = min(68, max(0, ceil(height) - 70))
+                        self.updateHeight()
+                    }
                 ).ignoresSafeArea()
                 .overlay(alignment: .bottom) {
                     if let notice {
@@ -322,7 +336,8 @@ final class KeyboardViewController: UIInputViewController {
         clearNotice()
         showPage(.korean)
         let example = ReviewExample(review: review, rating: rating)
-        show(.generation(ReplyGeneration(example, tone: tone, document: document)))
+        let notices = ReplyNotice.matching(review)
+        show(.generation(ReplyGeneration(example, tone: tone, document: document, notices: notices)))
     }
 
     private func insertCandidate(_ reply: String) {
@@ -433,6 +448,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func press(_ key: KeyboardKey, repeats: Int) {
         if draftRead != nil || conversion.phase != .idle { returnToMain() }
+        clearCursorRestore()
         switch key {
         case .character(let character): type(character)
         case .delete: repeats > KeyboardKeysView.characterRepeats ? deleteWords() : deleteKey()
@@ -591,6 +607,7 @@ extension KeyboardViewController {
     // iOS가 커서 바로 앞 문장만 반환할 수 있어 변환 요청과 적용 시점에만 앞부분을 확인합니다.
     private func readConversionDraft(replacingWith result: String? = nil) {
         guard draftRead == nil, let document = currentDocument else { return }
+        clearCursorRestore()
         finishComposition()
         clearNotice()
         let proxy = textDocumentProxy
@@ -624,12 +641,20 @@ extension KeyboardViewController {
         }
         let part = proxy.documentContextBeforeInput ?? ""
         let after = proxy.documentContextAfterInput ?? ""
+        switch read.cursor.progress(before: part, after: after) {
+        case .waiting: return
+        case .changed:
+            clearDraftRead()
+            returnToMain()
+            showNotice("답글이 바뀌었어요. 다시 변환해 주세요")
+            return
+        case .arrived: break
+        }
+        let step: Int
         // 중간에서 수정한 경우 먼저 끝까지 이동한 뒤 이전 문장들을 읽습니다.
         if read.parts.isEmpty, !after.isEmpty {
-            proxy.adjustTextPosition(byCharacterOffset: after.utf16.count)
-            return
-        }
-        if read.returning {
+            step = after.utf16.count
+        } else if read.returning {
             clearDraftRead()
             let original = read.parts.reversed().joined()
             // 삽입 직후와 커서 복귀 시 iOS가 제공하는 문맥의 길이는 다를 수 있습니다.
@@ -642,16 +667,17 @@ extension KeyboardViewController {
                 document: read.document, before: original, after: "", hasSelection: false
             )
             finishDraftRead(draft, replacingWith: read.result)
+            return
         } else if part.isEmpty {
             read.returning = true
-            draftRead = read
-            proxy.adjustTextPosition(byCharacterOffset: read.offset)
+            step = read.parts.reduce(0) { $0 + $1.utf16.count }
         } else {
             read.parts.append(part)
-            read.offset += part.utf16.count
-            draftRead = read
-            proxy.adjustTextPosition(byCharacterOffset: -part.utf16.count)
+            step = -part.utf16.count
         }
+        read.cursor.request(step, before: part, after: after, endContext: read.returning ? read.parts.first : nil)
+        draftRead = read
+        proxy.adjustTextPosition(byCharacterOffset: step)
     }
 
     private func clearDraftRead() {
@@ -663,9 +689,41 @@ extension KeyboardViewController {
     private func cancelDraftRead() {
         guard let read = draftRead else { return }
         clearDraftRead()
-        if !read.returning, currentDocument == read.document {
-            textDocumentProxy.adjustTextPosition(byCharacterOffset: read.offset)
+        pendingRestore = (read.document, read.cursor)
+        restoreCursorIfReady()
+        // 화면이 닫히면서 textDidChange가 누락된 경우에만 한 번 더 확인합니다.
+        if pendingRestore != nil {
+            restoreTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+                self?.restoreCursorIfReady(finalCheck: true)
+            }
         }
+    }
+
+    private func restoreCursorIfReady(finalCheck: Bool = false) {
+        guard let restore = pendingRestore else { return }
+        let proxy = textDocumentProxy
+        guard currentDocument == restore.document, (proxy.selectedText ?? "").isEmpty else {
+            clearCursorRestore()
+            return
+        }
+        let before = proxy.documentContextBeforeInput ?? ""
+        let after = proxy.documentContextAfterInput ?? ""
+        let offset: Int
+        switch restore.cursor.progress(before: before, after: after) {
+        case .waiting:
+            guard finalCheck else { return }
+            offset = before.isEmpty && after.isEmpty ? 0 : restore.cursor.confirmedOffset
+        case .arrived: offset = restore.cursor.requestedOffset
+        case .changed: offset = 0
+        }
+        clearCursorRestore()
+        if offset != 0 { proxy.adjustTextPosition(byCharacterOffset: -offset) }
+    }
+
+    private func clearCursorRestore() {
+        restoreTimer?.invalidate()
+        restoreTimer = nil
+        pendingRestore = nil
     }
 
     private func finishDraftRead(_ draft: ConversionDraft, replacingWith result: String?) {

@@ -7,6 +7,7 @@ import 'package:reply/ui/tone/views/tone_management_screen.dart';
 import '../data/services/keyboard_service.dart';
 import '../domain/models/feedback.dart';
 import '../domain/models/monthly_report.dart';
+import '../ui/core/reply_keyboard.dart';
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
 import '../ui/core/reply_tokens.dart';
@@ -367,6 +368,7 @@ class _ReplyAppState extends State<ReplyApp> {
     title: 'Reply',
     theme: buildReplyTheme(),
     routerConfig: _router,
+    builder: (_, child) => DismissKeyboardOnTap(child: child!),
     debugShowCheckedModeBanner: false,
   );
 }
