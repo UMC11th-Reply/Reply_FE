@@ -21,6 +21,11 @@ String noticeFieldDate(DateTime date, DateTime today) =>
 String noticeDateRange(DateTime start, DateTime end, DateTime today) =>
     '${noticeShortDate(start, today)} ~ ${noticeShortDate(end, today)}';
 
+/// 예) 11.30(월)
+String noticeSheetDate(DateTime date, DateTime today) =>
+    '${date.year == today.year ? '' : '${date.year}.'}'
+    '${date.month}.${date.day}${_weekday(date)}';
+
 /// 시작하는 날과 끝나는 날을 모두 센 날수.
 int noticeDayCount(DateTime start, DateTime end) =>
     DateTime.utc(
@@ -30,10 +35,11 @@ int noticeDayCount(DateTime start, DateTime end) =>
     ).difference(DateTime.utc(start.year, start.month, start.day)).inDays +
     1;
 
-String noticePeriod(StoreNotice notice, DateTime today) =>
+/// 고정한 공지는 기간이 없어 null이다.
+String? noticePeriod(StoreNotice notice, DateTime today) =>
     switch ((notice.startDate, notice.endDate)) {
       (final start?, final end?) => noticeDateRange(start, end, today),
-      _ => '계속 노출',
+      _ => null,
     };
 
 String _weekday(DateTime date) => '(${noticeWeekdays[date.weekday % 7]})';

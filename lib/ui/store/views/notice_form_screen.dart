@@ -132,6 +132,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
     showReplyToast(
       context,
       '고정은 최대 $pinnedNoticeMaxCount개까지 할 수 있어요.\n다른 고정을 먼저 풀어 주세요',
+      aboveButton: true,
     );
   }
 
@@ -141,8 +142,11 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
     }
   }
 
-  void _showEveryReplyLimit() =>
-      showReplyToast(context, "'모든 답글에'는 1개만 설정할 수 있어요.\n다른 공지의 설정을 먼저 바꿔 주세요");
+  void _showEveryReplyLimit() => showReplyToast(
+    context,
+    "'모든 답글에'는 1개만 설정할 수 있어요.\n다른 공지의 설정을 먼저 바꿔 주세요",
+    aboveButton: true,
+  );
 
   Future<void> _pickDate(NoticeDateEdge edge) async {
     if (_pickingEdge != null) return;
@@ -249,12 +253,14 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
                       onChanged: viewModel.changeContent,
                     ),
                   ),
+                  if (!state.isPinned)
+                    _PeriodSection(
+                      state: state,
+                      pickingEdge: _pickingEdge,
+                      onPressed: _pickDate,
+                    ),
                   _Section(
                     label: '답글에 넣는 방식',
-                    hint: switch (state.insertion) {
-                      NoticeInsertion.whenRelated => '리뷰와 관련 있는 답글에만 들어가요',
-                      NoticeInsertion.everyReply => '새로 만드는 모든 답글에 들어가요',
-                    },
                     child: Wrap(
                       spacing: ReplySpacing.s8,
                       runSpacing: ReplySpacing.s8,
@@ -268,12 +274,6 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
                       ],
                     ),
                   ),
-                  if (!state.isPinned)
-                    _PeriodSection(
-                      state: state,
-                      pickingEdge: _pickingEdge,
-                      onPressed: _pickDate,
-                    ),
                   if (!_isNew)
                     Center(
                       child: ConstrainedBox(
@@ -295,14 +295,8 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({
-    required this.label,
-    required this.child,
-    this.hint,
-    this.error,
-  });
+  const _Section({required this.label, required this.child, this.error});
   final String label;
-  final String? hint;
   final Widget child;
   final String? error;
 
@@ -316,13 +310,7 @@ class _Section extends StatelessWidget {
         style: ReplyTextStyles.bodySBold.copyWith(color: ReplyColors.gray800),
       ),
       child,
-      if (error case final error?)
-        _ErrorText(error)
-      else if (hint case final hint?)
-        Text(
-          hint,
-          style: ReplyTextStyles.caption.copyWith(color: ReplyColors.gray600),
-        ),
+      if (error case final error?) _ErrorText(error),
     ],
   );
 }
@@ -340,65 +328,59 @@ class _PeriodSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final NoticeFormState(:startDate, :endDate, :today) = state;
-    final isEnded = state.isEndedPeriod;
+    Widget field(String label, NoticeDateEdge edge, DateTime? date) => Expanded(
+      child: _DateField(
+        label: label,
+        date: date,
+        today: state.today,
+        isActive: pickingEdge == edge,
+        onPressed: () => onPressed(edge),
+      ),
+    );
     return _Section(
       label: '노출 기간',
-      hint: isEnded && endDate != null
-          ? '${noticeDayCount(startDate, endDate)}일 동안 보였어요'
+      error: state.isEndDatePast && !state.isEndedPeriod
+          ? '오늘이나 그 뒤의 날짜를 골라 주세요'
           : null,
-      error: state.isEndDatePast && !isEnded ? '오늘이나 그 뒤의 날짜를 골라 주세요' : null,
       child: Row(
         spacing: ReplySpacing.s8,
         children: [
-          Expanded(
-            child: _DateField(
-              label: '시작하는 날',
-              date: startDate,
-              today: today,
-              isActive: pickingEdge == NoticeDateEdge.start,
-              onPressed: () => onPressed(NoticeDateEdge.start),
-            ),
-          ),
+          field('시작하는 날', NoticeDateEdge.start, state.startDate),
           ExcludeSemantics(
             child: Text(
               '~',
-              style: ReplyTextStyles.bodyM.copyWith(color: ReplyColors.gray600),
+              style: ReplyTextStyles.bodyM.copyWith(color: ReplyColors.gray400),
             ),
           ),
-          Expanded(
-            child: _DateField(
-              label: '끝나는 날',
-              date: endDate,
-              today: today,
-              isActive: pickingEdge == NoticeDateEdge.end,
-              onPressed: () => onPressed(NoticeDateEdge.end),
-            ),
-          ),
+          field('끝나는 날', NoticeDateEdge.end, state.endDate),
         ],
       ),
     );
   }
 }
 
-/// 끝난 공지 화면의 안내 (828:16248).
+/// 끝난 공지 화면의 안내 (892:18657).
 class _EndedBanner extends StatelessWidget {
   const _EndedBanner();
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(ReplySpacing.s16),
-    decoration: const BoxDecoration(
-      color: ReplyColors.gray100,
+    padding: const EdgeInsets.symmetric(
+      horizontal: ReplySpacing.s16,
+      vertical: ReplySpacing.s14,
+    ),
+    decoration: BoxDecoration(
+      color: ReplyColors.main50,
       borderRadius: ReplyRadius.r12,
+      border: Border.all(color: ReplyColors.main100),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: ReplySpacing.s2,
       children: [
         Text(
-          '끝난 공지예요',
-          style: ReplyTextStyles.bodySBold.copyWith(color: ReplyColors.black),
+          '기간이 끝난 공지예요',
+          style: ReplyTextStyles.bodySBold.copyWith(color: ReplyColors.gray800),
         ),
         Text(
           '날짜를 새로 정하면 다시 쓸 수 있어요',

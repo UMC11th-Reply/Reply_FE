@@ -72,11 +72,12 @@ class _RewardPolicyFormState extends State<_RewardPolicyForm> {
       ),
       StoreFormSection(
         label: '가게 연락처',
-        helper: '예) 불편을 드려 죄송해요. 리플리 카페 031-123-4567로 연락 주시면 바로 도와드릴게요.',
+        helper: '예) 불편을 드려 죄송해요. 리플리 카페 성수점 031-123-4567로 연락 주시면 바로 도와드릴게요.',
         child: ReplyInputField(
           controller: _contact,
-          placeholder: '예) 031-000-0000',
+          placeholder: '예) 0507-000-0000',
           maxLength: storeContactMaxLength,
+          showCounter: false,
           // 하이픈이 있는 숫자 키보드를 연다.
           keyboardType: const TextInputType.numberWithOptions(signed: true),
           inputFormatters: [

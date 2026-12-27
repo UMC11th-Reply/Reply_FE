@@ -157,11 +157,11 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
             vertical: standard ? ReplySpacing.s14 : 0,
           ),
           decoration: BoxDecoration(
-            color: ReplyColors.white,
+            color: widget.enabled ? ReplyColors.white : ReplyColors.gray100,
             borderRadius: radius,
             border: Border.all(
               color: focused ? ReplyColors.main500 : ReplyColors.gray200,
-              width: focused ? 1.5 : 1,
+              width: focused || !widget.enabled ? 1.5 : 1,
             ),
           ),
           child: standard
@@ -186,9 +186,7 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
         child: Row(
           spacing: ReplySpacing.s8,
           children: [
-            Expanded(
-              child: Opacity(opacity: widget.enabled ? 1 : 0.4, child: field),
-            ),
+            Expanded(child: field),
             if (focused)
               TextButton(
                 onPressed: value.isEmpty || _exceedsLimit(count, limit)

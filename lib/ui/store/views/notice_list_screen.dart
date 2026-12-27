@@ -107,6 +107,7 @@ class _NoticeListState extends State<_NoticeList> {
     showReplyToast(
       context,
       done == null ? '저장하는 중이에요. 잠시 후 다시 시도해 주세요' : '바꾸지 못했어요. 잠시 후 다시 시도해 주세요',
+      aboveButton: true,
     );
   }
 

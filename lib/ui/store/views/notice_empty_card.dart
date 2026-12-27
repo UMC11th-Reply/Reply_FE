@@ -11,12 +11,14 @@ class NoticeEmptyCard extends StatelessWidget {
     this.description,
     this.actionLabel,
     this.onAction,
+    this.showArrow = false,
   });
 
   final String title;
   final String? description;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final bool showArrow;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -53,6 +55,7 @@ class NoticeEmptyCard extends StatelessWidget {
           ReplyButton.pill(
             label: label,
             type: ReplyPillType.gray,
+            showArrow: showArrow,
             onPressed: onAction,
           ),
         ],

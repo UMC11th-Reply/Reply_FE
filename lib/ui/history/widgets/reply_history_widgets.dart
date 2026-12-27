@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -153,14 +155,32 @@ class ReplyLoadError extends StatelessWidget {
   );
 }
 
-void showReplyToast(BuildContext context, String message) {
+/// 토스트가 하단 버튼 영역에서 28만큼 떨어지는 여백 (886:15783).
+const _toastButtonInset = 78.0;
+
+/// 피그마의 홈 표시줄 높이. 홈 버튼이 있는 기기는 이만큼을 여백으로 더한다.
+const _homeIndicator = 34.0;
+
+/// 화면 아래에 고정한 버튼이 있으면 aboveButton을 켜서 버튼을 가리지 않게 한다.
+void showReplyToast(
+  BuildContext context,
+  String message, {
+  bool aboveButton = false,
+}) {
   final messenger = ScaffoldMessenger.of(context);
+  final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
       duration: const Duration(seconds: 2),
+      behavior: aboveButton ? SnackBarBehavior.floating : null,
+      margin: aboveButton
+          ? EdgeInsets.only(
+              bottom: _toastButtonInset + max(0, _homeIndicator - safeBottom),
+            )
+          : null,
       content: Center(heightFactor: 1, child: ReplyToast(message: message)),
     ),
   );

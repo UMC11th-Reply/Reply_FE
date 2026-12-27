@@ -5,6 +5,8 @@ import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/store_repository.dart';
 import 'package:reply/domain/models/store_info.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
+import 'package:reply/ui/core/reply_feedback.dart';
+import 'package:reply/ui/core/reply_inputs.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/my/my_screen.dart';
 import 'package:reply/ui/onboarding/views/onboarding_store_screen.dart';
@@ -224,7 +226,7 @@ void main() {
     await tester.pump();
     expect(find.text('50/50'), findsOneWidget);
     expect(find.text('0507-1234-5678'), findsOneWidget);
-    expect(find.text('14/14'), findsOneWidget);
+    expect(find.text('14/14'), findsNothing);
   });
 
   group('메뉴 및 서비스 등록', () {
@@ -243,6 +245,25 @@ void main() {
       await tester.tap(find.byTooltip('메뉴0 삭제'));
       await tester.pump();
       expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+      expect(find.text('49/50'), findsOneWidget);
+    });
+
+    testWidgets('50개일 때 입력칸을 누르면 토스트로 다시 알린다', (tester) async {
+      await repository.saveMenus([for (var i = 0; i < 50; i++) '메뉴$i']);
+      await _open(tester, const StoreMenuScreen(), repository);
+      expect(find.textContaining('최대 50개까지'), findsNothing);
+      expect(
+        tester.getSemantics(find.byType(ReplyInputField)),
+        isSemantics(label: '더 추가할 수 없어요', isButton: true, hasTapAction: true),
+      );
+      await tester.tap(find.byType(ReplyInputField));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('최대 50개까지'), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(ReplyToast)).bottom,
+        lessThan(tester.getRect(find.text('저장')).top),
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 3));
       expect(find.textContaining('최대 50개까지'), findsNothing);
     });
 
