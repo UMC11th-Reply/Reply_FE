@@ -21,20 +21,43 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    // iOS는 같은 입력창을 다시 열어도 컨트롤러와 문서 ID를 교체할 수 있습니다.
-    // 짧은 재진입용으로만 사용합니다. 실제 API 연동 시에는 ID가 바뀐 문서에
-    // 개인화된 응답을 복원하지 않습니다. 원문과 입력창 텍스트는 보관하지 않습니다.
-    private struct PendingResults {
+    // 화면이 사라지기 전에 새 컨트롤러가 연결될 수 있어 변경 시점에 메모리에만 보관합니다.
+    private struct Draft {
+        let document: UUID
+        let review: String
         let example: ReviewExample
-        let tone: ReplyTone
+        let resumed: Bool
         let rating: Int?
+        let flow: ReplyGeneration?
         let context: Int
-        let deadline = ProcessInfo.processInfo.systemUptime + 60
     }
 
-    private static var pending: PendingResults?
-    private var inputContext: Int?
+    private static var draft: Draft?
+    private static var expiry: Timer?
+    private var visible = false
+    private var activeDocument: UUID?
     private var resumedExample: ReviewExample?
+
+    private func rememberDraft() {
+        guard let document = activeDocument, currentDocument == document else { return }
+        Self.expiry?.invalidate()
+        let flow: ReplyGeneration?
+        switch screen {
+        case .main:
+            Self.draft = nil
+            return
+        case .review: flow = nil
+        case .generation(let current): flow = current
+        }
+        Self.draft = Draft(
+            document: document, review: review,
+            example: resumedExample ?? ReviewExample(review: review, rating: rating),
+            resumed: resumedExample != nil, rating: rating, flow: flow, context: contextSignature()
+        )
+        Self.expiry = Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { _ in
+            MainActor.assumeIsolated { Self.draft = nil }
+        }
+    }
 
     private func contextSignature() -> Int {
         let proxy = textDocumentProxy
@@ -86,25 +109,39 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        let pending = Self.pending
-        Self.pending = nil
-        guard let document = currentDocument else {
+        visible = true
+        restoreDraft()
+    }
+
+    private func restoreDraft() {
+        guard let document = currentDocument else { return }
+        let fresh = activeDocument == nil
+        activeDocument = document
+        guard let draft = Self.draft, textDocumentProxy.isSecureTextEntry != true else {
             returnToMain()
             return
         }
-        if case .generation(let flow) = screen, flow.document == document {
-            show(screen)
-        } else if case .main = screen, let pending, ProcessInfo.processInfo.systemUptime < pending.deadline,
-                  pending.context == contextSignature(), textDocumentProxy.isSecureTextEntry != true {
-            rating = pending.rating
-            resumedExample = pending.example
-            review = "이전 리뷰"
-            var flow = ReplyGeneration(pending.example, tone: pending.tone, document: document)
-            flow.finish(pending.tone)
+        let sameDocument = draft.document == document
+        // 문서 ID가 교체된 경우 원문을 전달하지 않고 목데이터만 복원합니다.
+        guard sameDocument || (fresh && draft.context == contextSignature()) else {
+            returnToMain()
+            return
+        }
+        rating = draft.rating
+        review = sameDocument || draft.review.isEmpty ? draft.review : "이전 리뷰"
+        resumedExample = (!sameDocument || draft.resumed) && !review.isEmpty ? draft.example : nil
+        if let saved = draft.flow {
+            var flow = ReplyGeneration(saved.example, tone: saved.tone, document: document)
+            if case .results = saved.phase { flow.finish(saved.tone) }
             show(.generation(flow))
         } else {
-            returnToMain()
+            show(.review)
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if activeDocument == nil { restoreDraft() }
     }
 
     override func viewWillLayoutSubviews() {
@@ -118,20 +155,12 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        if case .generation(let flow) = screen {
-            if case .results = flow.phase, let context = inputContext {
-                Self.pending = PendingResults(
-                    example: flow.example, tone: flow.tone, rating: rating, context: context
-                )
-                inputContext = nil
-            }
-            finishComposition()
-            keys.cancelPresses()
-            clearNotice()
-            toolbar.rootView = AnyView(EmptyView())
-        } else {
-            returnToMain()
-        }
+        visible = false
+        finishComposition()
+        keys.cancelPresses()
+        clearNotice()
+        closeRatingPicker()
+        toolbar.rootView = AnyView(EmptyView())
         super.viewWillDisappear(animated)
     }
 
@@ -139,11 +168,12 @@ final class KeyboardViewController: UIInputViewController {
     // Raise the 0.5s threshold if a slow host splits syllables on a device.
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        if case .generation(let flow) = screen, let document = currentDocument {
-            if flow.document != document {
+        if visible, let document = currentDocument {
+            if activeDocument == nil {
+                restoreDraft()
+            } else if activeDocument != document {
+                activeDocument = document
                 returnToMain()
-            } else {
-                inputContext = contextSignature()
             }
         }
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
@@ -191,12 +221,8 @@ final class KeyboardViewController: UIInputViewController {
     private func show(_ screen: Screen) {
         if !screen.showsKeys { keys.cancelPresses() }
         keys.isHidden = !screen.showsKeys
-        if case .generation = screen {
-            inputContext = contextSignature()
-        } else {
-            inputContext = nil
-        }
         self.screen = screen
+        rememberDraft()
         updateHeight()
         renderToolbar()
     }
@@ -321,6 +347,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         resumedExample = nil
         review = String(text.prefix(1000))
+        rememberDraft()
         clearNotice()
         if text.count > 1000 { showNotice("앞 1,000자만 사용해요") } else { renderToolbar() }
     }
@@ -340,6 +367,7 @@ final class KeyboardViewController: UIInputViewController {
                 onSelect: { [weak self] value in
                     if value != nil { self?.resumedExample = nil }
                     self?.rating = value
+                    self?.rememberDraft()
                     self?.closeRatingPicker()
                 },
                 onClose: { [weak self] in self?.closeRatingPicker() }
