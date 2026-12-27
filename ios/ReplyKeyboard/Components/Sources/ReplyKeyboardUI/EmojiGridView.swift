@@ -16,12 +16,14 @@ final class EmojiGridView: UICollectionView {
   }
 
   // iOS 기본 이모지 자판에서 잰 값입니다. 칸의 폭은 화면 폭과 관계없이 같아서, 넓은 기기에는 더 많은 열이 보입니다.
-  // 세로 방향은 기본 자판의 줄 간격도 54라서, 자판이 그만큼 높아지면 간격도 저절로 맞습니다.
+  // 줄 간격은 기본 자판이 54이고, 여기서는 목록 높이를 줄 수로 나눠 정합니다.
   private var columnWidth: CGFloat { compact ? 40 : 54.3 }
   private var rowHeight: CGFloat { bounds.height / (compact ? 3 : 4) }
   /// 첫 칸과 화면 끝 사이의 여백입니다.
   private var edge: CGFloat { compact ? 8 : 7.5 }
   private let sectionGap: CGFloat = 14
+  /// 목록을 툴바 쪽 빈 곳까지 넓히는 길이입니다. 그만큼 줄 간격이 기본 자판에 가까워집니다.
+  static func topOverlap(compact: Bool) -> CGFloat { compact ? 0 : 4 }
   fileprivate var pictureSide: CGFloat { compact ? 40 : EmojiRenderer.size.width }
 
   private let flow = UICollectionViewFlowLayout()
@@ -41,7 +43,10 @@ final class EmojiGridView: UICollectionView {
     flow.minimumLineSpacing = 0
     flow.minimumInteritemSpacing = 0
     backgroundColor = .clear
-    showsHorizontalScrollIndicator = false
+    // 기본 자판의 스크롤 막대는 목록 아래쪽, 카테고리 줄에 살짝 걸친 자리에 있습니다.
+    showsHorizontalScrollIndicator = true
+    horizontalScrollIndicatorInsets.bottom = -4.5
+    clipsToBounds = false
     alwaysBounceHorizontal = true
     contentInsetAdjustmentBehavior = .never
     delaysContentTouches = false
@@ -69,6 +74,7 @@ final class EmojiGridView: UICollectionView {
       flow.itemSize = CGSize(width: columnWidth, height: (rowHeight * 100).rounded(.down) / 100)
       flow.invalidateLayout()
       scroll(to: first)
+      showPosition()
     }
     super.layoutSubviews()
   }
@@ -78,6 +84,7 @@ final class EmojiGridView: UICollectionView {
     cancelPressed()
     first = IndexPath(item: 0, section: category.rawValue)
     scroll(to: first)
+    showPosition()
     select(category)
   }
 
@@ -87,6 +94,13 @@ final class EmojiGridView: UICollectionView {
     guard let frame = flow.layoutAttributesForItem(at: index)?.frame else { return }
     let end = max(0, flow.collectionViewContentSize.width - bounds.width)
     setContentOffset(CGPoint(x: min(max(0, frame.minX - edge), end), y: 0), animated: false)
+  }
+
+  /// 목록의 어디쯤인지 스크롤 막대를 잠깐 보여 줍니다. 막대가 사라질 때까지 시스템이 목록을 붙잡으므로 이미 닫혔으면 하지 않습니다.
+  private func showPosition() {
+    DispatchQueue.main.async { [weak self] in
+      if self?.window != nil { self?.flashScrollIndicators() }
+    }
   }
 
   private func select(_ category: EmojiCategory) {

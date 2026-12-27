@@ -90,8 +90,9 @@ public final class KeyboardKeysView: UIView {
     host.view.frame = frame
     // 넘기는 동안 화면 끝까지 보이도록 자판의 양옆 여백까지 넓힙니다.
     emojiGrid?.compact = compact
+    let overlap = EmojiGridView.topOverlap(compact: compact)
     emojiGrid?.frame = CGRect(
-      x: frame.minX, y: frame.minY, width: frame.width, height: layout.touchTop
+      x: frame.minX, y: frame.minY - overlap, width: frame.width, height: layout.touchTop + overlap
     ).insetBy(dx: -10, dy: 0)
     let keys = layout.rows.flatMap { $0 }
     globe.isHidden = !showsGlobe

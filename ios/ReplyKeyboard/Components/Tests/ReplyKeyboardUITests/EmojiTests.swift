@@ -191,7 +191,7 @@ final class EmojiTests: XCTestCase {
     let height = panel.view.keysHeight
     wait(0.06)  // 크기가 막 바뀐 동안에는 자판이 터치를 대신 받습니다.
     let grid = try XCTUnwrap(panel.view.emojiGrid)
-    XCTAssertEqual(grid.frame, CGRect(x: 0, y: 54, width: 390, height: 182))
+    XCTAssertEqual(grid.frame, CGRect(x: 0, y: 50, width: 390, height: 186))
     XCTAssertEqual(panel.view.hitTest(CGPoint(x: 30, y: 80), with: nil)?.isDescendant(of: grid), true)
 
     panel.up(panel.down(.korean))
