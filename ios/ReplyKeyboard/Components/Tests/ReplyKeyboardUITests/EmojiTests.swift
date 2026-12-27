@@ -69,13 +69,13 @@ final class EmojiTests: XCTestCase {
   }
 
   private let layouts: [(globe: Bool, compact: Bool, width: CGFloat)] = [
-    (false, false, 370), (true, false, 300), (true, false, 355), (false, true, 730),
+    (false, false, 390), (true, false, 320), (true, false, 375), (false, true, 702),
   ]
 
   func testPanelBar() {
     for (globe, compact, width) in layouts {
       let layout = KeyLayout(
-        page: .emoji, shifted: false, globe: globe, compact: compact, width: width)
+        page: .emoji, shifted: false, screen: .init(width: width, compact: compact, globe: globe))
       let bar = layout.rows[0]
       XCTAssertEqual(bar.first?.id, .korean)
       XCTAssertEqual(bar.last?.id, .delete)
@@ -91,15 +91,14 @@ final class EmojiTests: XCTestCase {
       // 줄이 자판 안에 있어 한글 자판과 오갈 때 높이가 바뀌지 않습니다.
       XCTAssertGreaterThanOrEqual(bar[0].frame.minX, 0)
       XCTAssertLessThanOrEqual(bar.last?.frame.maxX ?? .infinity, width)
-      XCTAssertLessThanOrEqual(bar[0].frame.maxY, KeyLayout.height(compact: compact))
+      XCTAssertLessThanOrEqual(bar[0].frame.maxY, layout.screen.height)
     }
   }
 
   /// iPhone 15 Pro(폭 393)의 iOS 기본 이모지 자판에서 잰 자리입니다.
   func testPanelMatchesSystemKeyboard() throws {
-    let bar = KeyLayout(page: .emoji, shifted: false, globe: false, compact: false, width: 373)
-      .rows[0]
-    let centers = bar.map { $0.frame.midX + 10 }
+    let bar = KeyLayout(page: .emoji, shifted: false, screen: .init(width: 393)).rows[0]
+    let centers = bar.map(\.frame.midX)
     XCTAssertEqual(centers[0], 27, accuracy: 1)
     XCTAssertEqual(centers[1], 65.4, accuracy: 1)
     XCTAssertEqual(centers[8], 327.6, accuracy: 1)
@@ -110,7 +109,7 @@ final class EmojiTests: XCTestCase {
   func testGridMatchesSystemKeyboard() throws {
     for (width, columns) in [(CGFloat(375), 7), (393, 7), (440, 8)] {
       let grid = EmojiGridView()
-      grid.frame = CGRect(x: 0, y: 0, width: width, height: 182)
+      grid.frame = CGRect(x: 0, y: 0, width: width, height: 194)
       grid.layoutIfNeeded()
       let frames = (0..<(columns * 4)).compactMap {
         grid.layoutAttributesForItem(at: IndexPath(item: $0, section: 0))?.frame
@@ -123,17 +122,18 @@ final class EmojiTests: XCTestCase {
   }
 
   func testPanelTouches() {
-    let layout = KeyLayout(page: .emoji, shifted: false, globe: false, compact: false, width: 370)
+    let layout = KeyLayout(page: .emoji, shifted: false, screen: .init(width: 390))
     XCTAssertNil(layout.key(at: CGPoint(x: 100, y: 100)))
-    XCTAssertNil(layout.key(at: CGPoint(x: 100, y: 181)))
-    XCTAssertEqual(layout.key(at: CGPoint(x: 0, y: 183)), .korean)
-    XCTAssertEqual(layout.key(at: CGPoint(x: 369, y: 219)), .delete)
+    XCTAssertNil(layout.key(at: CGPoint(x: 100, y: 193)))
+    XCTAssertEqual(layout.key(at: CGPoint(x: 10, y: 195)), .korean)
+    XCTAssertEqual(layout.key(at: CGPoint(x: 379, y: 231)), .delete)
     for item in layout.rows[0] {
-      XCTAssertEqual(layout.key(at: CGPoint(x: item.frame.midX, y: 200)), item.id)
+      XCTAssertEqual(layout.key(at: CGPoint(x: item.frame.midX, y: 212)), item.id)
     }
     // 가로 방향에서는 아랫줄 양옆의 빈 곳을 눌러도 한글로 나가거나 지우지 않습니다.
-    let wide = KeyLayout(page: .emoji, shifted: false, globe: false, compact: true, width: 730)
-    for x: CGFloat in [10, 720] { XCTAssertNil(wide.key(at: CGPoint(x: x, y: 137))) }
+    let wide = KeyLayout(
+      page: .emoji, shifted: false, screen: .init(width: 702, compact: true))
+    for x: CGFloat in [0, 700] { XCTAssertNil(wide.key(at: CGPoint(x: x, y: 151))) }
   }
 
   private final class FakeTouch: UITouch {
@@ -170,10 +170,10 @@ final class EmojiTests: XCTestCase {
     }
 
     func down(_ key: KeyboardKey) -> FakeTouch {
-      let bar = KeyLayout(page: .emoji, shifted: false, globe: false, compact: false, width: 370)
+      let bar = KeyLayout(page: .emoji, shifted: false, screen: .init(width: 390))
       let frame = bar.rows[0].first { $0.id == key }?.frame ?? .zero
       let touch = FakeTouch()
-      touch.point = CGPoint(x: frame.midX + 10, y: frame.midY + 54)
+      touch.point = CGPoint(x: frame.midX, y: frame.midY + 42)
       view.touchesBegan([touch], with: nil)
       return touch
     }
@@ -191,8 +191,9 @@ final class EmojiTests: XCTestCase {
     let height = panel.view.keysHeight
     wait(0.06)  // 크기가 막 바뀐 동안에는 자판이 터치를 대신 받습니다.
     let grid = try XCTUnwrap(panel.view.emojiGrid)
-    XCTAssertEqual(grid.frame, CGRect(x: 0, y: 50, width: 390, height: 186))
-    XCTAssertEqual(panel.view.hitTest(CGPoint(x: 30, y: 80), with: nil)?.isDescendant(of: grid), true)
+    XCTAssertEqual(grid.frame, CGRect(x: 0, y: 46, width: 390, height: 190))
+    XCTAssertEqual(
+      panel.view.hitTest(CGPoint(x: 30, y: 80), with: nil)?.isDescendant(of: grid), true)
 
     panel.up(panel.down(.korean))
     XCTAssertEqual(panel.sent, [.korean])
@@ -347,9 +348,9 @@ final class EmojiTests: XCTestCase {
     let panel = Panel()
     let cell = try panel.cell(0)
     let delete = FakeTouch()
-    let bar = KeyLayout(page: .emoji, shifted: false, globe: false, compact: false, width: 370)
+    let bar = KeyLayout(page: .emoji, shifted: false, screen: .init(width: 390))
     let frame = try XCTUnwrap(bar.rows[0].last?.frame)
-    delete.point = CGPoint(x: frame.midX + 10, y: frame.midY + 54)
+    delete.point = CGPoint(x: frame.midX, y: frame.midY + 42)
     delete.time = ProcessInfo.processInfo.systemUptime - 1
     panel.view.touchesBegan([delete], with: nil)
     let touches: Set<UITouch> = [FakeTouch()]
@@ -392,11 +393,11 @@ final class EmojiTests: XCTestCase {
       grid.layoutIfNeeded()
       return grid.emoji(at: CGPoint(x: grid.contentOffset.x + 18, y: 20))
     }
-    XCTAssertEqual(rotate(width: 390, height: 182), "😀")
+    XCTAssertEqual(rotate(width: 390, height: 194), "😀")
     grid.show(.food)
     for _ in 0..<3 {
-      XCTAssertEqual(rotate(width: 874, height: 120), "🍏")
-      XCTAssertEqual(rotate(width: 390, height: 182), "🍏")
+      XCTAssertEqual(rotate(width: 874, height: 134), "🍏")
+      XCTAssertEqual(rotate(width: 390, height: 194), "🍏")
     }
     XCTAssertEqual(grid.category, .food)
   }
@@ -536,13 +537,17 @@ final class EmojiTests: XCTestCase {
     XCTAssertEqual(panel.sent, [.character("😀")])
   }
 
+  /// iOS 27 기본 이모지 자판에서 이모지를 누르고 있을 때의 색입니다.
   @MainActor
-  func testColorsFollowAppearance() {
-    for style in [UIUserInterfaceStyle.light, .dark] {
+  func testPressedColorFollowsAppearance() {
+    for (style, value) in [(UIUserInterfaceStyle.light, 0xC0C0C4), (.dark, 0x797979)] {
       let traits = UITraitCollection(userInterfaceStyle: style)
+      var (red, green, blue) = (CGFloat(0), CGFloat(0), CGFloat(0))
+      UIColor(.pressedEmoji).resolvedColor(with: traits)
+        .getRed(&red, green: &green, blue: &blue, alpha: nil)
       XCTAssertEqual(
-        UIColor(.pressedEmoji).resolvedColor(with: traits),
-        UIColor(.pressedSpecialKey).resolvedColor(with: traits))
+        [red, green, blue].map { Int(($0 * 255).rounded()) },
+        [value >> 16, value >> 8 & 0xFF, value & 0xFF])
     }
   }
 }

@@ -142,7 +142,7 @@ struct KeyboardGallery: View {
         case .emoji: page = .emoji
         case .nextKeyboard, .category: break
         }
-      }.frame(height: 220)
+      }.frame(height: 232)
       // 시스템 하단 영역은 미리보기에서만 표시합니다.
       ZStack(alignment: .bottom) {
         HStack {
