@@ -392,6 +392,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func openPhrases() {
+        // 먼저 고른 문구가 커서 복귀를 기다리는 동안에는 다시 열지 않습니다. 다음 문구가 덮어쓰지 않게 합니다.
+        guard phraseAfterRestore == nil else { return }
         finishComposition()
         clearNotice()
         show(.phrases(currentDocument))
