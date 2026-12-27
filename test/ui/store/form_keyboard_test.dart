@@ -97,4 +97,30 @@ void main() {
       });
     }
   }
+
+  testWidgets('칩을 누르면 선택만 바뀌고 키보드는 그대로 있다', (tester) async {
+    await _open(tester, const StoreProfileScreen());
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    final chip = find.widgetWithText(ReplySelectChip, '음식점');
+    final selected = tester.widget<ReplySelectChip>(chip).selected;
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ReplySelectChip>(chip).selected, !selected);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  testWidgets('비활성 버튼을 누르면 키보드가 내려간다', (tester) async {
+    await _open(tester, const StoreProfileScreen());
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(ReplyButton, '저장');
+    expect(tester.widget<ReplyButton>(button).onPressed, isNull);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
 }
