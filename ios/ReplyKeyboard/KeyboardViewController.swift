@@ -33,14 +33,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private static var draft: Draft?
+    private static weak var draftOwner: KeyboardViewController?
     private static var expiry: Timer?
     private var visible = false
     private var activeDocument: UUID?
     private var resumedExample: ReviewExample?
 
     private func rememberDraft() {
-        guard let document = activeDocument, currentDocument == document else { return }
+        guard visible, let document = activeDocument, currentDocument == document else { return }
         Self.expiry?.invalidate()
+        Self.expiry = nil
+        Self.draftOwner = self
         let flow: ReplyGeneration?
         switch screen {
         case .main:
@@ -54,8 +57,16 @@ final class KeyboardViewController: UIInputViewController {
             example: resumedExample ?? ReviewExample(review: review, rating: rating),
             resumed: resumedExample != nil, rating: rating, flow: flow, context: contextSignature()
         )
-        Self.expiry = Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { _ in
-            MainActor.assumeIsolated { Self.draft = nil }
+    }
+
+    private func scheduleDraftExpiry() {
+        // 새 키보드가 먼저 열린 경우 이전 컨트롤러의 종료 이벤트는 무시합니다.
+        guard Self.draftOwner === self, Self.draft != nil, Self.expiry == nil else { return }
+        Self.expiry = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                Self.draft = nil
+                Self.expiry = nil
+            }
         }
     }
 
@@ -117,6 +128,10 @@ final class KeyboardViewController: UIInputViewController {
         guard let document = currentDocument else { return }
         let fresh = activeDocument == nil
         activeDocument = document
+        // 확장이 일시 중지되면 타이머 콜백보다 복원 요청이 먼저 올 수 있습니다.
+        if let expiry = Self.expiry, expiry.fireDate <= Date() {
+            Self.draft = nil
+        }
         guard let draft = Self.draft, textDocumentProxy.isSecureTextEntry != true else {
             returnToMain()
             return
@@ -156,6 +171,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         visible = false
+        scheduleDraftExpiry()
         finishComposition()
         keys.cancelPresses()
         clearNotice()
