@@ -8,6 +8,7 @@ import '../core/reply_tokens.dart';
 import '../history/widgets/reply_history_widgets.dart';
 import '../report/view_models/report_view_model.dart';
 import 'home_view_model.dart';
+import 'keyboard_banner.dart';
 import 'widgets/home_notice_section.dart';
 import 'widgets/home_usage_cards.dart';
 import 'widgets/recent_replies_section.dart';
@@ -20,6 +21,8 @@ class HomeScreen extends ConsumerWidget {
     this.onUsage,
     this.onReport,
     this.onNoticeEdit,
+    this.onNoticeAdd,
+    this.onKeyboardSetup,
     this.onKeyboardGuide,
     this.notificationBadge,
   });
@@ -28,6 +31,12 @@ class HomeScreen extends ConsumerWidget {
   final VoidCallback? onUsage;
   final ValueChanged<YearMonth>? onReport;
   final VoidCallback? onNoticeEdit;
+  final VoidCallback? onNoticeAdd;
+
+  /// 키보드 꺼짐 배너에서 여는 키보드 설정 안내.
+  final VoidCallback? onKeyboardSetup;
+
+  /// 답글이 없을 때 '키보드 사용법 보기'가 여는 화면. 아직 정해지지 않았다.
   final VoidCallback? onKeyboardGuide;
   final Widget? notificationBadge;
 
@@ -74,6 +83,7 @@ class HomeScreen extends ConsumerWidget {
                 refillDate: home.refillDate,
                 onUsage: onUsage ?? pending,
               ),
+              KeyboardBanner(onTap: onKeyboardSetup ?? pending),
               if (report != null) ...[
                 const SizedBox(height: 24),
                 _ReportBanner(
@@ -98,6 +108,7 @@ class HomeScreen extends ConsumerWidget {
           child: HomeNoticeSection(
             notices: home.notices,
             onEdit: onNoticeEdit ?? pending,
+            onAdd: onNoticeAdd ?? pending,
           ),
         ),
         Padding(

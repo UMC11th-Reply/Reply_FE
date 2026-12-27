@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
+import '../data/services/keyboard_service.dart';
 import '../domain/models/feedback.dart';
 import '../domain/models/monthly_report.dart';
 import '../ui/core/reply_navigation.dart';
@@ -18,6 +19,10 @@ import '../ui/history/reply_history_screen.dart';
 import '../ui/history/reply_history_view_model.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
+import '../ui/onboarding/keyboard_guide_screen.dart';
+import '../ui/onboarding/keyboard_switch_screen.dart';
+import '../ui/onboarding/login_screen.dart';
+import '../ui/onboarding/splash_screen.dart';
 import '../ui/onboarding/views/onboarding_store_screen.dart';
 import '../ui/report/views/monthly_report_screen.dart';
 import '../ui/report/widgets/report_arrival_listener.dart';
@@ -27,12 +32,18 @@ import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/store/views/banned_words_screen.dart';
+import '../ui/store/views/notice_form_screen.dart';
+import '../ui/store/views/notice_list_screen.dart';
 import '../ui/store/views/reward_policy_screen.dart';
 import '../ui/store/views/store_menu_screen.dart';
 import '../ui/store/views/store_profile_screen.dart';
+import '../ui/usage/views/ad_reward_dialog.dart';
+import '../ui/usage/views/usage_screen.dart';
 
-final _router = GoRouter(
+GoRouter _createRouter(String initialLocation) => GoRouter(
+  initialLocation: initialLocation,
   routes: [
+    ..._onboardingRoutes,
     GoRoute(path: '/replies', builder: (_, _) => const ReplyHistoryScreen()),
     GoRoute(
       path: '/replies/:replyId',
@@ -46,8 +57,29 @@ final _router = GoRouter(
         initialMonth: YearMonth.tryParse(state.pathParameters['yearMonth']!),
         showImprovement: true,
         onBack: () => _popOrGo(context, '/'),
+        onAddNotice: (text) => context.push('/notices/new', extra: text),
       ),
     ),
+    GoRoute(
+      path: '/notices',
+      builder: (context, state) => const NoticeListScreen(),
+    ),
+    // extra로 월별 리포트의 추천 문구를 받으면 내용을 채운 채 연다.
+    GoRoute(
+      path: '/notices/new',
+      builder: (context, state) => NoticeFormScreen(
+        recommended: switch (state.extra) {
+          final String text => text,
+          _ => '',
+        },
+      ),
+    ),
+    GoRoute(
+      path: '/notices/:id',
+      builder: (context, state) =>
+          NoticeFormScreen(noticeId: state.pathParameters['id']),
+    ),
+    GoRoute(path: '/usage', builder: (context, state) => const UsageScreen()),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         // 하단 탭이 내용 위에 떠 있도록 본문을 화면 끝까지 넓힌다.
@@ -71,7 +103,14 @@ final _router = GoRouter(
             void open(YearMonth month) => context.push('/reports/$month');
             return ReportArrivalListener(
               onOpenReport: open,
-              child: HomeScreen(onReport: open),
+              child: HomeScreen(
+                onReport: open,
+                onNoticeEdit: () => context.push('/notices'),
+                onNoticeAdd: () => context.push('/notices/new'),
+                onTicket: () => openAdReward(context),
+                onUsage: () => context.push('/usage'),
+                onKeyboardSetup: () => context.push('/keyboard-guide'),
+              ),
             );
           },
         ),
@@ -94,11 +133,15 @@ final _router = GoRouter(
                   MyDestination.history: () => context.push('/replies'),
                   MyDestination.blockedWords: () =>
                       context.push('/my/banned-words'),
-                  MyDestination.logout: () =>
-                      showAccountConfirmation(context, AccountAction.logout),
+                  MyDestination.logout: () => showAccountConfirmation(
+                    context,
+                    AccountAction.logout,
+                    onConfirmed: () => context.go('/onboarding'),
+                  ),
                   MyDestination.withdrawal: () => showAccountConfirmation(
                     context,
                     AccountAction.withdrawal,
+                    onConfirmed: () => context.go('/onboarding'),
                   ),
                   MyDestination.tone: () => context.push('/my/tone'),
                 },
@@ -107,6 +150,15 @@ final _router = GoRouter(
           ),
         ),
       ],
+    ),
+    GoRoute(
+      path: '/keyboard-guide',
+      builder: (context, state) => KeyboardGuideScreen(
+        location: state.matchedLocation,
+        resumed: state.uri.queryParameters.containsKey('resumed'),
+        onSkip: () => _popOrGo(context, '/'),
+        onEnabled: () => _popOrGo(context, '/'),
+      ),
     ),
     GoRoute(
       path: '/onboarding/store',
@@ -141,6 +193,7 @@ final _router = GoRouter(
         onBack: () => _popOrGo(context, '/my'),
         onCustomerSupport: () => context.push(CustomerSupportScreen.path),
         onNotifications: () => context.push('/my/settings/notifications'),
+        onKeyboardGuide: () => context.push('/my/settings/keyboard-guide'),
         onPrivacyPolicy: () => context.push('/my/settings/privacy-policy'),
         onTerms: () => context.push('/my/settings/terms'),
       ),
@@ -183,6 +236,15 @@ final _router = GoRouter(
           ),
         ),
         GoRoute(
+          path: 'keyboard-guide',
+          builder: (context, state) => KeyboardGuideScreen(
+            location: state.matchedLocation,
+            resumed: state.uri.queryParameters.containsKey('resumed'),
+            onSkip: () => _popOrGo(context, '/my/settings'),
+            onEnabled: () => _popOrGo(context, '/my/settings'),
+          ),
+        ),
+        GoRoute(
           path: 'privacy-policy',
           builder: (context, state) => LegalDocumentScreen(
             title: '개인정보 처리방침',
@@ -210,6 +272,53 @@ final _router = GoRouter(
   ],
 );
 
+/// 로그인 상태 저장과 실제 Apple·카카오 로그인은 서버 연동 때 연결한다.
+/// 그 전까지는 앱을 켤 때마다 온보딩부터 시작한다.
+final _onboardingRoutes = [
+  GoRoute(
+    path: '/onboarding',
+    builder: (context, state) => SplashScreen(
+      onStart: () => context.push('/onboarding/keyboard'),
+      onLogin: () => context.push('/onboarding/welcome-back'),
+    ),
+    routes: [
+      GoRoute(
+        path: 'keyboard',
+        builder: (context, state) => KeyboardGuideScreen(
+          location: state.matchedLocation,
+          resumed: state.uri.queryParameters.containsKey('resumed'),
+          onSkip: () => context.push('/onboarding/login'),
+          onEnabled: () => context.push(_keyboardSwitch),
+        ),
+        routes: [
+          GoRoute(
+            path: 'switch',
+            builder: (context, state) => KeyboardSwitchScreen(
+              onBack: () => _popOrGo(context, '/onboarding/keyboard'),
+              onSkip: () => context.push('/onboarding/login?done=1'),
+              onDone: () => context.push('/onboarding/login?done=2'),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: 'login',
+        builder: (context, state) => LoginScreen(
+          completedSteps:
+              int.tryParse(state.uri.queryParameters['done'] ?? '') ?? 0,
+          onBack: () => _popOrGo(context, '/onboarding'),
+          onSignedIn: () => context.go('/onboarding/store'),
+        ),
+      ),
+      GoRoute(
+        path: 'welcome-back',
+        builder: (context, state) =>
+            LoginScreen.returning(onSignedIn: () => context.go('/')),
+      ),
+    ],
+  ),
+];
+
 void _popOrGo(BuildContext context, String fallback) {
   if (context.canPop()) {
     context.pop();
@@ -218,16 +327,46 @@ void _popOrGo(BuildContext context, String fallback) {
   }
 }
 
-class ReplyApp extends StatelessWidget {
-  const ReplyApp({super.key});
+const _keyboardSwitch = '/onboarding/keyboard/switch';
+
+/// 앱을 켤 때 처음 보여 줄 화면.
+///
+/// 키보드를 설정하는 동안 iOS가 앱을 종료했으면 하던 곳에서 이어간다.
+Future<String> findStartLocation() async {
+  const keyboard = KeyboardService();
+  final guide = await keyboard.takeResumeLocation();
+  if (guide == null) return '/onboarding';
+  if (!await keyboard.isReplyEnabled()) return guide;
+  return switch (Uri.parse(guide).path) {
+    '/keyboard-guide' => '/',
+    '/my/settings/keyboard-guide' => '/my/settings',
+    _ => _keyboardSwitch,
+  };
+}
+
+class ReplyApp extends StatefulWidget {
+  const ReplyApp({super.key, this.initialLocation = '/onboarding'});
+
+  final String initialLocation;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'Reply',
-      theme: buildReplyTheme(),
-      routerConfig: _router,
-      debugShowCheckedModeBanner: false,
-    );
+  State<ReplyApp> createState() => _ReplyAppState();
+}
+
+class _ReplyAppState extends State<ReplyApp> {
+  late final _router = _createRouter(widget.initialLocation);
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
+    title: 'Reply',
+    theme: buildReplyTheme(),
+    routerConfig: _router,
+    debugShowCheckedModeBanner: false,
+  );
 }

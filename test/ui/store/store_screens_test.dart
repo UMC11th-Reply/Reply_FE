@@ -371,7 +371,9 @@ void main() {
   });
 
   testWidgets('마이에서 가게 정보 화면을 열고 돌아온다', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: ReplyApp()));
+    await tester.pumpWidget(
+      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
@@ -395,7 +397,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [storeRepositoryProvider.overrideWithValue(repository)],
-        child: const ReplyApp(),
+        child: const ReplyApp(initialLocation: '/'),
       ),
     );
     await tester.pumpAndSettle();

@@ -2,87 +2,51 @@ import ReplyKeyboardUI
 import SwiftUI
 
 struct ReplyGenerationView: View {
-    @State private var flow: ReplyGeneration
-    @State private var shifted = false
+    let flow: ReplyGeneration
     let onBack: () -> Void
+    let onTone: (ReplyTone) -> Void
+    let onReady: (ReplyTone) -> Void
     let onInsert: (String) -> Void
-    let onKey: (KeyboardKey) -> Void
-    let onHeight: (CGFloat) -> Void
-    let onGenerate: () -> Void
-    let showsGlobe: Bool
-
-    init(
-        example: ReviewExample, tone: ReplyTone, showsGlobe: Bool = false,
-        onBack: @escaping () -> Void, onInsert: @escaping (String) -> Void,
-        onKey: @escaping (KeyboardKey) -> Void, onHeight: @escaping (CGFloat) -> Void,
-        onGenerate: @escaping () -> Void
-    ) {
-        _flow = State(initialValue: ReplyGeneration(example, tone: tone))
-        self.showsGlobe = showsGlobe
-        self.onBack = onBack
-        self.onInsert = onInsert
-        self.onKey = onKey
-        self.onHeight = onHeight
-        self.onGenerate = onGenerate
-    }
-
-    private var panelHeight: CGFloat {
-        switch flow.phase {
-        case .editing: return 274
-        case .preparing: return 270
-        case .results: return flow.example == .praise ? 349 : 270
-        }
-    }
+    let onGlobe: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                switch flow.phase {
-                case .editing:
-                    editingBar
-                    keys
-                case .preparing(let tone):
-                    HStack(spacing: 8) {
-                        back
-                        tones(selected: tone)
-                        Spacer(minLength: 0)
-                    }.toolbarPadding()
-                    VStack(alignment: .leading, spacing: 8) {
-                        GeneratingIndicator(tone.progress)
-                        ForEach(0..<flow.example.count, id: \.self) { _ in SkeletonCard() }
+            switch flow.phase {
+            case .preparing(let tone):
+                HStack(spacing: 8) {
+                    back
+                    tones(selected: tone)
+                    Spacer(minLength: 0)
+                }.toolbarPadding()
+                VStack(alignment: .leading, spacing: 8) {
+                    GeneratingIndicator(tone.progress)
+                    ForEach(0..<flow.example.count, id: \.self) { _ in SkeletonCard() }
+                }
+                .padding(.top, 6).padding(.horizontal, 11)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
+                .task(id: tone) {
+                    do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { return }
+                    guard !Task.isCancelled else { return }
+                    onReady(tone)
+                }
+            case .results(let replies):
+                resultsBar
+                if flow.showsKeys, let reply = replies.first {
+                    ScrollView(showsIndicators: false) {
+                        StrategyCard(reply) { onInsert(reply) }
                     }
-                    .padding(.top, 6).padding(.horizontal, 11)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .clipped()
-                    .task(id: tone) {
-                        do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { return }
-                        guard !Task.isCancelled else { return }
-                        flow.finish(tone)
-                    }
-                case .results(let replies):
-                    resultsBar
-                    if flow.example == .praise, let reply = replies.first {
-                        ScrollView(showsIndicators: false) {
-                            StrategyCard(reply) { select(reply) }
-                        }.frame(height: 70)
-                            .padding(.horizontal, 14).padding(.bottom, 8)
-                        keys
-                    } else {
-                        ReplyCandidates(replies: replies, onInsert: select)
-                    }
+                    .frame(height: 70)
+                    .padding(.horizontal, 14).padding(.bottom, 8)
+                } else {
+                    ReplyCandidates(replies: replies, onInsert: onInsert)
                 }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: panelHeight, alignment: .top)
-
-            if showsGlobe {
-                NextKeyboardButton { onKey(.nextKeyboard) }
+            if let onGlobe {
+                NextKeyboardButton(action: onGlobe)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .background(Color(red: 210 / 255, green: 211 / 255, blue: 216 / 255))
-        .onAppear { onHeight(panelHeight + (showsGlobe ? 40 : 0)) }
-        .onChange(of: panelHeight) { height in onHeight(height + (showsGlobe ? 40 : 0)) }
     }
 
     private var back: some View {
@@ -93,7 +57,7 @@ struct ReplyGenerationView: View {
         HStack(spacing: 8) {
             ForEach(ReplyTone.allCases, id: \.self) { tone in
                 CategoryTab(tone.rawValue, selected: tone == selected) {
-                    if selected != tone { flow.generate(tone) }
+                    if selected != tone { onTone(tone) }
                 }
             }
         }
@@ -116,35 +80,6 @@ struct ReplyGenerationView: View {
         }.toolbarPadding()
     }
 
-    private func select(_ reply: String) {
-        guard let text = flow.select(reply) else { return }
-        shifted = false
-        onInsert(text)
-    }
-
-    private var editingBar: some View {
-        HStack(spacing: 8) {
-            KeyboardIcon.logo.sized(37)
-            Spacer()
-            ToolbarIconButton(.generate, label: "답글 자동 생성", action: onGenerate)
-            // C107, C110 연결 전까지 비활성화합니다.
-            ToolbarIconButton(.phrases, label: "기본 문구") {}.disabled(true)
-            ToolbarIconButton(.polish, label: "AI 정중 변환") {}.disabled(true)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 54)
-    }
-
-    private var keys: some View {
-        KoreanKeys(shifted: shifted) { key in
-            if key == .shift {
-                shifted.toggle()
-                return
-            }
-            if case .character = key { shifted = false }
-            onKey(key)
-        }.frame(maxWidth: 370).padding(.horizontal, 10)
-    }
 }
 
 extension View {

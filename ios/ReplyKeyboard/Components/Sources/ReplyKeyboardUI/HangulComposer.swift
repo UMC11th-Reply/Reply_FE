@@ -1,4 +1,4 @@
-struct HangulComposer {
+public struct HangulComposer {
     private static let initials = Array("ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ")
     private static let vowels = Array("ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ")
     private static let finals = Array(" ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ")
@@ -16,7 +16,9 @@ struct HangulComposer {
     private var vowel: Character?
     private var final: Character?
 
-    var text: String {
+    public init() {}
+
+    public var text: String {
         guard let initial, let vowel,
               let i = Self.initials.firstIndex(of: initial),
               let v = Self.vowels.firstIndex(of: vowel),
@@ -28,7 +30,7 @@ struct HangulComposer {
     }
 
     // Returns any completed syllable, leaving only the current syllable in `text`.
-    mutating func append(_ key: Character) -> String {
+    public mutating func append(_ key: Character) -> String {
         if Self.vowels.contains(key) {
             if let final {
                 let pair = Self.joinedFinals.first { $0.value == final }?.key
@@ -64,7 +66,7 @@ struct HangulComposer {
         return start(initial: key)
     }
 
-    mutating func deleteLastKey() {
+    public mutating func deleteLastKey() {
         if let final {
             self.final = Self.joinedFinals.first { $0.value == final }?.key.first
         } else if let vowel {

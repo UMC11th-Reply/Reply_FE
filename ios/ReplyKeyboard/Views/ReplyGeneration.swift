@@ -65,13 +65,14 @@ struct ReplyGeneration {
     enum Phase: Equatable {
         case preparing(ReplyTone)
         case results([String])
-        case editing
     }
 
+    let document: UUID
     let example: ReviewExample
     private(set) var phase: Phase
 
-    init(_ example: ReviewExample, tone: ReplyTone) {
+    init(_ example: ReviewExample, tone: ReplyTone, document: UUID) {
+        self.document = document
         self.example = example
         phase = .preparing(tone)
     }
@@ -85,9 +86,13 @@ struct ReplyGeneration {
         phase = .results(example.replies(for: tone))
     }
 
-    mutating func select(_ reply: String) -> String? {
-        guard case .results(let replies) = phase, replies.contains(reply) else { return nil }
-        phase = .editing
-        return reply
+    var showsKeys: Bool {
+        if case .results = phase { return example == .praise }
+        return false
+    }
+
+    func contains(_ reply: String, in document: UUID) -> Bool {
+        guard self.document == document, case .results(let replies) = phase else { return false }
+        return replies.contains(reply)
     }
 }
