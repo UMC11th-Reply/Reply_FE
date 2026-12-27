@@ -69,15 +69,18 @@ struct ReplyGeneration {
 
     let document: UUID
     let example: ReviewExample
+    private(set) var tone: ReplyTone
     private(set) var phase: Phase
 
     init(_ example: ReviewExample, tone: ReplyTone, document: UUID) {
         self.document = document
         self.example = example
+        self.tone = tone
         phase = .preparing(tone)
     }
 
     mutating func generate(_ tone: ReplyTone) {
+        self.tone = tone
         phase = .preparing(tone)
     }
 

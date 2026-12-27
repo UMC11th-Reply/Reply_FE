@@ -21,6 +21,33 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    // iOS는 같은 입력창을 다시 열어도 컨트롤러와 문서 ID를 교체할 수 있습니다.
+    // 짧은 재진입용으로만 사용합니다. 실제 API 연동 시에는 ID가 바뀐 문서에
+    // 개인화된 응답을 복원하지 않습니다. 원문과 입력창 텍스트는 보관하지 않습니다.
+    private struct PendingResults {
+        let example: ReviewExample
+        let tone: ReplyTone
+        let rating: Int?
+        let context: Int
+        let deadline = ProcessInfo.processInfo.systemUptime + 60
+    }
+
+    private static var pending: PendingResults?
+    private var inputContext: Int?
+    private var resumedExample: ReviewExample?
+
+    private func contextSignature() -> Int {
+        let proxy = textDocumentProxy
+        var hash = Hasher()
+        hash.combine(proxy.documentContextBeforeInput)
+        hash.combine(proxy.documentContextAfterInput)
+        hash.combine(proxy.selectedText)
+        hash.combine(proxy.keyboardType)
+        hash.combine(proxy.returnKeyType)
+        hash.combine(proxy.textContentType)
+        return hash.finalize()
+    }
+
     private let keys = KeyboardKeysView()
     private let toolbar = UIHostingController(rootView: AnyView(EmptyView()))
     private var toolbarHeight: NSLayoutConstraint?
@@ -52,11 +79,29 @@ final class KeyboardViewController: UIInputViewController {
         updateHeight()
     }
 
+    // 입력창 연결이 해제되는 순간에는 nonnull 선언과 달리 nil이 전달될 수 있습니다.
+    private var currentDocument: UUID? {
+        (textDocumentProxy as? NSObject)?.value(forKey: #keyPath(UITextDocumentProxy.documentIdentifier)) as? UUID
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        // 같은 입력창에서 잠시 내린 키보드만 복원합니다. 원문과 후보는 디스크에 저장하지 않습니다.
-        if case .generation(let flow) = screen, flow.document == textDocumentProxy.documentIdentifier {
+        let pending = Self.pending
+        Self.pending = nil
+        guard let document = currentDocument else {
+            returnToMain()
+            return
+        }
+        if case .generation(let flow) = screen, flow.document == document {
             show(screen)
+        } else if case .main = screen, let pending, ProcessInfo.processInfo.systemUptime < pending.deadline,
+                  pending.context == contextSignature(), textDocumentProxy.isSecureTextEntry != true {
+            rating = pending.rating
+            resumedExample = pending.example
+            review = "이전 리뷰"
+            var flow = ReplyGeneration(pending.example, tone: pending.tone, document: document)
+            flow.finish(pending.tone)
+            show(.generation(flow))
         } else {
             returnToMain()
         }
@@ -73,7 +118,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        if case .generation = screen {
+        if case .generation(let flow) = screen {
+            if case .results = flow.phase, let context = inputContext {
+                Self.pending = PendingResults(
+                    example: flow.example, tone: flow.tone, rating: rating, context: context
+                )
+                inputContext = nil
+            }
             finishComposition()
             keys.cancelPresses()
             clearNotice()
@@ -88,8 +139,12 @@ final class KeyboardViewController: UIInputViewController {
     // Raise the 0.5s threshold if a slow host splits syllables on a device.
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        if case .generation(let flow) = screen, flow.document != textDocumentProxy.documentIdentifier {
-            returnToMain()
+        if case .generation(let flow) = screen, let document = currentDocument {
+            if flow.document != document {
+                returnToMain()
+            } else {
+                inputContext = contextSignature()
+            }
         }
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
@@ -136,6 +191,11 @@ final class KeyboardViewController: UIInputViewController {
     private func show(_ screen: Screen) {
         if !screen.showsKeys { keys.cancelPresses() }
         keys.isHidden = !screen.showsKeys
+        if case .generation = screen {
+            inputContext = contextSignature()
+        } else {
+            inputContext = nil
+        }
         self.screen = screen
         updateHeight()
         renderToolbar()
@@ -195,17 +255,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func startGeneration(_ name: String) {
-        guard !review.isEmpty, let tone = ReplyTone(rawValue: name), checkRepliesLeft() else { return }
+        guard let document = currentDocument, !review.isEmpty, let tone = ReplyTone(rawValue: name), checkRepliesLeft() else { return }
         finishComposition()
         clearNotice()
         showPage(.korean)
-        let example = ReviewExample(review: review, rating: rating)
-        show(.generation(ReplyGeneration(example, tone: tone, document: textDocumentProxy.documentIdentifier)))
+        let example = resumedExample ?? ReviewExample(review: review, rating: rating)
+        show(.generation(ReplyGeneration(example, tone: tone, document: document)))
     }
 
     private func insertCandidate(_ reply: String) {
         guard case .generation(let flow) = screen,
-              flow.contains(reply, in: textDocumentProxy.documentIdentifier) else { return }
+              let document = currentDocument, flow.contains(reply, in: document) else { return }
         returnToMain()
         insert(reply)
     }
@@ -216,6 +276,7 @@ final class KeyboardViewController: UIInputViewController {
         keys.cancelPresses()
         keys.shifted = false
         showPage(.korean)
+        resumedExample = nil
         review = ""
         rating = nil
         clearNotice()
@@ -258,6 +319,7 @@ final class KeyboardViewController: UIInputViewController {
             showNotice("리뷰 내용을 복사해 주세요")
             return
         }
+        resumedExample = nil
         review = String(text.prefix(1000))
         clearNotice()
         if text.count > 1000 { showNotice("앞 1,000자만 사용해요") } else { renderToolbar() }
@@ -276,6 +338,7 @@ final class KeyboardViewController: UIInputViewController {
             rootView: RatingPicker(
                 rating: rating,
                 onSelect: { [weak self] value in
+                    if value != nil { self?.resumedExample = nil }
                     self?.rating = value
                     self?.closeRatingPicker()
                 },
