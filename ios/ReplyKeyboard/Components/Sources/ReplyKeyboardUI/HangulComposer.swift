@@ -18,6 +18,11 @@ public struct HangulComposer {
 
     public init() {}
 
+    /// 한글 자모인지 나타냅니다. 숫자나 기호는 조합할 수 없습니다.
+    public static func accepts(_ key: Character) -> Bool {
+        initials.contains(key) || vowels.contains(key)
+    }
+
     public var text: String {
         guard let initial, let vowel,
               let i = Self.initials.firstIndex(of: initial),
