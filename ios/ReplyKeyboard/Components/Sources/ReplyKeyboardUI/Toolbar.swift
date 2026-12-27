@@ -36,13 +36,16 @@ public struct ToolbarIconButton: View {
 public struct MainToolbar: View {
   let notice: String?
   let onGenerate: () -> Void
+  let onConvert: (() -> Void)?
   let onNotice: (String) -> Void
 
   public init(
-    notice: String?, onGenerate: @escaping () -> Void, onNotice: @escaping (String) -> Void
+    notice: String?, onGenerate: @escaping () -> Void, onConvert: (() -> Void)? = nil,
+    onNotice: @escaping (String) -> Void
   ) {
     self.notice = notice
     self.onGenerate = onGenerate
+    self.onConvert = onConvert
     self.onNotice = onNotice
   }
 
@@ -51,7 +54,8 @@ public struct MainToolbar: View {
       KeyboardIcon.logo.image.resizable().frame(width: 38, height: 36.84)
         .accessibilityLabel("Reply")
       Spacer(minLength: 0)
-      ToolbarIconButton(.generate, label: "AI 정중 변환", unavailable: "준비 중") {
+      ToolbarIconButton(.generate, label: "AI 정중 변환", unavailable: onConvert == nil ? "준비 중" : nil) {
+        if let onConvert { onConvert(); return }
         onNotice("AI 정중 변환은 준비 중이에요")
       }
       ToolbarIconButton(.phrases, label: "기본 문구", unavailable: "준비 중") {
@@ -115,7 +119,7 @@ public struct ConversionStatus: View {
   public var body: some View {
     switch phase {
     case .done(let text):
-      Text(text).lineLimit(1).labelStyle(14, 400)
+      Text(text).labelStyle(14, 400).fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14).padding(.vertical, 8).panel(shadow: 0.10)
     case .loading: message("변환하고 있어요...").panel(.lavender, shadow: 0)
