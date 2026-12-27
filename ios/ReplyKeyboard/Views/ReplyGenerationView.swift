@@ -56,7 +56,13 @@ struct ReplyGenerationView: View {
                         }
                         .crispEdges().padding(.bottom, 8)
                     } else {
-                        ReplyCandidates(replies: replies, showsNotice: !flow.notices.isEmpty, onInsert: onInsert)
+                        CardList {
+                            ForEach(replies.indices, id: \.self) { index in
+                                StrategyCard(replies[index], showsNotice: !flow.notices.isEmpty) {
+                                    onInsert(replies[index])
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -118,33 +124,29 @@ struct InputModeButton: UIViewRepresentable {
 }
 
 extension View {
-    fileprivate func toolbarPadding() -> some View {
+    func toolbarPadding() -> some View {
         padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 6)
     }
 }
 
-private struct ReplyCandidates: View {
-    let replies: [String]
-    let showsNotice: Bool
-    let onInsert: (String) -> Void
+/// 카드를 세로로 늘어놓고, 넘치면 스크롤 막대를 보여 줍니다.
+struct CardList<Card: View>: View {
+    @ViewBuilder let cards: Card
     @Namespace private var list
     @State private var content = CGRect.zero
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 8) {
-                    ForEach(replies.indices, id: \.self) { index in
-                        StrategyCard(replies[index], showsNotice: showsNotice) { onInsert(replies[index]) }
-                    }
-                }.padding(.leading, 16).padding(.trailing, 18).padding(.vertical, 6)
+                VStack(spacing: 8) { cards }
+                    .padding(.leading, 16).padding(.trailing, 18).padding(.vertical, 6)
                     .background(
                         GeometryReader { geometry in
                             Color.clear.preference(
-                                key: CandidateBounds.self, value: geometry.frame(in: .named(list)))
+                                key: CardBounds.self, value: geometry.frame(in: .named(list)))
                         })
-            }.coordinateSpace(name: list)
-                .onPreferenceChange(CandidateBounds.self) { content = $0 }
+            }.crispEdges().coordinateSpace(name: list)
+                .onPreferenceChange(CardBounds.self) { content = $0 }
                 .overlay(alignment: .trailing) {
                     if content.height > proxy.size.height {
                         KeyboardScrollBar(
@@ -158,7 +160,11 @@ private struct ReplyCandidates: View {
     }
 }
 
-private struct CandidateBounds: PreferenceKey {
+private struct CardBounds: PreferenceKey {
     static let defaultValue = CGRect.zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        // 값을 보내지 않은 카드의 기본값이 목록의 크기를 덮어쓰지 않게 합니다.
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
 }

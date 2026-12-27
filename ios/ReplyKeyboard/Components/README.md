@@ -48,6 +48,7 @@ struct RatingBar: View {
 - 이모지 패널의 크기·간격·색은 iOS 기본 이모지 자판에서 잰 값입니다. 목록은 첫 줄이 로고와 붙지 않도록 툴바에서 4pt 떨어지고, 줄 간격은 남은 높이를 네 줄로 나눠 정하므로 기본 자판(54pt)보다 좁은 47.5pt입니다. 스크롤 막대는 시스템의 표준 표시를 기본 자판과 같은 자리에 둔 것입니다. 카테고리 아이콘 중 `category*.svg`는 SF Symbols에 비슷한 모양이 없어 직접 그렸고, 라이트와 다크의 모양이 다릅니다.
 - `WordDeletion`은 지우기를 오래 누를 때 한 번에 지울 글자 수를 셉니다. iOS 기본 자판처럼 이모지 하나를 한 단어로 봅니다.
 - `MainToolbar`와 `ReviewToolbar`의 `notice`에 문구를 전달하면 안내를 표시합니다. 아직 연결하지 않은 버튼은 `ToolbarIconButton`의 `unavailable`로 흐리게 표시하고, 누르면 준비 중임을 안내합니다.
+- `PhraseCategory`는 기본 문구의 상황 탭과 문구입니다. 지금은 예시 문구(`examples`)이고, 화면은 확장의 `PhraseListView`가 `CategoryTab`과 `PhraseCard`로 구성합니다.
 - `ReplyInput`은 앱 내부 입력 필드입니다. 외부 앱의 답글은 확장 컨트롤러가 `textDocumentProxy`로 삽입합니다. 패키지는 클립보드, 네트워크, App Group에 접근하지 않습니다.
 
 ## 이모지 목록
