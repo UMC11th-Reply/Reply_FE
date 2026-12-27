@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/models/store_info.dart';
 import '../../core/reply_buttons.dart';
+import '../../core/reply_keyboard.dart';
 import '../../core/reply_tokens.dart';
 import '../../store/view_models/store_profile_view_model.dart';
-import '../../store/views/form_keyboard.dart';
 import '../../store/views/store_form_scaffold.dart';
 import '../../store/views/store_profile_form.dart';
 

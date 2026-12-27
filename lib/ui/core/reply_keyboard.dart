@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../../core/reply_tokens.dart';
+import 'reply_tokens.dart';
 
 // 피그마 하단 버튼 영역의 아래 여백. 홈 표시줄 높이를 포함한 값이다.
 const _bottomInset = 34.0;

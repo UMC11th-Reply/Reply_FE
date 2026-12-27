@@ -4,10 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/reply_buttons.dart';
 import '../../core/reply_feedback.dart';
+import '../../core/reply_keyboard.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/store_draft_view_model.dart';
-import 'form_keyboard.dart';
 
 /// 마이에서 여는 가게 정보 화면의 공통 틀. 불러오기, 저장, 나가기 확인을 맡는다.
 class StoreFormScaffold<T> extends StatelessWidget {

@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reply/domain/models/feedback.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_theme.dart';
+import 'package:reply/ui/feedback/views/feedback_form_screen.dart';
 import 'package:reply/ui/onboarding/views/onboarding_store_screen.dart';
 import 'package:reply/ui/store/views/notice_form_screen.dart';
 import 'package:reply/ui/store/views/reward_policy_screen.dart';
 import 'package:reply/ui/store/views/store_menu_screen.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
+import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
-import '../core/widget_support.dart';
+import 'widget_support.dart';
 
 const _height = 844.0;
 
@@ -123,4 +126,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isFalse);
   });
+
+  testWidgets('말투 관리: 적던 답글을 남긴 채 키보드가 내려간다', (tester) async {
+    await _open(tester, const ToneManagementScreen());
+    await tester.scrollUntilVisible(
+      find.text('+ 답글 추가'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('+ 답글 추가'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '또 오세요');
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.text('직접 추가하기'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('또 오세요'), findsOneWidget);
+
+    await tester.tap(find.text('추가'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('또 오세요'), findsOneWidget);
+  });
+
+  for (final type in FeedbackType.values) {
+    testWidgets('의견 보내기 ${type.name}: 입력칸 밖을 누르면 키보드가 내려간다', (tester) async {
+      await _open(tester, FeedbackFormScreen(type: type));
+      await tester.ensureVisible(find.byType(TextField).last);
+      await tester.tap(find.byType(TextField).last);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      await tester.tap(find.text(type.label));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+  }
 }

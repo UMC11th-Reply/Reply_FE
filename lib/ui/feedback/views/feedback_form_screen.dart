@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../domain/models/feedback.dart';
 import '../../core/reply_buttons.dart';
+import '../../core/reply_keyboard.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/feedback_view_model.dart';
 import '../widgets/feedback_attachments.dart';
@@ -129,95 +130,97 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
       FeedbackType.bug => '상황이나 의견을 자세히 적어 주세요',
       _ => '궁금한 점이나 불편한 점을 자세히 적어 주세요',
     };
-    return FeedbackPage(
-      title: widget.type.label,
-      busy: busy,
-      footer: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_error case final error?)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  error,
-                  style: ReplyTextStyles.caption.copyWith(
-                    color: ReplyColors.error,
+    return DismissKeyboardOnTap(
+      child: FeedbackPage(
+        title: widget.type.label,
+        busy: busy,
+        footer: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error case final error?)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: ReplyTextStyles.caption.copyWith(
+                      color: ReplyColors.error,
+                    ),
                   ),
                 ),
+              ReplyButton.primary(
+                label: sending ? '보내는 중' : '보내기',
+                onPressed: !busy && _draft.valid ? _submit : null,
               ),
-            ReplyButton.primary(
-              label: sending ? '보내는 중' : '보내기',
-              onPressed: !busy && _draft.valid ? _submit : null,
-            ),
-          ],
-        ),
-      ),
-      child: AbsorbPointer(
-        absorbing: busy,
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(ReplySpacing.s20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: ReplySpacing.s10,
-            children: [
-              if (widget.type == FeedbackType.bug) ...[
-                Text('같은 행동을 하면 항상 나타나는 오류인가요?', style: labelStyle),
-                ReproductionSelector(
-                  value: _reproduction,
-                  onChanged: (value) => _edit(() => _reproduction = value),
-                ),
-                const SizedBox(height: ReplySpacing.s14),
-              ],
-              if (widget.type == FeedbackType.awkward) ...[
-                Text('어떤 점이 어색했나요?', style: labelStyle),
-                Wrap(
-                  spacing: ReplySpacing.s8,
-                  runSpacing: ReplySpacing.s8,
-                  children: [
-                    for (final reason in FeedbackReason.values)
-                      ReplySelectChip(
-                        label: reason.label,
-                        selected: reason == _reason,
-                        onSelected: (checked) =>
-                            _edit(() => _reason = checked ? reason : null),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: ReplySpacing.s8),
-              ],
-              Text(question, style: labelStyle),
-              FeedbackTextArea(
-                title: _title,
-                body: _body,
-                placeholder: placeholder,
-                onChanged: _edit,
-              ),
-              if (widget.type == FeedbackType.bug) ...[
-                const SizedBox(height: ReplySpacing.s14),
-                Wrap(
-                  spacing: ReplySpacing.s6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text('스크린샷', style: labelStyle),
-                    Text(
-                      '선택',
-                      style: ReplyTextStyles.caption.copyWith(
-                        color: ReplyColors.gray400,
-                      ),
-                    ),
-                  ],
-                ),
-                FeedbackAttachments(
-                  images: _images,
-                  onAdd: _pick,
-                  onDelete: (image) => _edit(() => _images.remove(image)),
-                ),
-              ],
             ],
+          ),
+        ),
+        child: AbsorbPointer(
+          absorbing: busy,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.all(ReplySpacing.s20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ReplySpacing.s10,
+              children: [
+                if (widget.type == FeedbackType.bug) ...[
+                  Text('같은 행동을 하면 항상 나타나는 오류인가요?', style: labelStyle),
+                  ReproductionSelector(
+                    value: _reproduction,
+                    onChanged: (value) => _edit(() => _reproduction = value),
+                  ),
+                  const SizedBox(height: ReplySpacing.s14),
+                ],
+                if (widget.type == FeedbackType.awkward) ...[
+                  Text('어떤 점이 어색했나요?', style: labelStyle),
+                  Wrap(
+                    spacing: ReplySpacing.s8,
+                    runSpacing: ReplySpacing.s8,
+                    children: [
+                      for (final reason in FeedbackReason.values)
+                        ReplySelectChip(
+                          label: reason.label,
+                          selected: reason == _reason,
+                          onSelected: (checked) =>
+                              _edit(() => _reason = checked ? reason : null),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: ReplySpacing.s8),
+                ],
+                Text(question, style: labelStyle),
+                FeedbackTextArea(
+                  title: _title,
+                  body: _body,
+                  placeholder: placeholder,
+                  onChanged: _edit,
+                ),
+                if (widget.type == FeedbackType.bug) ...[
+                  const SizedBox(height: ReplySpacing.s14),
+                  Wrap(
+                    spacing: ReplySpacing.s6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('스크린샷', style: labelStyle),
+                      Text(
+                        '선택',
+                        style: ReplyTextStyles.caption.copyWith(
+                          color: ReplyColors.gray400,
+                        ),
+                      ),
+                    ],
+                  ),
+                  FeedbackAttachments(
+                    images: _images,
+                    onAdd: _pick,
+                    onDelete: (image) => _edit(() => _images.remove(image)),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
