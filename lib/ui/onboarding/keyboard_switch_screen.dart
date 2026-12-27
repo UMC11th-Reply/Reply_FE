@@ -18,6 +18,7 @@ const onboardingGradient = BoxDecoration(
 );
 
 /// A104 키보드 전환 안내. Reply 키보드로 바뀌면 준비 완료 모달을 띄운다.
+/// 처음부터 Reply 키보드가 올라오면 글자를 입력했을 때 띄운다.
 class KeyboardSwitchScreen extends StatefulWidget {
   const KeyboardSwitchScreen({
     super.key,
@@ -38,7 +39,8 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
   static const _keyboard = KeyboardService();
 
   final _focus = FocusNode();
-  var _shown = false;
+  var _shown = false; // 다른 키보드가 올라온 적이 있다.
+  var _startedWithReply = false;
   var _completed = false;
 
   @override
@@ -57,17 +59,30 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
   void _onKeyboard({required bool isReply, required bool shown}) {
     if (!mounted || _completed || !_focus.hasFocus) return;
     if (isReply) {
-      _complete();
-    } else if (shown) {
-      _shown = true;
+      if (_shown) {
+        _complete();
+      } else {
+        // iOS는 마지막에 쓴 키보드를 기억해 처음부터 Reply가 올라올 수 있다.
+        setState(() => _startedWithReply = true);
+      }
+    } else if (shown || _startedWithReply) {
+      setState(() {
+        _shown = true;
+        _startedWithReply = false;
+      });
     } else if (_shown) {
       // 짧게 누르면 목록 없이 다음 키보드로 넘어간다.
       showOnboardingToast(context, '조금 더 길게 눌러 주세요', bottom: 64);
     }
   }
 
+  void _onTyped(String text) {
+    if (_startedWithReply && !_completed && text.isNotEmpty) _complete();
+  }
+
   Future<void> _complete() async {
     _completed = true;
+    _shown = false;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final next = await showDialog<bool>(
       context: context,
@@ -128,6 +143,7 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
                       const SizedBox(height: ReplySpacing.s28),
                       TextField(
                         focusNode: _focus,
+                        onChanged: _onTyped,
                         style: ReplyTextStyles.bodyM,
                         decoration: const InputDecoration(
                           filled: true,
@@ -146,10 +162,12 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
                   children: [
                     Expanded(
                       child: keyboardVisible
-                          ? const Align(
+                          ? Align(
                               alignment: Alignment.centerLeft,
                               child: OnboardingTip(
-                                message: '지구본을 길게 눌러 Reply를 골라 주세요',
+                                message: _startedWithReply
+                                    ? 'Reply 키보드예요. 글자를 입력해 보세요'
+                                    : '지구본을 길게 눌러 Reply를 골라 주세요',
                                 arrow: 24,
                               ),
                             )
