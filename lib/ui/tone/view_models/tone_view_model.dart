@@ -11,59 +11,70 @@ final toneViewModelProvider = NotifierProvider<ToneViewModel, ToneState>(
 );
 
 class ToneState {
-  const ToneState({
-    this.selected = ReplyTone.friendly,
-    this.reflect = true,
-    this.manualReplies = const [],
-    this.manualLearning = false,
-  });
+  const ToneState._(
+    this.selected,
+    this.reflect,
+    this.manualReplies,
+    this.replies,
+  );
+
+  factory ToneState({
+    ReplyTone selected = ReplyTone.friendly,
+    bool reflect = true,
+    List<String> manualReplies = const [],
+    required List<String> acceptedReplies,
+  }) {
+    final replies = List<String>.unmodifiable([
+      if (reflect) ...acceptedReplies,
+      ...manualReplies,
+    ]);
+    if (selected == ReplyTone.personal && replies.isEmpty) {
+      selected = ReplyTone.friendly;
+    }
+    return ToneState._(selected, reflect, manualReplies, replies);
+  }
 
   final ReplyTone selected;
   final bool reflect;
   final List<String> manualReplies;
-  final bool manualLearning;
+  final List<String> replies;
 
-  bool get personalAvailable => reflect || manualLearning;
+  bool get personalAvailable => replies.isNotEmpty;
 }
 
 class ToneViewModel extends Notifier<ToneState> {
   @override
-  ToneState build() => const ToneState();
+  ToneState build() {
+    ref.listen(toneRepositoryProvider, (_, next) {
+      _update(acceptedReplies: next.acceptedReplies);
+    });
+    return ToneState(
+      acceptedReplies: ref.read(toneRepositoryProvider).acceptedReplies,
+    );
+  }
 
   void select(ReplyTone tone) {
     if (tone == ReplyTone.personal && !state.personalAvailable) return;
-    state = ToneState(
-      selected: tone,
-      reflect: state.reflect,
-      manualReplies: state.manualReplies,
-      manualLearning: state.manualLearning,
-    );
+    _update(selected: tone);
   }
 
-  void toggle(bool value) {
-    state = ToneState(
-      selected: !value && state.selected == ReplyTone.personal
-          ? ReplyTone.friendly
-          : state.selected,
-      reflect: value,
-      manualReplies: state.manualReplies,
-    );
-  }
+  void toggle(bool value) => _update(reflect: value);
 
-  void addReply(String text) {
+  void addReply(String text) =>
+      _update(manualReplies: [...state.manualReplies, text]);
+
+  void _update({
+    ReplyTone? selected,
+    bool? reflect,
+    List<String>? manualReplies,
+    List<String>? acceptedReplies,
+  }) {
     state = ToneState(
-      selected: state.selected,
-      reflect: state.reflect,
-      manualReplies: [...state.manualReplies, text],
-      manualLearning: true,
+      selected: selected ?? state.selected,
+      reflect: reflect ?? state.reflect,
+      manualReplies: manualReplies ?? state.manualReplies,
+      acceptedReplies:
+          acceptedReplies ?? ref.read(toneRepositoryProvider).acceptedReplies,
     );
   }
 }
-
-final toneRepliesProvider = Provider.autoDispose<List<String>>((ref) {
-  final state = ref.watch(toneViewModelProvider);
-  return [
-    if (state.reflect) ...ref.watch(toneRepositoryProvider).acceptedReplies,
-    ...state.manualReplies,
-  ];
-});

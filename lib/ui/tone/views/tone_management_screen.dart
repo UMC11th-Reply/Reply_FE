@@ -39,11 +39,24 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
   }
 
   void _toggle(bool value) {
+    ref.read(toneViewModelProvider.notifier).toggle(value);
+    _setNotice(!value && !ref.read(toneViewModelProvider).personalAvailable);
+  }
+
+  void _select(ReplyTone tone) {
+    if (tone == ReplyTone.personal &&
+        !ref.read(toneViewModelProvider).personalAvailable) {
+      _setNotice(true);
+      return;
+    }
+    ref.read(toneViewModelProvider.notifier).select(tone);
+  }
+
+  void _setNotice(bool show) {
     _notice?.cancel();
     setState(() {
-      ref.read(toneViewModelProvider.notifier).toggle(value);
       _notice = null;
-      if (!value) {
+      if (show) {
         _notice = Timer(const Duration(milliseconds: 2300), () {
           if (mounted) setState(() => _notice = null);
         });
@@ -83,7 +96,6 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(toneViewModelProvider);
-    final replies = ref.watch(toneRepliesProvider);
     final hint = ReplyTextStyles.bodyS.copyWith(color: ReplyColors.gray600);
     return Scaffold(
       backgroundColor: ReplyColors.background,
@@ -126,9 +138,7 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
                                     available:
                                         tone != ReplyTone.personal ||
                                         state.personalAvailable,
-                                    onTap: () => ref
-                                        .read(toneViewModelProvider.notifier)
-                                        .select(tone),
+                                    onTap: () => _select(tone),
                                   ),
                               ],
                             ),
@@ -199,7 +209,7 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 16),
-                                for (final reply in replies)
+                                for (final reply in state.replies)
                                   Container(
                                     width: double.infinity,
                                     margin: const EdgeInsets.only(bottom: 8),
@@ -327,7 +337,7 @@ class _ToneOption extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: ReplyRadius.r16,
-        onTap: available ? onTap : null,
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
