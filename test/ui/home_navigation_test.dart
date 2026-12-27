@@ -9,6 +9,7 @@ import 'package:reply/ui/history/reply_detail_screen.dart';
 import 'package:reply/ui/history/reply_history_screen.dart';
 import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/home/widgets/recent_replies_section.dart';
 import 'package:reply/ui/my/my_screen.dart';
 
 import 'core/widget_support.dart';
@@ -52,6 +53,12 @@ void expectTab(WidgetTester tester, ReplyTab selected) {
   );
 }
 
+/// 홈의 공지에도 [전체보기]가 있어 최근 만든 답글의 것만 찾는다.
+final _allReplies = find.descendant(
+  of: find.byType(RecentRepliesSection),
+  matching: find.text('전체보기'),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFont);
@@ -72,7 +79,7 @@ void main() {
         await tester.pumpAndSettle();
         if (empty) {
           expect(find.text('아직 만든 답글이 없어요'), findsOneWidget);
-          expect(find.text('전체보기'), findsNothing);
+          expect(_allReplies, findsNothing);
         }
         expect(tester.getRect(tabs), before);
         expect(tester.getBottomRight(last).dy, lessThanOrEqualTo(before.top));
@@ -116,7 +123,7 @@ void main() {
         }
 
         expectTab(tester, ReplyTab.home);
-        final all = find.text('전체보기');
+        final all = _allReplies;
         await tester.scrollUntilVisible(all, 180);
         await tester.pumpAndSettle();
         final position = tester.getTopLeft(all).dy;

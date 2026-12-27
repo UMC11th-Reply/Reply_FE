@@ -32,9 +32,13 @@ import '../ui/settings/legal_document_screen.dart';
 import '../ui/settings/notification_settings_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/store/views/banned_words_screen.dart';
+import '../ui/store/views/notice_form_screen.dart';
+import '../ui/store/views/notice_list_screen.dart';
 import '../ui/store/views/reward_policy_screen.dart';
 import '../ui/store/views/store_menu_screen.dart';
 import '../ui/store/views/store_profile_screen.dart';
+import '../ui/usage/views/ad_reward_dialog.dart';
+import '../ui/usage/views/usage_screen.dart';
 
 GoRouter _createRouter(String initialLocation) => GoRouter(
   initialLocation: initialLocation,
@@ -53,8 +57,29 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
         initialMonth: YearMonth.tryParse(state.pathParameters['yearMonth']!),
         showImprovement: true,
         onBack: () => _popOrGo(context, '/'),
+        onAddNotice: (text) => context.push('/notices/new', extra: text),
       ),
     ),
+    GoRoute(
+      path: '/notices',
+      builder: (context, state) => const NoticeListScreen(),
+    ),
+    // extra로 월별 리포트의 추천 문구를 받으면 내용을 채운 채 연다.
+    GoRoute(
+      path: '/notices/new',
+      builder: (context, state) => NoticeFormScreen(
+        recommended: switch (state.extra) {
+          final String text => text,
+          _ => '',
+        },
+      ),
+    ),
+    GoRoute(
+      path: '/notices/:id',
+      builder: (context, state) =>
+          NoticeFormScreen(noticeId: state.pathParameters['id']),
+    ),
+    GoRoute(path: '/usage', builder: (context, state) => const UsageScreen()),
     ShellRoute(
       builder: (context, state, child) => Scaffold(
         // 하단 탭이 내용 위에 떠 있도록 본문을 화면 끝까지 넓힌다.
@@ -78,7 +103,14 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
             void open(YearMonth month) => context.push('/reports/$month');
             return ReportArrivalListener(
               onOpenReport: open,
-              child: HomeScreen(onReport: open),
+              child: HomeScreen(
+                onReport: open,
+                onNoticeEdit: () => context.push('/notices'),
+                onNoticeAdd: () => context.push('/notices/new'),
+                onTicket: () => openAdReward(context),
+                onUsage: () => context.push('/usage'),
+                onKeyboardSetup: () => context.push('/keyboard-guide'),
+              ),
             );
           },
         ),
@@ -118,6 +150,15 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
           ),
         ),
       ],
+    ),
+    GoRoute(
+      path: '/keyboard-guide',
+      builder: (context, state) => KeyboardGuideScreen(
+        location: state.matchedLocation,
+        resumed: state.uri.queryParameters.containsKey('resumed'),
+        onSkip: () => _popOrGo(context, '/'),
+        onEnabled: () => _popOrGo(context, '/'),
+      ),
     ),
     GoRoute(
       path: '/onboarding/store',
@@ -266,8 +307,7 @@ final _onboardingRoutes = [
           completedSteps:
               int.tryParse(state.uri.queryParameters['done'] ?? '') ?? 0,
           onBack: () => _popOrGo(context, '/onboarding'),
-          // 가게 정보 입력(B101)이 완성되면 홈 대신 그 화면으로 보낸다.
-          onSignedIn: () => context.go('/'),
+          onSignedIn: () => context.go('/onboarding/store'),
         ),
       ),
       GoRoute(
@@ -297,7 +337,11 @@ Future<String> findStartLocation() async {
   final guide = await keyboard.takeResumeLocation();
   if (guide == null) return '/onboarding';
   if (!await keyboard.isReplyEnabled()) return guide;
-  return guide.startsWith('/my/') ? '/my/settings' : _keyboardSwitch;
+  return switch (Uri.parse(guide).path) {
+    '/keyboard-guide' => '/',
+    '/my/settings/keyboard-guide' => '/my/settings',
+    _ => _keyboardSwitch,
+  };
 }
 
 class ReplyApp extends StatefulWidget {

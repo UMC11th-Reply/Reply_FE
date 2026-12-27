@@ -15,6 +15,7 @@ import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/history/reply_history_screen.dart';
 import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/home/widgets/recent_replies_section.dart';
 import 'package:reply/ui/my/my_screen.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/report/views/monthly_report_screen.dart';
@@ -74,6 +75,12 @@ Future<void> tap(WidgetTester t, Finder target) async {
   await t.tap(target.hitTestable());
   await t.pumpAndSettle();
 }
+
+/// 홈의 공지에도 [전체보기]가 있어 최근 만든 답글의 것만 찾는다.
+final _allReplies = find.descendant(
+  of: find.byType(RecentRepliesSection),
+  matching: find.text('전체보기'),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -256,8 +263,8 @@ void main() {
   testWidgets('히스토리에서 전체 삭제한 뒤 리포트를 열면 0건으로 표시한다', (t) async {
     await openApp(t);
     await tap(t, find.text('다음에 볼게요'));
-    await t.scrollUntilVisible(find.text('전체보기'), 250);
-    await tap(t, find.text('전체보기'));
+    await t.scrollUntilVisible(_allReplies, 250);
+    await tap(t, _allReplies);
     expect(find.byType(ReplyHistoryScreen), findsOneWidget);
     await tap(t, find.text('전체 삭제'));
     await tap(t, find.text('삭제하기'));
