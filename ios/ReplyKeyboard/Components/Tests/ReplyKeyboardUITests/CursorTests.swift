@@ -18,6 +18,7 @@ final class CursorTests: XCTestCase {
     private(set) var sent: [KeyboardKey] = []
     private(set) var starts = 0
     private(set) var moves: [CGPoint] = []
+    private(set) var cancels = 0
     var allows = true
     private let keys: [KeyLayout.Item]
 
@@ -31,10 +32,12 @@ final class CursorTests: XCTestCase {
         return self?.allows ?? false
       }
       view.onCursorMove = { [weak self] point, _ in self?.moves.append(point) }
+      view.onCursorCancel = { [weak self] in self?.cancels += 1 }
     }
 
-    func down(_ key: KeyboardKey) -> FakeTouch {
+    func down(_ key: KeyboardKey, at time: TimeInterval? = nil) -> FakeTouch {
       let touch = FakeTouch()
+      if let time { touch.time = time }
       let frame = keys.first { $0.id == key }?.frame ?? .zero
       touch.point = CGPoint(x: frame.midX, y: frame.midY + view.bounds.height - view.keysHeight)
       view.touchesBegan([touch], with: nil)
@@ -56,14 +59,19 @@ final class CursorTests: XCTestCase {
   }
 
   @MainActor
-  func testShortTapsTypeSpaces() {
+  func testShortTapsTypeSpaces() throws {
     let typing = Typing()
     for _ in 0..<5 {
       typing.up(typing.down(.space))
       wait(0.1)
     }
+    // 테스트가 느리게 돌아도 결과가 같도록, 기다리지 않고 커서 이동을 시작할 시각을 봅니다.
+    let before = Date()
     let touch = typing.down(.space)
-    wait(0.25)
+    let after = Date()
+    let start = try XCTUnwrap(typing.view.cursorWait?.timer.fireDate)
+    XCTAssertGreaterThan(start, before.addingTimeInterval(0.369))
+    XCTAssertLessThan(start, after.addingTimeInterval(0.371))
     typing.up(touch)
     wait()
     XCTAssertEqual(typing.sent, Array(repeating: .space, count: 6))
@@ -84,6 +92,7 @@ final class CursorTests: XCTestCase {
     typing.up(typing.down(.character("ㅂ")))
     typing.up(typing.down(.delete))
     typing.up(touch)
+    XCTAssertEqual(typing.cancels, 0, "손가락을 떼면 남은 거리는 마저 옮깁니다")
     XCTAssertEqual(
       typing.moves,
       [(30, 0), (-20, -80), (-20, -80)].map { CGPoint(x: start.x + $0.0, y: start.y + $0.1) })
@@ -105,13 +114,32 @@ final class CursorTests: XCTestCase {
     XCTAssertEqual(near.starts, 1)
     XCTAssertEqual(near.sent, [])
 
-    let far = Typing()
-    touch = far.down(.space)
-    far.move(touch, dx: 30)
+    // 멀리 움직였다가 제자리로 돌아와도 시작하지 않습니다.
+    for back in [0, -30] as [CGFloat] {
+      let far = Typing()
+      touch = far.down(.space)
+      far.move(touch, dx: 30)
+      far.move(touch, dx: back)
+      wait()
+      far.up(touch)
+      XCTAssertEqual(far.starts, 0)
+      XCTAssertEqual(far.sent, [.space])
+    }
+  }
+
+  /// 키보드 크기가 막 바뀌어 좌표가 확실하지 않은 스페이스로는 시작하지 않습니다.
+  @MainActor
+  func testUnsettledSpaceDoesNotStartCursorMode() {
+    let typing = Typing()
+    let resized = ProcessInfo.processInfo.systemUptime
+    typing.view.frame.size.height += 40
+    typing.view.layoutIfNeeded()
+    let touch = typing.down(.space, at: resized + 0.01)
     wait()
-    far.up(touch)
-    XCTAssertEqual(far.starts, 0)
-    XCTAssertEqual(far.sent, [.space])
+    XCTAssertEqual(typing.starts, 0)
+    touch.time = resized + 1
+    typing.up(touch)
+    XCTAssertEqual(typing.sent, [.space])
   }
 
   @MainActor
@@ -152,39 +180,38 @@ final class CursorTests: XCTestCase {
 
   @MainActor
   func testInterruptionsEndCursorMode() {
-    let interruptions: [(Typing, FakeTouch) -> Void] = [
-      { typing, touch in typing.view.touchesCancelled([touch], with: nil) },
-      { typing, _ in typing.view.cancelPresses() },
-      { typing, _ in typing.view.stopMovingCursor() },
-      { typing, _ in
-        typing.view.frame.size.width = 844
-        typing.view.layoutIfNeeded()
-        typing.view.frame.size.width = 390
-        typing.view.layoutIfNeeded()
-      },
+    // 시작하기 전에 중단되면 누르고 있던 스페이스를 입력하는지도 정해 둡니다.
+    let interruptions: [(name: String, keepsSpace: Bool, run: (Typing, FakeTouch) -> Void)] = [
+      ("터치 취소", false, { typing, touch in typing.view.touchesCancelled([touch], with: nil) }),
+      ("누른 키 취소", false, { typing, _ in typing.view.cancelPresses() }),
+      ("커서 이동 중단", true, { typing, _ in typing.view.stopMovingCursor() }),
+      (
+        "화면 회전", true,
+        { typing, _ in
+          typing.view.frame.size.width = 844
+          typing.view.layoutIfNeeded()
+          typing.view.frame.size.width = 390
+          typing.view.layoutIfNeeded()
+        }
+      ),
     ]
-    for interrupt in interruptions {
+    for (name, keepsSpace, interrupt) in interruptions {
       for started in [true, false] {
         let typing = Typing()
         let touch = typing.down(.space)
         if started { wait() }
         interrupt(typing, touch)
-        if !started, typing.view.shownKeys.contains(.space) {
-          // 시작하기 전에 화면만 바뀌면 누른 스페이스는 그대로 입력합니다.
-          wait()
-          XCTAssertEqual(typing.starts, 0)
-          typing.up(touch)
-          XCTAssertEqual(typing.sent, [.space])
-          continue
-        }
-        typing.move(touch, dx: 40)
+        if started { XCTAssertGreaterThan(typing.cancels, 0, name) }
         wait()
+        // 시작한 뒤에는 어떤 이유로 끝나도 그 손가락이 아무것도 입력하지 않습니다.
+        if started { typing.move(touch, dx: 40) }
         typing.up(touch)
-        XCTAssertEqual(typing.starts, started ? 1 : 0)
-        XCTAssertEqual(typing.moves, [])
-        XCTAssertEqual(typing.sent, [])
+        XCTAssertEqual(typing.starts, started ? 1 : 0, name)
+        XCTAssertEqual(typing.moves, [], name)
+        let sent: [KeyboardKey] = !started && keepsSpace ? [.space] : []
+        XCTAssertEqual(typing.sent, sent, name)
         typing.up(typing.down(.character("ㅂ")))
-        XCTAssertEqual(typing.sent, [.character("ㅂ")])
+        XCTAssertEqual(typing.sent, sent + [.character("ㅂ")], name)
       }
     }
   }

@@ -244,6 +244,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         keys.onCursorStart = { [weak self] point in self?.startMovingCursor(at: point) ?? false }
         keys.onCursorMove = { [weak self] point, time in self?.cursorMover.move(to: point, at: time) }
+        keys.onCursorCancel = { [weak self] in self?.cursorMover.stop() }
         configureGlobe(keys.globe)
         // 누른 글자를 크게 보여 주는 말풍선이 툴바 위에 그려지도록 툴바보다 나중에 추가합니다.
         keys.frame = view.bounds

@@ -15,6 +15,8 @@ public final class KeyboardKeysView: UIView {
   public var onCursorStart: (CGPoint) -> Bool = { _ in false }
   /// 커서를 옮기는 손가락의 위치와 시각입니다.
   public var onCursorMove: (CGPoint, TimeInterval) -> Void = { _, _ in }
+  /// 손가락을 떼는 것 말고 다른 이유로 커서 이동을 끝낼 때 부릅니다. 아직 옮기지 못한 거리도 버려야 합니다.
+  public var onCursorCancel: () -> Void = {}
   /// 커서 이동을 시작할 때 짧게 진동합니다. 전체 접근을 허용하지 않은 키보드에서는 iOS가 진동을 막습니다.
   public var allowsHaptics = false
   public var page = KeyboardPage.korean {
@@ -64,7 +66,8 @@ public final class KeyboardKeysView: UIView {
   private var repeatTimer: Timer?
   /// 스페이스를 길게 눌러 커서를 옮기고 있는 터치입니다.
   private var cursorTouch: ObjectIdentifier?
-  private var cursorTimer: Timer?
+  /// 스페이스를 누른 뒤 커서 이동을 시작하려고 기다리는 터치와 타이머입니다.
+  private(set) var cursorWait: (touch: ObjectIdentifier, timer: Timer)?
   lazy var cursorHaptic = makeCursorHaptic()
   /// 손가락을 뗐지만 아직 누른 모습으로 보여 주는 키입니다. 짧게 눌러도 어떤 키를 눌렀는지 보입니다.
   private var released: Set<KeyboardKey> = []
@@ -174,7 +177,7 @@ public final class KeyboardKeysView: UIView {
   public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
     // 커서를 옮기는 동안 닿은 다른 손가락은 입력하지 않습니다.
     guard cursorTouch == nil else { return }
-    cursorTimer?.invalidate()
+    cursorWait?.timer.invalidate()
     released = []
     for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
       let settled = isSettled(touch.timestamp)
@@ -211,6 +214,12 @@ public final class KeyboardKeysView: UIView {
       guard let index = index(of: touch) else { continue }
       presses[index].point = touch.location(in: self)
       let press = presses[index]
+      // 한 번이라도 15pt 넘게 움직이면 제자리로 돌아와도 커서를 옮기지 않고 띄어 씁니다.
+      if let wait = cursorWait, wait.touch == press.touch,
+        hypot(press.point.x - press.start.x, press.point.y - press.start.y) > 15
+      {
+        wait.timer.invalidate()
+      }
       if swipesEmoji(press, touch) {
         presses.remove(at: index)
         changed = true
@@ -270,7 +279,7 @@ public final class KeyboardKeysView: UIView {
 
   public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
     for touch in touches {
-      if ObjectIdentifier(touch) == cursorTouch { cursorTouch = nil }
+      if ObjectIdentifier(touch) == cursorTouch { stopMovingCursor() }
       guard let index = index(of: touch) else { continue }
       let press = presses.remove(at: index)
       if press.sent { finish(press) }
@@ -413,7 +422,7 @@ public final class KeyboardKeysView: UIView {
       self?.startMovingCursor(touch)
     }
     RunLoop.main.add(timer, forMode: .common)
-    cursorTimer = timer
+    cursorWait = (touch, timer)
     if allowsHaptics { cursorHaptic.prepare() }
   }
 
@@ -426,7 +435,6 @@ public final class KeyboardKeysView: UIView {
   private func startMovingCursor(_ touch: ObjectIdentifier) {
     guard presses.count == 1, let press = presses.first, press.touch == touch,
       press.key == .space, press.settled,
-      hypot(press.point.x - press.start.x, press.point.y - press.start.y) <= 15,
       onCursorStart(press.point)
     else { return }
     presses = []
@@ -437,7 +445,8 @@ public final class KeyboardKeysView: UIView {
 
   /// 손가락을 떼지 않았어도 커서 이동을 끝냅니다. 그 손가락은 뗄 때까지 아무것도 입력하지 않습니다.
   public func stopMovingCursor() {
-    cursorTimer?.invalidate()
+    cursorWait?.timer.invalidate()
+    onCursorCancel()
     guard cursorTouch != nil else { return }
     cursorTouch = nil
     draw()
