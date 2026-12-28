@@ -216,6 +216,21 @@ final class CursorTests: XCTestCase {
     }
   }
 
+  /// 손가락을 뗀 뒤에도 남은 이동과 그 뒤의 동작을 버릴 수 있게 알립니다. 화면을 바꿀 때 씁니다.
+  @MainActor
+  func testStoppingAfterLiftStillCancels() {
+    let typing = Typing()
+    let touch = typing.down(.space)
+    wait()
+    typing.move(touch, dx: 30)
+    typing.up(touch)
+    XCTAssertEqual(typing.cancels, 0)
+    typing.view.stopMovingCursor()
+    XCTAssertEqual(typing.cancels, 1)
+    typing.up(typing.down(.space))
+    XCTAssertEqual(typing.sent, [.space])
+  }
+
   private final class Haptic: UIImpactFeedbackGenerator {
     var count = 0
     override func impactOccurred() { count += 1 }

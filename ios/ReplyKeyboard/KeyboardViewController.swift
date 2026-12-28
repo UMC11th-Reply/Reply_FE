@@ -290,6 +290,8 @@ final class KeyboardViewController: UIInputViewController {
 
     private func show(_ screen: Screen) {
         if !screen.showsKeys { keys.cancelPresses() }
+        // 커서 이동이 반영되기를 기다리던 정중 변환이 새 화면 위에 뒤늦게 나타나지 않게 합니다.
+        keys.stopMovingCursor()
         cancelDraftRead()
         noticeCardExtraHeight = 0
         self.screen = screen
