@@ -82,6 +82,8 @@ enum ReviewExample {
 }
 
 struct ReplyGeneration {
+    static let fallbackNotice = "지금은 기본 문구를 보여 드려요"
+
     enum Phase: Equatable {
         case preparing(ReplyTone)
         case results([String])
