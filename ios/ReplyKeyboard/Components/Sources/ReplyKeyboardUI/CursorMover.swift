@@ -12,7 +12,7 @@ public final class CursorMover {
   private var drag: CursorDrag?
   private var draggedDocument: UUID?
   private var timer: Timer?
-  private var textBeforeMove: (before: String, after: String)?
+  private(set) var textBeforeMove: (before: String, after: String)?
   /// 앞선 이동에서 알게 된 글과 이동 단위입니다. 키보드가 닫히거나 입력창이 바뀌면 지웁니다.
   private var previous: (document: UUID, drag: CursorDrag)?
 
@@ -58,6 +58,7 @@ public final class CursorMover {
     timer = nil
     if let drag, let draggedDocument { previous = (draggedDocument, drag) }
     drag = nil
+    textBeforeMove = nil
   }
 
   /// 키보드가 닫힐 때 불러서 앞서 알게 된 글도 지웁니다.

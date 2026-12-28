@@ -79,7 +79,7 @@ struct CursorDrag {
   /// 나뉜 줄의 끝에서 옆으로 더 민 거리입니다.
   private var pushed: CGFloat = 0
   /// 앞뒤 글을 모를 때 옆으로 움직인 거리입니다.
-  private var blindDistance: CGFloat = 0
+  var blindDistance: CGFloat = 0
   private var sent: (move: Move, before: String, after: String)?
   /// 커서가 이모지 가운데에 놓였을 때 마저 옮길 거리와, 그때까지 합친 이동입니다.
   private var rest: (offset: Int, move: Move)?
@@ -274,8 +274,9 @@ struct CursorDrag {
   }
 
   /// 앞뒤 글을 전혀 알려 주지 않는 앱에서는 한글 한 글자만큼 움직일 때마다 한 칸씩 옮깁니다.
+  /// 정확히 절반이면 옮기지 않습니다. 옮기면 반대쪽으로 다시 절반이 남아 앞뒤로 끝없이 오갑니다.
   private mutating func blindOffset() -> Int {
-    guard abs(blindDistance) >= letter / 2 else { return 0 }
+    guard abs(blindDistance) > letter / 2 else { return 0 }
     let forward = blindDistance > 0
     blindDistance -= forward ? letter : -letter
     return forward ? 1 : -1

@@ -459,7 +459,30 @@ final class CursorMoverTests: XCTestCase {
     XCTAssertEqual(empty.drag(50, -50, settle: 0.3), 0)
   }
 
+  /// 글을 알려 주지 않는 입력창에서 정확히 반 글자만 움직이면 커서가 앞뒤로 오가지 않습니다.
+  func testHalfLetterWithoutTextDoesNotOscillate() {
+    for half in [letter / 2, -letter / 2] {
+      var drag = CursorDrag(at: .zero, before: "", after: "", lineWidth: 353, fontSize: 17)
+      drag.blindDistance = half
+      XCTAssertEqual(drag.step(before: "", after: ""), 0)
+      drag.blindDistance = half * 1.01
+      XCTAssertEqual(drag.step(before: "", after: ""), half > 0 ? 1 : -1)
+      XCTAssertEqual(drag.step(before: "", after: ""), 0)
+    }
+  }
+
   // MARK: 끝내기
+
+  /// 끝낸 뒤에는 옮기기 전의 앞뒤 글도 남기지 않습니다.
+  func testForgetsTextWhenStoppedOrReset() {
+    for end in [{ $0.stop() }, { $0.reset() }] as [(CursorMover) -> Void] {
+      let finger = finger("가나다", 3)
+      finger.drag(-letter)
+      XCTAssertNotNil(finger.mover.textBeforeMove)
+      end(finger.mover)
+      XCTAssertNil(finger.mover.textBeforeMove)
+    }
+  }
 
   func testStopsInAnotherDocumentAndWhenCancelled() {
     let other = finger("가나다", 3)
