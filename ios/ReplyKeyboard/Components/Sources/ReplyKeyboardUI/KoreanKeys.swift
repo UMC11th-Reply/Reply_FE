@@ -389,6 +389,9 @@ struct KoreanKeys: View {
   let layout: KeyLayout
   let pressed: Set<KeyboardKey>
   let category: EmojiCategory
+  /// 스페이스를 길게 눌러 커서를 옮기는 동안에는 기본 자판처럼 글자를 숨기고 키를 흐리게 합니다.
+  var movesCursor = false
+  private var fade: Animation { .easeOut(duration: movesCursor ? 0.24 : 0.2) }
   private var compact: Bool { layout.screen.compact }
   /// 홈 버튼이 있는 기종의 기본 자판은 가로 방향에서도 아이콘을 줄이지 않습니다.
   private var smallIcons: Bool { compact && !layout.screen.globe }
@@ -400,6 +403,7 @@ struct KoreanKeys: View {
       ForEach(keys) { key in
         Group { if page == .emoji { barLabel(key.id) } else { label(key.id) } }
           .foregroundColor(ink(key.id))
+          .opacity(movesCursor ? 0 : 1).animation(fade, value: movesCursor)
           .frame(width: key.frame.width, height: key.labelHeight ?? key.frame.height)
           .frame(height: key.frame.height, alignment: .top)
           .background(background(key.id))
@@ -420,6 +424,8 @@ struct KoreanKeys: View {
       }
     } else {
       RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill(key))
+        // 기본 자판처럼 누르고 있던 스페이스의 눌린 색은 바로 지웁니다.
+        .animation(key == .space ? nil : fade, value: movesCursor)
     }
   }
 
@@ -492,6 +498,7 @@ struct KoreanKeys: View {
   }
 
   private func fill(_ key: KeyboardKey) -> Color {
+    if movesCursor { return .cursorKey }
     guard pressed.contains(key) else { return .surface }
     if case .character = key { return .pressedKey }
     return .pressedSpecialKey
