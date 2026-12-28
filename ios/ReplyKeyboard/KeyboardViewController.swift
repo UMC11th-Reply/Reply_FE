@@ -732,9 +732,12 @@ extension KeyboardViewController {
               textDocumentProxy.isSecureTextEntry != true else { return }
         insertWaitingPhrase()
         clearCursorRestore()
-        // 글을 읽느라 옮기는 커서와 섞이지 않게 합니다.
+        // 스페이스로 옮긴 커서가 아직 반영되지 않았으면, 글을 읽느라 옮기는 커서와 섞이지 않게 기다립니다.
+        cursorMover.stop { [weak self] in self?.startDraftRead(in: document, replacingWith: result) }
+    }
+
+    private func startDraftRead(in document: UUID, replacingWith result: String?) {
         keys.stopMovingCursor()
-        cursorMover.stop()
         finishComposition()
         clearNotice()
         let proxy = textDocumentProxy

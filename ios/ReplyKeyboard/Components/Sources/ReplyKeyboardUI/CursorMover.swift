@@ -13,6 +13,8 @@ public final class CursorMover {
   private var draggedDocument: UUID?
   private var timer: Timer?
   private(set) var textBeforeMove: (before: String, after: String)?
+  /// 이미 보낸 이동이 반영되면 부르려고 기다리는 동작입니다.
+  private var afterMove: (() -> Void)?
   /// 앞선 이동에서 알게 된 글과 이동 단위입니다. 키보드가 닫히거나 입력창이 바뀌면 지웁니다.
   private var previous: (document: UUID, drag: CursorDrag)?
 
@@ -44,6 +46,10 @@ public final class CursorMover {
   /// 입력창의 글이나 커서가 바뀌었다고 앱이 알리면 부릅니다.
   public func textDidChange() {
     guard timer != nil, let last = textBeforeMove else { return }
+    if afterMove != nil {
+      if isApplied(after: last) { finishWaiting() }
+      return
+    }
     if textAroundCursor != last {
       step()
     } else if drag?.looksForLine == true {
@@ -59,6 +65,32 @@ public final class CursorMover {
     if let drag, let draggedDocument { previous = (draggedDocument, drag) }
     drag = nil
     textBeforeMove = nil
+    afterMove = nil
+  }
+
+  /// 남은 거리는 버리고, 이미 보낸 이동이 입력창에 반영된 뒤 `action`을 부릅니다. 기다릴 이동이 없으면 바로 부릅니다.
+  /// 그 전에 `stop()`을 부르거나 입력창이 바뀌면 `action`을 버립니다.
+  public func stop(then action: @escaping () -> Void) {
+    let last = timer == nil ? nil : textBeforeMove
+    stop()
+    guard let last, !isApplied(after: last) else { return action() }
+    textBeforeMove = last
+    afterMove = action
+    // 글의 끝이라 움직이지 않았거나 앱이 알려 주지 않아도 이어 갑니다.
+    wait(0.3)
+  }
+
+  private func finishWaiting() {
+    let action = afterMove
+    let isSameDocument = document() == draggedDocument
+    stop()
+    if isSameDocument { action?() }
+  }
+
+  /// 이동이 반영되는 동안에는 앞뒤 글이 그대로이거나 잠시 비어 보입니다.
+  private func isApplied(after last: (before: String, after: String)) -> Bool {
+    let text = textAroundCursor
+    return text != last && !(text.before.isEmpty && text.after.isEmpty)
   }
 
   /// 키보드가 닫힐 때 불러서 앞서 알게 된 글도 지웁니다.
@@ -73,6 +105,7 @@ public final class CursorMover {
   }
 
   private func step() {
+    if afterMove != nil { return finishWaiting() }
     timer?.invalidate()
     timer = nil
     guard let document = document(), document == draggedDocument else { return stop() }

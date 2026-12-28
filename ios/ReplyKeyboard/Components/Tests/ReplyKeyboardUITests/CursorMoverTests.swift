@@ -500,6 +500,49 @@ final class CursorMoverTests: XCTestCase {
     XCTAssertEqual(stopped.field.path.count, 2, "이미 보낸 이동 뒤에는 더 옮기지 않습니다")
   }
 
+  /// 이미 보낸 이동이 반영된 뒤에 다음 동작을 하고, 남은 거리는 버립니다.
+  func testStopThenWaitsForSentMove() {
+    /// 이동 하나를 보내고 반영되기 전에 끝냅니다.
+    func stopRightAfterMove(_ change: (Field) -> Void = { _ in }) -> (Finger, () -> [Int]) {
+      let finger = finger("가나다", 3, change)
+      var cursors: [Int] = []
+      finger.point.x -= letter
+      finger.mover.move(to: finger.point, at: 5)
+      finger.mover.stop { [field = finger.field] in cursors.append(field.cursor) }
+      XCTAssertEqual(cursors, [])
+      return (finger, { cursors })
+    }
+    func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+
+    let (moved, movedCursors) = stopRightAfterMove()
+    wait(0.1)
+    let cursor = moved.field.cursor
+    XCTAssertLessThan(cursor, 3)
+    XCTAssertEqual(movedCursors(), [cursor])
+    wait(0.4)
+    XCTAssertEqual(movedCursors(), [cursor], "한 번만 부릅니다")
+    XCTAssertEqual(moved.field.path.count, 2)
+
+    // 앱이 알려 주지 않아도 이어 갑니다.
+    let (silent, silentCursors) = stopRightAfterMove { $0.notifies = false }
+    wait(0.5)
+    XCTAssertEqual(silentCursors(), [silent.field.cursor])
+
+    // 그 사이 다른 키를 누르거나 입력창이 바뀌면 하지 않습니다.
+    let (stopped, stoppedCursors) = stopRightAfterMove()
+    stopped.mover.stop()
+    let (other, otherCursors) = stopRightAfterMove()
+    other.field.id = UUID()
+    wait(0.5)
+    XCTAssertEqual(stoppedCursors(), [])
+    XCTAssertEqual(otherCursors(), [])
+
+    // 기다릴 이동이 없으면 바로 합니다.
+    var isCalled = false
+    finger("가나다", 3).mover.stop { isCalled = true }
+    XCTAssertTrue(isCalled)
+  }
+
   // MARK: 속도
 
   /// 가만히 있다가 갑자기 밀어도 빠른 움직임으로 봅니다.
