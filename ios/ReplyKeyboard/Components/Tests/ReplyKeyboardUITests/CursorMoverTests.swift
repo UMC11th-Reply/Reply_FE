@@ -28,6 +28,8 @@ private final class Field: NSObject, UITextDocumentProxy {
   var notifies = true
   /// 이동을 반영하는 데 걸리는 시간입니다.
   var delay: TimeInterval = 0
+  /// 이동마다 반영되는 시간이 다르면 보낸 순서대로 적습니다. 다 쓰면 `delay`를 씁니다.
+  var delays: [TimeInterval] = []
   /// 이동이 반영될 때까지 앞뒤 글이 비어 보입니다.
   var blanksWhileMoving = false
   /// 기다리던 이동을 마지막 것이 반영될 때 한꺼번에 반영하고 한 번만 알립니다.
@@ -81,6 +83,7 @@ private final class Field: NSObject, UITextDocumentProxy {
     MainActor.assumeIsolated {
       if kind == .web { DispatchQueue.main.async { self.onChange() } }
       moving += 1
+      let delay = delays.isEmpty ? delay : delays.removeFirst()
       let move = {
         self.moving -= 1
         if self.appliesTogether {
@@ -629,7 +632,7 @@ final class CursorMoverTests: XCTestCase {
   /// 앞선 이동이 반영되기 전에 `moves`만큼 차례로 옮기고 끝냅니다. `path`는 다음 동작을 부른 때까지 커서가 지나온 자리입니다.
   private func stopAfterMoves(
     _ text: String, _ cursor: Int, _ moves: [CGFloat], every pause: TimeInterval = 0.12, kind: Field.Kind = .native,
-    _ change: (Field) -> Void
+    watching: TimeInterval = 2.4, _ change: (Field) -> Void
   ) -> (path: [Int]?, waited: TimeInterval, wholePath: [Int]) {
     let field = Field(text, cursor: cursor, kind: kind)
     change(field)
@@ -642,7 +645,7 @@ final class CursorMoverTests: XCTestCase {
     let start = Date()
     var result: ([Int], TimeInterval)?
     finger.mover.stop { result = (field.path, Date().timeIntervalSince(start)) }
-    wait(2.4)
+    wait(watching)
     return (result?.0, result?.1 ?? 0, field.path)
   }
 
@@ -650,7 +653,9 @@ final class CursorMoverTests: XCTestCase {
   func testStopThenWaitsForTurnedMoves() {
     for moves in [[1.1, -1.1, 1.1], [1.1, -1.1, 1.1, -1.1, 1.1]] as [[CGFloat]] {
       for (blanks, together) in [(false, false), (false, true), (true, false)] {
-        let result = stopAfterMoves("가나다라마바사", 3, moves) {
+        // 한꺼번에 보이면 앞선 이동만 반영된 것과 화면이 같을 수 있어 2초까지 기다립니다. 그 밖에는 바로 부릅니다.
+        let isUnclear = together || (blanks && moves.count == 5)
+        let result = stopAfterMoves("가나다라마바사", 3, moves, watching: isUnclear ? 2.9 : 1) {
           $0.delay = 0.6
           $0.blanksWhileMoving = blanks
           $0.appliesTogether = together
@@ -658,10 +663,49 @@ final class CursorMoverTests: XCTestCase {
         let name = "\(moves.count)개 빈 글 \(blanks) 한꺼번에 \(together) \(result)"
         XCTAssertEqual(result.wholePath.count, moves.count + 1, name)
         XCTAssertEqual(result.path, result.wholePath, name)
-        // 한꺼번에 반영되면 남은 이동이 없는 것을 알 수 없어, 보낸 간격에 0.3초를 더해 기다립니다.
-        XCTAssertLessThan(result.waited, 0.6 + 0.3 + 0.12 * Double(moves.count - 1) + 0.2, name)
+        XCTAssertLessThan(result.waited, isUnclear ? 2.8 : 0.75, name)
       }
     }
+  }
+
+  /// 이동마다 반영되는 시간이 달라 다음 이동이 한참 뒤에 반영돼도 기다리고, 모두 반영되면 바로 부릅니다.
+  func testStopThenWaitsForUnevenMoves() {
+    let cases: [(moves: [CGFloat], delays: [TimeInterval])] = [
+      ([1.1, -1.1, 1.1], [0.3, 0.9, 0.9]), ([1.1, -1.1, 1.1], [0.3, 0.3, 1.5]),
+      ([1.1, -1.1, 1.1, -1.1, 1.1], [0.55, 0.55, 1.3, 1.3, 1.3]), ([1.1, 1.1], [0.3, 1.4]),
+    ]
+    for (moves, delays) in cases {
+      let result = stopAfterMoves("가나다라마바사", 3, moves) { $0.delays = delays }
+      let name = "\(moves) \(delays) \(result)"
+      XCTAssertEqual(result.wholePath.count, moves.count + 1, name)
+      XCTAssertEqual(result.path, result.wholePath, name)
+      XCTAssertLessThan(result.waited, (delays.last ?? 0) + 0.15, name)
+    }
+  }
+
+  /// 글이 비어 보이는 동안 보낸 이동도 글의 끝을 넘지 않으면 무시된 것으로 보지 않습니다.
+  func testStopThenWaitsForMovesSentWhileTextIsHidden() {
+    let result = stopAfterMoves("가나다라마바사", 3, [1.1, -1.1, 1.1]) { field in
+      field.delays = [0.5, 0.5, 1.5]
+      for (time, hides) in [(0.03, true), (0.55, false)] {
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) { field.hidesText = hides }
+      }
+    }
+    XCTAssertEqual(result.wholePath.count, 4, "\(result)")
+    XCTAssertEqual(result.path, result.wholePath, "\(result)")
+    XCTAssertLessThan(result.waited, 1.65, "\(result)")
+  }
+
+  /// 글의 끝에 닿으면 남은 이동은 무시될 수 있어 2초까지 기다리지 않고, 끝에서 되돌아온 이동은 바로 확인합니다.
+  func testStopThenDoesNotWaitLongAtTextEnd() {
+    let pushed = stopAfterMoves("가나다라마바사", 3, [1.1, 1.1, 1.1]) { $0.delays = [0.3, 1, 1] }
+    XCTAssertEqual(pushed.path, [3, 5, 7], "\(pushed)")
+    XCTAssertLessThan(pushed.waited, 1.45, "\(pushed)")
+
+    let returned = stopAfterMoves("가나다라마바사", 7, [1.1, -1.1], watching: 1) { $0.delay = 0.25 }
+    XCTAssertEqual(returned.path, returned.wholePath, "\(returned)")
+    XCTAssertEqual(returned.wholePath.count, 2, "\(returned)")
+    XCTAssertLessThan(returned.waited, 0.4, "\(returned)")
   }
 
   /// 같은 쪽으로 보낸 이동이 한꺼번에 반영되면 시간 제한까지 기다리지 않습니다.

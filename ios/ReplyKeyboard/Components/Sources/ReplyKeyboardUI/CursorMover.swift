@@ -140,23 +140,20 @@ public final class CursorMover {
 }
 
 /// 입력창에 보낸 이동이 모두 반영됐는지 앞뒤 글로 확인합니다.
+///
+/// 이동은 보낸 순서대로 반영되므로 앞에서부터 몇 개가 확실히 반영됐는지만 셉니다. 구분할 수 없으면 적은 쪽으로 봅니다.
 private struct SentMoves {
   /// 보내기 전의 앞뒤 글입니다.
   private let before: String
   private let after: String
   /// 마지막으로 본 앞뒤 글입니다.
   private var seen: (before: String, after: String)
-  /// 보낸 이동마다 그것까지 반영됐을 때의 자리와 보낸 때입니다. 자리는 보내기 전 커서에서의 거리입니다.
-  private var moves: [(place: Int, time: TimeInterval)] = []
-  /// 앞뒤 글이 바뀐 횟수입니다. 한 번 바뀔 때마다 이동이 하나 이상 반영됐습니다.
-  private var changes = 0
-  private var hasChanged = false
   /// 글의 처음이나 끝을 넘는 이동은 앱이 무시할 수 있습니다.
-  private var canBeIgnored = true
-  /// 앱이 무시할 수 있는 이동을 하나라도 보냈으면 자리만으로는 어디까지 반영됐는지 알 수 없습니다.
-  private var hasUnknownPlace = false
-  /// 앞뒤 글로 보아 아직 반영되지 않은 이동이 분명히 남아 있습니다.
-  private var isPartlyApplied = false
+  private var moves: [(offset: Int, canBeIgnored: Bool)] = []
+  /// 보낸 이동이 모두 반영됐을 때 커서가 있을 수 있는 자리입니다. 보내기 전 커서에서의 거리로 셉니다.
+  private var places: Set<Int> = [0]
+  /// 확실히 반영된 이동의 수입니다.
+  private var applied = 0
   /// 마지막으로 보냈거나 앞뒤 글이 바뀐 때입니다.
   private var lastChange = ProcessInfo.processInfo.systemUptime
 
@@ -168,15 +165,25 @@ private struct SentMoves {
 
   /// 앞뒤 글은 보내는 때의 것입니다.
   mutating func add(_ offset: Int, before: String, after: String) {
-    let place = (moves.last?.place ?? 0) + offset
-    let isBeyond = offset < 0 ? -offset > before.utf16.count : offset > after.utf16.count
-    canBeIgnored = (canBeIgnored || hasChanged) && isBeyond
-    // 앞선 이동이 아직 보이지 않으면 그것까지 더한 자리가 글을 넘는지도 봅니다.
-    if isBeyond || -place > self.before.utf16.count || place > self.after.utf16.count { hasUnknownPlace = true }
-    hasChanged = false
-    isPartlyApplied = false
+    // 앞선 이동이 아직 보이지 않으면 그것까지 더한 자리로 봅니다.
+    let isUnseen = (before, after) == (self.before, self.after) || (before.isEmpty && after.isEmpty)
+    let canBeIgnored =
+      isUnseen
+      ? places.allSatisfy { isOutside($0 + offset) }
+      : offset < 0 ? -offset > before.utf16.count : offset > after.utf16.count
+    moves.append((offset, canBeIgnored))
+    places = move(places, by: offset, canBeIgnored)
     lastChange = ProcessInfo.processInfo.systemUptime
-    moves.append((place, lastChange))
+  }
+
+  private func isOutside(_ place: Int) -> Bool {
+    -place > before.utf16.count || place > after.utf16.count
+  }
+
+  /// 무시될 수 있는 이동은 옮긴 자리와 그대로인 자리를 모두 남깁니다.
+  private func move(_ places: Set<Int>, by offset: Int, _ canBeIgnored: Bool) -> Set<Int> {
+    let moved = Set(places.map { $0 + offset })
+    return moved.union(places.filter { canBeIgnored || isOutside($0 + offset) })
   }
 
   /// 이동이 반영되는 동안에는 앞뒤 글이 그대로이거나 잠시 비어 보입니다.
@@ -184,33 +191,30 @@ private struct SentMoves {
     guard seen != (left, right) else { return false }
     seen = (left, right)
     if left.isEmpty && right.isEmpty { return false }
-    hasChanged = true
     lastChange = ProcessInfo.processInfo.systemUptime
-    changes += 1
-    isPartlyApplied = false
-    if changes >= moves.count { return true }
-    // 여러 이동이 한꺼번에 반영되면 한 번만 바뀌므로 자리로도 확인합니다.
-    guard !hasUnknownPlace, left + right == before + after else { return false }
-    // 앱에 따라 UTF-16이나 보이는 글자로 셉니다.
-    let places = [left.utf16.count - before.utf16.count, left.count - before.count]
-    let last = moves.count - 1
-    let matches = moves.indices.filter { $0 >= changes - 1 && places.contains(moves[$0].place) }
-    isPartlyApplied = !matches.isEmpty && !matches.contains(last)
-    // 방향을 바꾸면 중간 자리가 마지막 자리와 같을 수 있습니다. 이때는 이동이 남았을 수 있어 더 기다립니다.
-    return matches == [last]
+    applied = appliedCount(before: left, after: right)
+    return applied == moves.count
   }
 
-  /// 더 기다려도 바뀌지 않을 이동입니다. 반드시 바뀌어야 하는 이동이 그대로면 느린 앱으로 보고 더 기다립니다.
+  /// 앞뒤 글이 한 번 바뀌면 이동이 하나 이상 반영됐습니다. 여러 이동이 한꺼번에 반영될 수 있어 커서 자리로도 셉니다.
+  /// 방향을 바꿔 같은 자리를 여러 번 지나면 가장 앞선 이동까지만 반영된 것으로 봅니다.
+  private func appliedCount(before left: String, after right: String) -> Int {
+    let next = min(applied + 1, moves.count)
+    guard left + right == before + after else { return next }
+    // 앱에 따라 UTF-16이나 보이는 글자로 셉니다.
+    let seenPlaces = [left.utf16.count - before.utf16.count, left.count - before.count]
+    var places: Set<Int> = [0]
+    for (index, sent) in moves.enumerated() {
+      places = move(places, by: sent.offset, sent.canBeIgnored)
+      if index + 1 >= next, seenPlaces.contains(where: places.contains) { return index + 1 }
+    }
+    return next
+  }
+
+  /// 더 기다려도 바뀌지 않을 이동입니다. 반드시 움직여야 하는 이동이 남았을 수 있으면 느린 앱으로 보고 더 기다립니다.
   var isOverdue: Bool {
     let isMoving = seen.before.isEmpty && seen.after.isEmpty && !(before.isEmpty && after.isEmpty)
-    return ProcessInfo.processInfo.systemUptime - lastChange >= (isMoving || isPartlyApplied ? 2 : limit)
-  }
-
-  private var limit: TimeInterval {
-    guard hasChanged, moves.indices.contains(changes - 1), let last = moves.last else {
-      return canBeIgnored || hasChanged ? 0.3 : 2
-    }
-    // 남은 이동이 있다면 보낸 간격만큼 뒤에 반영됩니다.
-    return min(0.3 + last.time - moves[changes - 1].time, 2)
+    let mustWait = isMoving || moves.dropFirst(applied).contains { !$0.canBeIgnored }
+    return ProcessInfo.processInfo.systemUptime - lastChange >= (mustWait ? 2 : 0.3)
   }
 }
