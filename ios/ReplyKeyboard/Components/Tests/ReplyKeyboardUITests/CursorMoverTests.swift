@@ -30,6 +30,9 @@ private final class Field: NSObject, UITextDocumentProxy {
   var delay: TimeInterval = 0
   /// 이동이 반영될 때까지 앞뒤 글이 비어 보입니다.
   var blanksWhileMoving = false
+  /// 기다리던 이동을 마지막 것이 반영될 때 한꺼번에 반영하고 한 번만 알립니다.
+  var appliesTogether = false
+  private var waiting: [Int] = []
   /// 이동을 받고도 옮기지 않습니다.
   var ignoresMoves = false
   private var moving = 0
@@ -80,7 +83,14 @@ private final class Field: NSObject, UITextDocumentProxy {
       moving += 1
       let move = {
         self.moving -= 1
-        if !self.ignoresMoves { self.apply(offset) }
+        if self.appliesTogether {
+          self.waiting.append(offset)
+          guard self.moving == 0 else { return }
+          self.waiting.forEach(self.apply)
+          self.waiting = []
+        } else if !self.ignoresMoves {
+          self.apply(offset)
+        }
         if self.notifies { self.onChange() }
       }
       if delay > 0 {
@@ -613,6 +623,66 @@ final class CursorMoverTests: XCTestCase {
       wait(0.6)
       XCTAssertEqual(finger.field.path.count, 3, "빈 글 \(blanks)")
       XCTAssertEqual(cursors, [finger.field.cursor], "빈 글 \(blanks)")
+    }
+  }
+
+  /// 앞선 이동이 반영되기 전에 `moves`만큼 차례로 옮기고 끝냅니다. `path`는 다음 동작을 부른 때까지 커서가 지나온 자리입니다.
+  private func stopAfterMoves(
+    _ text: String, _ cursor: Int, _ moves: [CGFloat], every pause: TimeInterval = 0.12, kind: Field.Kind = .native,
+    _ change: (Field) -> Void
+  ) -> (path: [Int]?, waited: TimeInterval, wholePath: [Int]) {
+    let field = Field(text, cursor: cursor, kind: kind)
+    change(field)
+    let finger = Finger(field)
+    for (index, move) in moves.enumerated() {
+      if index > 0 { wait(pause) }
+      finger.point.x += letter * move
+      finger.mover.move(to: finger.point, at: Double(5 + index))
+    }
+    let start = Date()
+    var result: ([Int], TimeInterval)?
+    finger.mover.stop { result = (field.path, Date().timeIntervalSince(start)) }
+    wait(2.4)
+    return (result?.0, result?.1 ?? 0, field.path)
+  }
+
+  /// 방향을 바꿔 중간 자리와 마지막 자리가 같아도 모두 반영된 뒤에 부릅니다.
+  func testStopThenWaitsForTurnedMoves() {
+    for moves in [[1.1, -1.1, 1.1], [1.1, -1.1, 1.1, -1.1, 1.1]] as [[CGFloat]] {
+      for (blanks, together) in [(false, false), (false, true), (true, false)] {
+        let result = stopAfterMoves("가나다라마바사", 3, moves) {
+          $0.delay = 0.6
+          $0.blanksWhileMoving = blanks
+          $0.appliesTogether = together
+        }
+        let name = "\(moves.count)개 빈 글 \(blanks) 한꺼번에 \(together) \(result)"
+        XCTAssertEqual(result.wholePath.count, moves.count + 1, name)
+        XCTAssertEqual(result.path, result.wholePath, name)
+        // 한꺼번에 반영되면 남은 이동이 없는 것을 알 수 없어, 보낸 간격에 0.3초를 더해 기다립니다.
+        XCTAssertLessThan(result.waited, 0.6 + 0.3 + 0.12 * Double(moves.count - 1) + 0.2, name)
+      }
+    }
+  }
+
+  /// 같은 쪽으로 보낸 이동이 한꺼번에 반영되면 시간 제한까지 기다리지 않습니다.
+  func testStopThenContinuesAtOnceWhenMovesApplyTogether() {
+    let result = stopAfterMoves("가나다라마바사", 0, [1.1, 1.1, 1.1]) {
+      $0.delay = 0.4
+      $0.appliesTogether = true
+    }
+    XCTAssertEqual(result.path, result.wholePath, "\(result)")
+    XCTAssertEqual(result.wholePath.count, 4, "\(result)")
+    XCTAssertLessThan(result.waited, 0.5, "\(result)")
+  }
+
+  /// 이동 사이가 0.3초보다 길어도 남은 이동을 기다리고, 이모지에서 글자를 세는 방식이 달라도 먼저 끝내지 않습니다.
+  func testStopThenWaitsForSparseMovesAndEmoji() {
+    let sparse = stopAfterMoves("가나다라마바사", 3, [1.1, -1.1, 1.1], every: 0.4) { $0.delay = 1 }
+    XCTAssertEqual(sparse.path, sparse.wholePath, "\(sparse)")
+    XCTAssertEqual(sparse.wholePath.count, 4, "\(sparse)")
+    for kind in [Field.Kind.native, .web] {
+      let emoji = stopAfterMoves("가👍나다라마", 1, [1.4, 1.1, 1.1], kind: kind) { $0.delay = 0.6 }
+      XCTAssertEqual(emoji.path, emoji.wholePath, "\(kind) \(emoji)")
     }
   }
 
