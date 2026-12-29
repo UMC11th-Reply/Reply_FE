@@ -162,15 +162,16 @@ const _toastButtonInset = 78.0;
 const _homeIndicator = 34.0;
 
 /// 화면 아래에 고정한 버튼이 있으면 aboveButton을 켜서 버튼을 가리지 않게 한다.
-void showReplyToast(
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showReplyToast(
   BuildContext context,
   String message, {
   bool aboveButton = false,
+  VoidCallback? onPressed,
 }) {
   final messenger = ScaffoldMessenger.of(context);
   final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
   messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
+  return messenger.showSnackBar(
     SnackBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -181,7 +182,10 @@ void showReplyToast(
               bottom: _toastButtonInset + max(0, _homeIndicator - safeBottom),
             )
           : null,
-      content: Center(heightFactor: 1, child: ReplyToast(message: message)),
+      content: Center(
+        heightFactor: 1,
+        child: ReplyToast(message: message, onPressed: onPressed),
+      ),
     ),
   );
 }

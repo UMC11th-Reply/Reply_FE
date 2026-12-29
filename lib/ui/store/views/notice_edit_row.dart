@@ -70,7 +70,7 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
         semanticLabel: isEnded ? '다시 쓰기' : '순서 바꾸기',
       ),
     );
-    if (isEnded) return InkWell(onTap: widget.onTap, child: icon);
+    if (isEnded) return icon;
     return ReorderableDelayedDragStartListener(
       index: widget.index,
       child: icon,
@@ -92,7 +92,6 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _handle(isEnded),
               Expanded(
                 child: Semantics(
                   button: true,
@@ -105,6 +104,7 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
                         : widget.onTap,
                     child: Row(
                       children: [
+                        Semantics(container: true, child: _handle(isEnded)),
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(

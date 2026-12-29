@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +39,15 @@ class StoreMenuViewModel extends StoreDraftViewModel<List<String>> {
 
   void remove(String name) =>
       edit((value) => [...value.where((menu) => menu != name)]);
+
+  /// 지운 메뉴를 원래 자리에 되돌린다. 그사이 목록이 다 찼으면 false.
+  bool restore(String name, int index) {
+    final menus = state.value?.value ?? const <String>[];
+    if (menus.contains(name)) return true;
+    if (menus.length >= storeMenuMaxCount) return false;
+    edit((value) => [...value]..insert(min(index, value.length), name));
+    return true;
+  }
 }
 
 final storeMenuViewModelProvider =
