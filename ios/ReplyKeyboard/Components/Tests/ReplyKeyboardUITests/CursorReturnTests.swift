@@ -167,12 +167,20 @@ final class CursorReturnTests: XCTestCase {
 
     private func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date() + seconds) }
 
+    /// 조건이 맞을 때까지 기다립니다. 한도 안에 맞지 않으면 실패합니다.
+    private func wait(upTo limit: TimeInterval = 20, until isDone: () -> Bool, line: UInt = #line) {
+        let end = Date() + limit
+        while !isDone(), Date() < end { wait(0.02) }
+        XCTAssertTrue(isDone(), "시간 초과", line: line)
+    }
+
     private let edits: [KeyboardEdit] = [.delete(0), .compose("ㄱ"), .endSyllable, .insert("1"), .insert("[문구]"), .delete(3)]
 
     /// 읽는 어느 시점에 입력해도 원래 자리에 순서대로 한 번씩 들어가고, 커서가 돌아오기 전에는 넣지 않습니다.
     func testAppliesEditsOnceAfterReturn() {
         let texts = ["첫째 줄\n둘 😊 셋\n끝", "가\n\n\n나", "가나\n가나\n가나", "\n\n가", "\n", "", "한 줄"]
         var readers: [(Reader, String, String)] = []
+        var waiting = 0
         for (delay, pending, twice) in [
             (0.01, Field.Pending.old, false), (0.01, .blank, false), (0.01, .guess, false), (0.02, .old, true),
             (0.16, .old, false), (0.35, .blank, false), (0.16, .guess, false), (0.35, .guess, false),
@@ -195,14 +203,18 @@ final class CursorReturnTests: XCTestCase {
                         }
                         let name = "\(text.debugDescription) \(place) \(delay) \(pending) \(twice) \(moment)"
                         let reader = Reader(field)
+                        waiting += 1
                         DispatchQueue.main.asyncAfter(deadline: .now() + delay * moment) {
+                            waiting -= 1
                             if reader.stop(typing: self.edits) { readers.append((reader, expected.string, name)) }
                         }
                     }
                 }
             }
         }
-        wait(5)
+        wait(until: { waiting == 0 && readers.allSatisfy { !$0.0.cursorReturn.isActive && $0.0.field.moves == 0 } })
+        // 끝난 뒤에 같은 입력을 또 넣지 않는지도 봅니다.
+        wait(0.5)
         XCTAssertGreaterThan(readers.count, 500)
         for (reader, expected, name) in readers {
             XCTAssertEqual(reader.applied, edits, name)
@@ -221,7 +233,7 @@ final class CursorReturnTests: XCTestCase {
         field.notifies = false
         let reader = Reader(field)
         XCTAssertTrue(reader.stop(typing: [.insert("1"), .insert("2")]))
-        wait(2.5)
+        wait(until: { !reader.cursorReturn.isActive && field.moves == 0 })
         XCTAssertEqual(field.string, "첫째 줄\n둘12째 줄")
     }
 
@@ -252,7 +264,7 @@ final class CursorReturnTests: XCTestCase {
         let reader = Reader(field)
         XCTAssertTrue(reader.stop(typing: [.insert("1")]))
         field.text = Array("다른 글\n바뀐 말")
-        wait(0.6)
+        wait(until: { !reader.cursorReturn.isActive })
         XCTAssertEqual(reader.applied, [])
         reader.type(.insert("2"))
         XCTAssertEqual(reader.applied, [.insert("2")])
@@ -284,7 +296,7 @@ final class CursorReturnTests: XCTestCase {
         XCTAssertTrue(reader.stop(typing: [.insert("1")]))
         reader.cursorReturn.dropEdits()
         reader.type(.insert("2"))
-        wait(0.5)
+        wait(until: { !reader.cursorReturn.isActive && field.moves == 0 })
         XCTAssertEqual(reader.applied, [.insert("2")])
         XCTAssertEqual(field.string, "첫째 줄\n둘2째 줄")
     }
