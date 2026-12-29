@@ -573,6 +573,10 @@ void main() {
       final ink = find.descendant(of: row, matching: find.byType(InkWell));
       expect(tester.getRect(ink.first), tester.getRect(row));
     }
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('다시 쓰기')),
+      isSemantics(label: '다시 쓰기', isButton: true, hasTapAction: true),
+    );
   });
 
   testWidgets('끝난 공지만 남으면 홈에서 흐리게 보여 준다', (tester) async {

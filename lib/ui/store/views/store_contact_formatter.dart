@@ -10,23 +10,26 @@ class StoreContactFormatter extends TextInputFormatter {
 
   static final _notDigit = RegExp('[^0-9]');
 
+  static String _digitsOf(String text) => text.replaceAll(_notDigit, '');
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final digits = newValue.text.replaceAll(_notDigit, '');
+    final digits = _digitsOf(newValue.text);
     final text = _format(digits);
+    final keptCount = _digitsOf(text).length;
     // 다 채운 번호 가운데에 더 적으면 끝 숫자가 밀려나지 않게 막는다.
     if (oldValue.selection.isCollapsed &&
-        oldValue.text.length == text.length &&
-        digits.length > text.replaceAll('-', '').length) {
+        _digitsOf(oldValue.text).length == keptCount &&
+        digits.length > keptCount) {
       return oldValue;
     }
     final cursor = newValue.selection.extentOffset;
     final digitsBefore = cursor < 0
         ? digits.length
-        : newValue.text.substring(0, cursor).replaceAll(_notDigit, '').length;
+        : _digitsOf(newValue.text.substring(0, cursor)).length;
     return TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(
@@ -66,7 +69,7 @@ class StoreContactFormatter extends TextInputFormatter {
     if (digits.startsWith('02')) return [2, length > 9 ? 4 : 3, 4];
     if (digits.startsWith('050')) return [4, length > 11 ? 4 : 3, 4];
     if (digits.startsWith('0')) return [3, length > 10 ? 4 : 3, 4];
-    if (digits.startsWith(RegExp('1[568]'))) return const [4, 4];
+    if (length <= 8 && digits.startsWith(RegExp('1[568]'))) return const [4, 4];
     return null;
   }
 }

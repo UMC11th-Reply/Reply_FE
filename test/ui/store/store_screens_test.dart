@@ -244,6 +244,7 @@ void main() {
       ('05071234567', '0507-123-4567'),
       ('050712345678', '0507-1234-5678'),
       ('15881234', '1588-1234'),
+      ('1650-555-1234', '16505551234'),
       ('031-', '031'),
       ('', ''),
     ]) {
@@ -277,6 +278,23 @@ void main() {
     );
     await tester.pump();
     expect(controller.text, '010-1234-5678', reason: '끝 숫자가 밀려나지 않는다');
+  });
+
+  testWidgets('하이픈 없이 저장된 연락처도 끝 숫자가 밀려나지 않는다', (tester) async {
+    await repository.saveRewardPolicy(
+      const RewardPolicy(contact: '01012345678'),
+    );
+    await _open(tester, const RewardPolicyScreen(), repository);
+    final field = find.byType(TextField).last;
+    await tester.showKeyboard(field);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '010912345678',
+        selection: TextSelection.collapsed(offset: 4),
+      ),
+    );
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, '01012345678');
   });
 
   group('메뉴 및 서비스 등록', () {
