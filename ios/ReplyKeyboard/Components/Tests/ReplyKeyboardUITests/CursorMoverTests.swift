@@ -738,21 +738,24 @@ final class CursorMoverTests: XCTestCase {
     }
   }
 
-  /// 웹 입력창이 글의 끝을 넘는 이동을 끝에서 멈춰도, 그다음 이동까지 반영된 것으로 보지 않습니다.
+  /// 웹 입력창이 글의 끝을 넘는 이동을 끝에서 멈춰도, 그다음 이동까지 반영된 것으로 보지 않습니다. 0.3초가 지나 무시된 줄 알았던
+  /// 이동이 늦게 반영돼도 마찬가지입니다.
   func testStopThenWaitsAfterMoveStopsAtTextEnd() {
-    let field = Field("가나다라마바사", cursor: 3, kind: .web)
-    field.delays = [0.3, 0.9]
-    let finger = Finger(field)
-    finger.point.y += line
-    finger.mover.move(to: finger.point, at: 5)
-    wait(0.12)
-    finger.point.x -= letter * 0.8
-    finger.mover.move(to: finger.point, at: 6)
-    var paths: [[Int]] = []
-    finger.mover.stop { paths.append(field.path) }
-    wait(1.1)
-    XCTAssertEqual(field.path, [3, 7, 6])
-    XCTAssertEqual(paths, [field.path])
+    for (pause, delays) in [(0.12, [0.3, 0.9]), (0.35, [0.6, 0.6])] as [(TimeInterval, [TimeInterval])] {
+      let field = Field("가나다라마바사", cursor: 3, kind: .web)
+      field.delays = delays
+      let finger = Finger(field)
+      finger.point.y += line
+      finger.mover.move(to: finger.point, at: 5)
+      wait(pause)
+      finger.point.x -= letter * 0.8
+      finger.mover.move(to: finger.point, at: 6)
+      var paths: [[Int]] = []
+      finger.mover.stop { paths.append(field.path) }
+      wait(1.1)
+      XCTAssertEqual(field.path, [3, 7, 6], "\(pause)")
+      XCTAssertEqual(paths, [field.path], "\(pause)")
+    }
   }
 
   /// 앞뒤 글이 잠시 비었다가 그대로 돌아온 것은 이동이 반영된 것으로 세지 않습니다.

@@ -51,8 +51,8 @@ struct CursorDrag {
   private var time: TimeInterval?
 
   /// 지금까지 앱이 알려 준 글과 그 안의 커서입니다. 건너뛰어서 아직 모르는 글자는 `unknown`으로 채웁니다.
-  private var text: [Character] = []
-  private var cursor = 0
+  private(set) var text: [Character] = []
+  private(set) var cursor = 0
   private var rows = [Row(start: 0)]
   /// 첫 문단을 중간부터 받아 줄이 어디에서 시작하는지 모를 때, 줄의 시작으로 삼은 글자입니다. 여기에서 앞뒤로 줄을 나눠 앞의 글을
   /// 더 알게 돼도 이미 나눈 줄은 그대로입니다. 첫 줄의 시작을 알면 nil입니다.
@@ -125,23 +125,6 @@ struct CursorDrag {
     if case .beyond = sent?.move { return true }
     return false
   }
-
-  /// 커서에서 아는 글의 처음과 끝까지의 거리입니다. 앱이 지금 보여 주는 글보다 멀 수 있습니다.
-  var known: ClosedRange<Int> { -Self.units(text[..<cursor])...Self.units(text[cursor...]) }
-
-  /// 아는 글에서 앞뒤 글이 이렇게 보이는 모든 자리까지의 거리입니다. 앱이 세는 단위를 모르므로 두 가지로 셉니다.
-  func distances(before: String, after: String) -> Set<Int> {
-    let (head, tail) = (Array(before), Array(after))
-    var distances: Set<Int> = []
-    for index in 0...text.count where agrees(head, tail, at: index) {
-      let path = text[min(index, cursor)..<max(index, cursor)]
-      let sign = index < cursor ? -1 : 1
-      distances.formUnion([sign * path.count, sign * Self.units(path)])
-    }
-    return distances
-  }
-
-  private static func units(_ text: ArraySlice<Character>) -> Int { text.reduce(0) { $0 + $1.utf16.count } }
 
   // MARK: 손가락
 
@@ -459,17 +442,21 @@ struct CursorDrag {
 
   /// 커서가 `index`에 있을 때의 앞뒤 글이 맞는지 봅니다.
   private func agrees(_ head: [Character], _ tail: [Character], at index: Int) -> Bool {
-    guard index >= 0, index <= text.count else { return false }
-    let (known, rest) = (text[..<index], text[index...])
-    let isEnd = { (character: Character?) in character.map { $0.isNewline || $0 == Self.unknown } ?? true }
-    if head.isEmpty, !isEnd(known.last) { return false }
-    if tail.isEmpty, !isEnd(rest.first), known.last?.isWhitespace != true { return false }
-    return Self.matches(head.reversed(), known.reversed()) && Self.matches(tail[...], rest)
+    Self.agrees(head, tail, at: index, in: text)
   }
 
-  private static let unknown: Character = "\u{E000}"
+  static func agrees(_ head: [Character], _ tail: [Character], at index: Int, in text: [Character]) -> Bool {
+    guard index >= 0, index <= text.count else { return false }
+    let (known, rest) = (text[..<index], text[index...])
+    let isEnd = { (character: Character?) in character.map { $0.isNewline || $0 == unknown } ?? true }
+    if head.isEmpty, !isEnd(known.last) { return false }
+    if tail.isEmpty, !isEnd(rest.first), known.last?.isWhitespace != true { return false }
+    return matches(head.reversed(), known.reversed()) && matches(tail, rest)
+  }
 
-  private static func matches(_ first: some Sequence<Character>, _ second: some Sequence<Character>) -> Bool {
+  static let unknown: Character = "\u{E000}"
+
+  static func matches(_ first: some Sequence<Character>, _ second: some Sequence<Character>) -> Bool {
     zip(first, second).allSatisfy { $0 == $1 || $0 == unknown || $1 == unknown }
   }
 
