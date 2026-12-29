@@ -11,7 +11,10 @@ public final class CursorMover {
   private let document: () -> UUID?
   private var drag: CursorDrag?
   private var draggedDocument: UUID?
+  /// 다음에 확인할 때를 정할 뿐입니다. 타이머가 없어도 보낸 이동이 아직 반영되지 않았을 수 있습니다.
   private var timer: Timer?
+  /// 입력창에 보냈지만 모두 반영된 것은 아직 확인하지 못한 이동입니다.
+  private var unapplied: SentMoves?
   private(set) var textBeforeMove: (before: String, after: String)?
   /// 이미 보낸 이동이 반영되면 부르려고 기다리는 동작입니다.
   private var afterMove: (() -> Void)?
@@ -27,8 +30,12 @@ public final class CursorMover {
 
   /// `lineWidth`와 `fontSize`는 입력창의 한 줄 폭과 글자 크기를 어림한 값입니다.
   public func start(at point: CGPoint, lineWidth: CGFloat, fontSize: CGFloat) -> Bool {
+    let document = document()
+    // 앞선 이동이 아직 반영되지 않았으면 새로 옮기는 동안에도 이어서 확인합니다.
+    let sent = document == draggedDocument ? unapplied : nil
     stop()
-    guard let document = document() else { return false }
+    guard let document else { return false }
+    unapplied = sent
     let text = textAroundCursor
     draggedDocument = document
     drag = CursorDrag(
@@ -45,11 +52,9 @@ public final class CursorMover {
 
   /// 입력창의 글이나 커서가 바뀌었다고 앱이 알리면 부릅니다.
   public func textDidChange() {
+    if afterMove != nil { return continueWaiting() }
+    checkSentMoves()
     guard timer != nil, let last = textBeforeMove else { return }
-    if afterMove != nil {
-      if isApplied(after: last) { finishWaiting() }
-      return
-    }
     if textAroundCursor != last {
       step()
     } else if drag?.looksForLine == true {
@@ -65,32 +70,35 @@ public final class CursorMover {
     if let drag, let draggedDocument { previous = (draggedDocument, drag) }
     drag = nil
     textBeforeMove = nil
+    unapplied = nil
     afterMove = nil
   }
 
   /// 남은 거리는 버리고, 이미 보낸 이동이 입력창에 반영된 뒤 `action`을 부릅니다. 기다릴 이동이 없으면 바로 부릅니다.
   /// 그 전에 `stop()`을 부르거나 입력창이 바뀌면 `action`을 버립니다.
   public func stop(then action: @escaping () -> Void) {
-    let last = timer == nil ? nil : textBeforeMove
+    checkSentMoves()
+    let sent = unapplied
     stop()
-    guard let last, !isApplied(after: last) else { return action() }
-    textBeforeMove = last
+    guard let sent, !sent.isOverdue else { return action() }
+    unapplied = sent
     afterMove = action
-    // 글의 끝이라 움직이지 않았거나 앱이 알려 주지 않아도 이어 갑니다.
-    wait(0.3)
+    wait(0.05)
   }
 
-  private func finishWaiting() {
+  /// 앱이 알려 주지 않아도 이어 가도록 타이머로도 확인합니다.
+  private func continueWaiting() {
+    guard document() == draggedDocument else { return stop() }
+    checkSentMoves()
+    if let unapplied, !unapplied.isOverdue { return wait(0.05) }
     let action = afterMove
-    let isSameDocument = document() == draggedDocument
     stop()
-    if isSameDocument { action?() }
+    action?()
   }
 
-  /// 이동이 반영되는 동안에는 앞뒤 글이 그대로이거나 잠시 비어 보입니다.
-  private func isApplied(after last: (before: String, after: String)) -> Bool {
+  private func checkSentMoves() {
     let text = textAroundCursor
-    return text != last && !(text.before.isEmpty && text.after.isEmpty)
+    if unapplied?.isApplied(before: text.before, after: text.after) == true { unapplied = nil }
   }
 
   /// 키보드가 닫힐 때 불러서 앞서 알게 된 글도 지웁니다.
@@ -105,14 +113,17 @@ public final class CursorMover {
   }
 
   private func step() {
-    if afterMove != nil { return finishWaiting() }
+    if afterMove != nil { return continueWaiting() }
     timer?.invalidate()
     timer = nil
     guard let document = document(), document == draggedDocument else { return stop() }
+    checkSentMoves()
     let text = textAroundCursor
     guard let offset = drag?.step(before: text.before, after: text.after) else { return }
     guard offset != 0 else { return }
     textBeforeMove = text
+    if unapplied?.isOverdue != false { unapplied = SentMoves(before: text.before, after: text.after) }
+    unapplied?.add(offset, before: text.before, after: text.after)
     proxy().adjustTextPosition(byCharacterOffset: offset)
     // 바뀐 것이 없거나 앱이 알려 주지 않아도 멈추지 않습니다.
     wait(0.1)
@@ -125,5 +136,58 @@ public final class CursorMover {
     }
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
+  }
+}
+
+/// 입력창에 보낸 이동이 모두 반영됐는지 앞뒤 글로 확인합니다.
+private struct SentMoves {
+  /// 보내기 전의 앞뒤 글입니다.
+  private let before: String
+  private let after: String
+  /// 마지막으로 본 앞뒤 글입니다.
+  private var seen: (before: String, after: String)
+  private var offset = 0
+  private var count = 0
+  private var hasChanged = false
+  /// 글의 처음이나 끝을 넘는 이동은 앱이 무시할 수 있습니다.
+  private var canBeIgnored = true
+  /// 마지막으로 보냈거나 앞뒤 글이 바뀐 때입니다.
+  private var lastChange = ProcessInfo.processInfo.systemUptime
+
+  init(before: String, after: String) {
+    self.before = before
+    self.after = after
+    seen = (before, after)
+  }
+
+  /// 앞뒤 글은 보내는 때의 것입니다.
+  mutating func add(_ offset: Int, before: String, after: String) {
+    self.offset += offset
+    count += 1
+    let isBeyond = offset < 0 ? -offset > before.utf16.count : offset > after.utf16.count
+    canBeIgnored = (canBeIgnored || hasChanged) && isBeyond
+    hasChanged = false
+    lastChange = ProcessInfo.processInfo.systemUptime
+  }
+
+  /// 이동이 반영되는 동안에는 앞뒤 글이 그대로이거나 잠시 비어 보입니다.
+  mutating func isApplied(before left: String, after right: String) -> Bool {
+    guard seen != (left, right) else { return false }
+    seen = (left, right)
+    if left.isEmpty && right.isEmpty { return false }
+    hasChanged = true
+    lastChange = ProcessInfo.processInfo.systemUptime
+    count -= 1
+    if count <= 0 { return true }
+    // 여러 이동이 한꺼번에 반영되면 한 번만 바뀝니다. 앱에 따라 UTF-16이나 보이는 글자로 셉니다.
+    return left + right == before + after
+      && (left.utf16.count == before.utf16.count + offset || left.count == before.count + offset)
+  }
+
+  /// 더 기다려도 바뀌지 않을 이동입니다. 반드시 바뀌어야 하는 이동이 그대로면 느린 앱으로 보고 더 기다립니다.
+  var isOverdue: Bool {
+    let isMoving = seen.before.isEmpty && seen.after.isEmpty && !(before.isEmpty && after.isEmpty)
+    let limit = !isMoving && (canBeIgnored || hasChanged) ? 0.3 : 2
+    return ProcessInfo.processInfo.systemUptime - lastChange >= limit
   }
 }

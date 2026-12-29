@@ -26,6 +26,14 @@ private final class Field: NSObject, UITextDocumentProxy {
   var firstLineStart = 0
   var hidesText = false
   var notifies = true
+  /// 이동을 반영하는 데 걸리는 시간입니다.
+  var delay: TimeInterval = 0
+  /// 이동이 반영될 때까지 앞뒤 글이 비어 보입니다.
+  var blanksWhileMoving = false
+  /// 이동을 받고도 옮기지 않습니다.
+  var ignoresMoves = false
+  private var moving = 0
+  private var isBlank: Bool { hidesText || (blanksWhileMoving && moving > 0) }
   var onChange: () -> Void = {}
 
   init(_ text: String, cursor: Int, kind: Kind = .native) {
@@ -43,7 +51,7 @@ private final class Field: NSObject, UITextDocumentProxy {
 
   nonisolated var documentContextBeforeInput: String? {
     MainActor.assumeIsolated {
-      if hidesText { return nil }
+      if isBlank { return nil }
       let text = string(units[..<cursor])
       if sentencesOnly, let end = text.dropLast(2).range(of: ". ", options: .backwards) {
         return String(text[end.upperBound...])
@@ -59,7 +67,7 @@ private final class Field: NSObject, UITextDocumentProxy {
 
   nonisolated var documentContextAfterInput: String? {
     MainActor.assumeIsolated {
-      if hidesText { return nil }
+      if isBlank { return nil }
       let line = string(units[cursor...]).split(separator: "\n", omittingEmptySubsequences: false)[0]
       if sentencesOnly, let end = line.range(of: ". ") { return String(line[..<end.upperBound]) }
       return line.isEmpty ? nil : String(line)
@@ -69,9 +77,16 @@ private final class Field: NSObject, UITextDocumentProxy {
   nonisolated func adjustTextPosition(byCharacterOffset offset: Int) {
     MainActor.assumeIsolated {
       if kind == .web { DispatchQueue.main.async { self.onChange() } }
-      DispatchQueue.main.async {
-        self.apply(offset)
+      moving += 1
+      let move = {
+        self.moving -= 1
+        if !self.ignoresMoves { self.apply(offset) }
         if self.notifies { self.onChange() }
+      }
+      if delay > 0 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: move)
+      } else {
+        DispatchQueue.main.async(execute: move)
       }
     }
   }
@@ -541,6 +556,94 @@ final class CursorMoverTests: XCTestCase {
     var isCalled = false
     finger("가나다", 3).mover.stop { isCalled = true }
     XCTAssertTrue(isCalled)
+  }
+
+  /// 왼쪽으로 한 글자 옮기고 `pause`만큼 지난 뒤 끝냅니다. 다음 동작을 부를 때마다 그때의 커서 자리를 남깁니다.
+  private func stopAfterMove(
+    pause: TimeInterval, _ change: (Field) -> Void
+  ) -> (finger: Finger, cursors: () -> [Int]) {
+    let finger = finger("안녕하세요", 5, change)
+    var cursors: [Int] = []
+    finger.point.x -= letter * 0.7
+    finger.mover.move(to: finger.point, at: 5)
+    wait(pause)
+    finger.mover.stop { [field = finger.field] in cursors.append(field.cursor) }
+    return (finger, { cursors })
+  }
+
+  private func wait(_ seconds: TimeInterval) {
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+  }
+
+  /// 다음 이동을 기다리는 0.1초가 지났어도 앞선 이동이 반영되지 않았으면 기다립니다.
+  func testStopThenWaitsForLateMove() {
+    let times = [(0.09, 0.06), (0.11, 0.06), (0.16, 0.06), (0.16, 0.12), (0.35, 0.12), (0.45, 0.32), (0.6, 0.02)]
+    for blanks in [false, true] {
+      for notifies in [true, false] {
+        for (delay, pause) in times {
+          let name = "반영 \(delay) 누름 \(pause) 빈 글 \(blanks) 알림 \(notifies)"
+          let (finger, cursors) = stopAfterMove(pause: pause) {
+            $0.delay = delay
+            $0.blanksWhileMoving = blanks
+            $0.notifies = notifies
+          }
+          XCTAssertEqual(cursors(), [], name)
+          wait(delay - pause + 0.12)
+          XCTAssertEqual(cursors(), [4], name)
+          XCTAssertEqual(finger.field.path, [5, 4], name)
+        }
+      }
+    }
+  }
+
+  /// 앞선 이동이 반영되기 전에 하나 더 보냈으면 둘 다 반영된 뒤에 부릅니다.
+  func testStopThenWaitsForEveryLateMove() {
+    for blanks in [false, true] {
+      let finger = finger("안녕하세요", 5) {
+        $0.delay = 0.16
+        $0.blanksWhileMoving = blanks
+      }
+      var cursors: [Int] = []
+      finger.point.x -= letter
+      finger.mover.move(to: finger.point, at: 5)
+      wait(0.12)
+      finger.point.x -= letter
+      finger.mover.move(to: finger.point, at: 6)
+      finger.mover.stop { [field = finger.field] in cursors.append(field.cursor) }
+      wait(0.6)
+      XCTAssertEqual(finger.field.path.count, 3, "빈 글 \(blanks)")
+      XCTAssertEqual(cursors, [finger.field.cursor], "빈 글 \(blanks)")
+    }
+  }
+
+  /// 늦게 반영되는 이동을 기다리는 동안 끝내거나 입력창이 바뀌면 하지 않습니다.
+  func testLateMoveDropsActionWhenCancelled() {
+    let cancels: [(Finger) -> Void] = [{ $0.mover.stop() }, { $0.mover.reset() }, { $0.field.id = UUID() }]
+    for (index, cancel) in cancels.enumerated() {
+      for delay in [0.16, 0.45] {
+        let (finger, cursors) = stopAfterMove(pause: 0.12) { $0.delay = delay }
+        cancel(finger)
+        wait(delay + 0.4)
+        XCTAssertEqual(cursors(), [], "\(index) \(delay)")
+        XCTAssertEqual(finger.field.cursor, 4)
+      }
+    }
+  }
+
+  /// 글의 끝이라 무시된 이동은 오래 기다리지 않고, 앱이 끝내 옮기지 않아도 멈춰 있지 않습니다.
+  func testStopThenContinuesWhenMoveIsIgnored() {
+    let end = finger("안녕하세요", 5)
+    end.drag(letter * 3, settle: 0.4)
+    var isCalled = false
+    end.mover.stop { isCalled = true }
+    XCTAssertTrue(isCalled, "무시된 지 오래된 이동은 기다리지 않습니다")
+
+    let (ignored, cursors) = stopAfterMove(pause: 0.12) { $0.ignoresMoves = true }
+    wait(1)
+    XCTAssertEqual(cursors(), [])
+    wait(1.2)
+    XCTAssertEqual(cursors(), [5])
+    XCTAssertEqual(ignored.field.path, [5])
   }
 
   // MARK: 속도
