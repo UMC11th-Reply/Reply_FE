@@ -126,6 +126,23 @@ struct CursorDrag {
     return false
   }
 
+  /// 커서에서 아는 글의 처음과 끝까지의 거리입니다. 앱이 지금 보여 주는 글보다 멀 수 있습니다.
+  var known: ClosedRange<Int> { -Self.units(text[..<cursor])...Self.units(text[cursor...]) }
+
+  /// 아는 글에서 앞뒤 글이 이렇게 보이는 모든 자리까지의 거리입니다. 앱이 세는 단위를 모르므로 두 가지로 셉니다.
+  func distances(before: String, after: String) -> Set<Int> {
+    let (head, tail) = (Array(before), Array(after))
+    var distances: Set<Int> = []
+    for index in 0...text.count where agrees(head, tail, at: index) {
+      let path = text[min(index, cursor)..<max(index, cursor)]
+      let sign = index < cursor ? -1 : 1
+      distances.formUnion([sign * path.count, sign * Self.units(path)])
+    }
+    return distances
+  }
+
+  private static func units(_ text: ArraySlice<Character>) -> Int { text.reduce(0) { $0 + $1.utf16.count } }
+
   // MARK: 손가락
 
   mutating func move(to finger: CGPoint, at time: TimeInterval) {
@@ -447,12 +464,12 @@ struct CursorDrag {
     let isEnd = { (character: Character?) in character.map { $0.isNewline || $0 == Self.unknown } ?? true }
     if head.isEmpty, !isEnd(known.last) { return false }
     if tail.isEmpty, !isEnd(rest.first), known.last?.isWhitespace != true { return false }
-    return Self.matches(head.reversed()[...], known.reversed()[...]) && Self.matches(tail[...], rest)
+    return Self.matches(head.reversed(), known.reversed()) && Self.matches(tail[...], rest)
   }
 
   private static let unknown: Character = "\u{E000}"
 
-  private static func matches(_ first: ArraySlice<Character>, _ second: ArraySlice<Character>) -> Bool {
+  private static func matches(_ first: some Sequence<Character>, _ second: some Sequence<Character>) -> Bool {
     zip(first, second).allSatisfy { $0 == $1 || $0 == unknown || $1 == unknown }
   }
 

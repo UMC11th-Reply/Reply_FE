@@ -654,7 +654,7 @@ final class CursorMoverTests: XCTestCase {
     for moves in [[1.1, -1.1, 1.1], [1.1, -1.1, 1.1, -1.1, 1.1]] as [[CGFloat]] {
       for (blanks, together) in [(false, false), (false, true), (true, false)] {
         // 한꺼번에 보이면 앞선 이동만 반영된 것과 화면이 같을 수 있어 2초까지 기다립니다. 그 밖에는 바로 부릅니다.
-        let isUnclear = together || (blanks && moves.count == 5)
+        let isUnclear = together || blanks
         let result = stopAfterMoves("가나다라마바사", 3, moves, watching: isUnclear ? 2.9 : 1) {
           $0.delay = 0.6
           $0.blanksWhileMoving = blanks
@@ -694,6 +694,78 @@ final class CursorMoverTests: XCTestCase {
     XCTAssertEqual(result.wholePath.count, 4, "\(result)")
     XCTAssertEqual(result.path, result.wholePath, "\(result)")
     XCTAssertLessThan(result.waited, 1.65, "\(result)")
+  }
+
+  /// 앱이 지금 보여 주는 글보다 멀어도 이미 지나온 글 안으로 돌아가는 이동은 반드시 움직이므로 기다립니다.
+  func testStopThenWaitsForMoveBackToKnownLine() {
+    for kind in [Field.Kind.native, .web] {
+      let field = Field("가나다라마바사\n아자차카타파하", cursor: 3, kind: kind)
+      let finger = Finger(field)
+      finger.point.y += line
+      finger.mover.move(to: finger.point, at: 5)
+      wait(0.4)
+      let below = field.cursor
+      XCTAssertGreaterThan(below, 7, "\(kind)")
+      field.delays = [0.5]
+      finger.point.y -= line * 0.7
+      finger.mover.move(to: finger.point, at: 6)
+      var cursors: [Int] = []
+      finger.mover.stop { cursors.append(field.cursor) }
+      wait(0.7)
+      XCTAssertLessThan(field.cursor, 7, "\(kind)")
+      XCTAssertEqual(cursors, [field.cursor], "\(kind) \(below) \(field.path)")
+    }
+  }
+
+  /// 글의 끝에서 더 밀었다가 다른 줄로 돌아오면, 무시된 이동 때문에 더 기다리지 않습니다.
+  func testStopThenContinuesAtOnceOnAnotherLineAfterTextEnd() {
+    for kind in [Field.Kind.native, .web] {
+      let field = Field("가나다라마바사\n아자차카타파하", cursor: 3, kind: kind)
+      let finger = Finger(field)
+      finger.point.y += line
+      finger.mover.move(to: finger.point, at: 5)
+      wait(0.6)
+      finger.point.y += line
+      finger.mover.move(to: finger.point, at: 6)
+      wait(0.02)
+      finger.point.y -= line * 1.7
+      finger.mover.move(to: finger.point, at: 7)
+      wait(0.2)
+      XCTAssertLessThan(field.cursor, 7, "\(kind) \(field.path)")
+      var isCalled = false
+      finger.mover.stop { isCalled = true }
+      XCTAssertTrue(isCalled, "\(kind) \(field.path)")
+    }
+  }
+
+  /// 웹 입력창이 글의 끝을 넘는 이동을 끝에서 멈춰도, 그다음 이동까지 반영된 것으로 보지 않습니다.
+  func testStopThenWaitsAfterMoveStopsAtTextEnd() {
+    let field = Field("가나다라마바사", cursor: 3, kind: .web)
+    field.delays = [0.3, 0.9]
+    let finger = Finger(field)
+    finger.point.y += line
+    finger.mover.move(to: finger.point, at: 5)
+    wait(0.12)
+    finger.point.x -= letter * 0.8
+    finger.mover.move(to: finger.point, at: 6)
+    var paths: [[Int]] = []
+    finger.mover.stop { paths.append(field.path) }
+    wait(1.1)
+    XCTAssertEqual(field.path, [3, 7, 6])
+    XCTAssertEqual(paths, [field.path])
+  }
+
+  /// 앞뒤 글이 잠시 비었다가 그대로 돌아온 것은 이동이 반영된 것으로 세지 않습니다.
+  func testStopThenDoesNotCountTextShownAgain() {
+    let result = stopAfterMoves("가나다라마바사아자차카타파하", 3, [1.1, 1.1, 1.1, -1.1]) { field in
+      field.delays = [0.5, 0.5, 1.4, 1.4]
+      for (time, hides) in [(0.75, true), (0.9, false)] {
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) { field.hidesText = hides }
+      }
+    }
+    XCTAssertEqual(result.wholePath, [3, 5, 7, 9, 7])
+    XCTAssertEqual(result.path, result.wholePath, "\(result)")
+    XCTAssertLessThan(result.waited, 1.55, "\(result)")
   }
 
   /// 글의 끝에 닿으면 남은 이동은 무시될 수 있어 2초까지 기다리지 않고, 끝에서 되돌아온 이동은 바로 확인합니다.
