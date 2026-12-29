@@ -7,7 +7,7 @@ public struct DraftCursor {
 
     private var before = ""
     private var after = ""
-    private var endContext: String?
+    private var destination: (before: String, after: String)?
     private var step = 0
     private var isProbe = false
     /// 글의 끝을 찾다가 빈 줄을 만나면, 앞뒤 글이 빈 줄과 다른 윗줄 끝(또는 글의 맨 앞)에서 그 빈 줄까지의 거리입니다.
@@ -18,12 +18,15 @@ public struct DraftCursor {
     public init() {}
 
     /// 직전 이동이 확인된 뒤에만 다음 이동을 요청합니다. 거리는 UTF-16 단위입니다.
-    public mutating func request(_ offset: Int, before: String, after: String, endContext: String? = nil) {
+    /// 여러 줄을 한 번에 건너 이미 본 자리로 돌아갈 때는 그 자리의 앞뒤 글을 `destination`으로 넘깁니다.
+    public mutating func request(
+        _ offset: Int, before: String, after: String, destination: (before: String, after: String)? = nil
+    ) {
         confirmedOffset += step
         step = offset
         self.before = before
         self.after = after
-        self.endContext = endContext
+        self.destination = destination
         isProbe = false
     }
 
@@ -77,15 +80,17 @@ public struct DraftCursor {
             guard !right.isEmpty else { return startsWithNewline ? .arrived : .changed }
             return right.hasPrefix(crossed) || crossed.hasPrefix(right) ? .arrived : .changed
         }
-        // 처음부터 끝으로 복귀할 때는 마지막으로 보이던 끝 문장과 대조합니다.
-        if endContext != nil && !right.isEmpty { return .changed }
+        // 이미 본 자리로 돌아갈 때는 그때 보이던 앞뒤 글과 대조합니다.
+        if let known = destination?.after {
+            guard right.isEmpty == known.isEmpty, right.hasPrefix(known) || known.hasPrefix(right) else { return .changed }
+        }
         guard !left.isEmpty else { return .changed }
         if isProbe {
             // 줄바꿈을 지나면 새 줄의 글만 보이거나 앞줄에 줄바꿈이 붙어 보입니다.
             let (line, known) = (Self.trimmingNewlines(left.dropLast()), Self.trimmingNewlines(before[...]))
             return known.hasSuffix(line) || line.hasSuffix(known) ? .arrived : .changed
         }
-        let expected = endContext ?? after
+        let expected = destination?.before ?? after
         return left.hasSuffix(expected) || expected.hasSuffix(left) ? .arrived : .changed
     }
 

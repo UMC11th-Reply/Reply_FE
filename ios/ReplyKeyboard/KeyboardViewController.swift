@@ -86,9 +86,11 @@ final class KeyboardViewController: UIInputViewController {
     private struct DraftRead {
         let document: UUID
         let result: String?
+        let start: (before: String, after: String)
         var parts: [String] = []
         var cursor = DraftCursor()
-        var returning = false
+        /// 글의 맨 앞에서 읽기를 마칠 자리까지의 거리입니다. 맨 앞까지 읽은 뒤에 정해집니다.
+        var returnOffset: Int?
     }
 
     private var draftRead: DraftRead?
@@ -732,7 +734,7 @@ extension KeyboardViewController {
             showNotice(input.warning ?? ConversionDraft.emptyNotice)
             return
         }
-        draftRead = DraftRead(document: document, result: result)
+        draftRead = DraftRead(document: document, result: result, start: (tail, input.after))
         restartReadTimer()
         continueDraftRead()
     }
@@ -779,19 +781,8 @@ extension KeyboardViewController {
             draftRead = read
             moveForDraftRead(next, isBlank: part.isEmpty && after.isEmpty)
             return
-        } else if read.returning {
-            clearDraftRead()
-            let original = read.parts.reversed().joined()
-            // 삽입 직후와 커서 복귀 시 iOS가 제공하는 문맥의 길이는 다를 수 있습니다.
-            guard !part.isEmpty, original.hasSuffix(part), after.isEmpty else {
-                returnToMain()
-                showNotice("답글이 바뀌었어요. 다시 변환해 주세요")
-                return
-            }
-            let draft = ConversionDraft(
-                document: read.document, before: original, after: "", hasSelection: false
-            )
-            finishDraftRead(draft, replacingWith: read.result)
+        } else if let offset = read.returnOffset {
+            checkDraftRead(read, at: offset, before: part, after: after)
             return
         } else if part.isEmpty {
             guard !read.parts.isEmpty else {
@@ -800,15 +791,40 @@ extension KeyboardViewController {
                 showNotice(ConversionDraft.emptyNotice)
                 return
             }
-            read.returning = true
-            step = read.parts.reduce(0) { $0 + $1.utf16.count }
+            // 결과를 넣을 때는 끝에서부터 지우므로 끝으로, 변환할 글을 읽을 때는 원래 자리로 갑니다.
+            step = read.result == nil
+                ? -read.cursor.requestedOffset : read.parts.reduce(0) { $0 + $1.utf16.count }
+            read.returnOffset = step
+            if step == 0 {
+                checkDraftRead(read, at: 0, before: part, after: after)
+                return
+            }
         } else {
             read.parts.append(part)
             step = -part.utf16.count
         }
-        read.cursor.request(step, before: part, after: after, endContext: read.returning ? read.parts.first : nil)
+        var destination: (before: String, after: String)?
+        if read.returnOffset != nil {
+            destination = read.result == nil ? read.start : (read.parts.first ?? "", "")
+        }
+        read.cursor.request(step, before: part, after: after, destination: destination)
         draftRead = read
         moveForDraftRead(step)
+    }
+
+    /// 돌아온 자리의 앞뒤 글이 읽은 글과 맞을 때만 변환하거나 결과를 넣습니다.
+    private func checkDraftRead(_ read: DraftRead, at offset: Int, before: String, after: String) {
+        clearDraftRead()
+        let original = read.parts.reversed().joined()
+        // 삽입 직후와 커서 복귀 시 iOS가 제공하는 문맥의 길이는 다를 수 있습니다.
+        guard let head = String(original.utf16.prefix(offset)), let tail = String(original.utf16.dropFirst(offset)),
+              before.isEmpty == head.isEmpty, head.hasSuffix(before), tail.hasPrefix(after) else {
+            returnToMain()
+            showNotice("답글이 바뀌었어요. 다시 변환해 주세요")
+            return
+        }
+        let draft = ConversionDraft(document: read.document, before: original, after: "", hasSelection: false)
+        finishDraftRead(draft, replacingWith: read.result)
     }
 
     private func moveForDraftRead(_ step: Int, isBlank: Bool = false) {

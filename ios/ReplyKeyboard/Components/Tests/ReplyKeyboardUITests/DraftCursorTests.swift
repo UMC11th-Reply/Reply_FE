@@ -16,7 +16,7 @@ final class DraftCursorTests: XCTestCase {
         XCTAssertEqual(cursor.progress(before: "", after: "초안"), .arrived)
         XCTAssertEqual(cursor.requestedOffset, -2)
 
-        cursor.request(4, before: "", after: "초안", endContext: "😊")
+        cursor.request(4, before: "", after: "초안", destination: ("😊", ""))
         XCTAssertEqual(cursor.confirmedOffset, -2)
         XCTAssertEqual(cursor.progress(before: "다른 글", after: ""), .changed)
         XCTAssertEqual(cursor.progress(before: "😊", after: ""), .arrived)
@@ -83,6 +83,19 @@ final class DraftCursorTests: XCTestCase {
 
         cursor.request(-5, before: "안녕하세요", after: "")
         XCTAssertEqual(cursor.progress(before: "안녕하세요", after: "", settled: true), .waiting)
+    }
+
+    /// 여러 줄을 건너 원래 자리로 돌아오면 앞뒤 글이 모두 처음과 맞아야 합니다.
+    func testReturnsToStart() {
+        var cursor = DraftCursor()
+        cursor.request(8, before: "", after: "첫째 줄", destination: ("둘째", " 줄"))
+        XCTAssertEqual(cursor.progress(before: "", after: "첫째 줄"), .waiting)
+        XCTAssertEqual(cursor.progress(before: "", after: ""), .waiting)
+        XCTAssertEqual(cursor.progress(before: "둘째", after: " 줄"), .arrived)
+        XCTAssertEqual(cursor.progress(before: "첫째 줄\n둘째", after: " 줄"), .arrived)
+        XCTAssertEqual(cursor.progress(before: "둘째", after: ""), .changed)
+        XCTAssertEqual(cursor.progress(before: "둘째", after: " 문장"), .changed)
+        XCTAssertEqual(cursor.progress(before: "다른", after: " 줄"), .changed)
     }
 
     /// 어느 자리에서 시작해도 글의 끝을 찾고, 찾는 내내 시작점에서의 거리를 정확히 압니다. 빈 줄이 많아도 같습니다.
