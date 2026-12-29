@@ -96,10 +96,10 @@ final class KeyboardViewController: UIInputViewController {
     private var draftRead: DraftRead?
     private var readTimer: Timer?
     private var settleTimer: Timer?
-    private var pendingRestore: (document: UUID, cursor: DraftCursor)?
-    private var restoreTimer: Timer?
-    private var keysAfterRestore: [(key: KeyboardKey, repeats: Int)] = []
-    private var phraseAfterRestore: String?
+    private lazy var cursorReturn = CursorReturn(
+        proxy: { [unowned self] in textDocumentProxy }, document: { [unowned self] in currentDocument },
+        apply: { [unowned self] in apply($0) }
+    )
     private var conversion = PoliteConversion()
     private var conversionHeight: CGFloat = 54
     private var screen = Screen.main
@@ -206,12 +206,12 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         cancelDraftRead()
-        keysAfterRestore = []
         conversion.reset()
         visible = false
         scheduleDraftExpiry()
         finishComposition()
         keys.cancelPresses()
+        cursorReturn.dropEdits()
         clearNotice()
         closeRatingPicker()
         toolbar.rootView = AnyView(EmptyView())
@@ -223,8 +223,14 @@ final class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         checkDocument()
-        if pendingRestore != nil { restoreCursorIfReady() }
-        if draftRead != nil { continueDraftRead(); return }
+        cursorReturn.textDidChange()
+        if draftRead != nil {
+            draftRead?.cursor.markNotified()
+            continueDraftRead()
+            return
+        }
+        // 커서가 돌아오며 온 알림으로, 기다리는 입력의 음절을 끊지 않습니다.
+        if cursorReturn.isActive { return }
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
@@ -397,8 +403,6 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func openPhrases() {
-        // 먼저 고른 문구가 커서 복귀를 기다리는 동안에는 다시 열지 않습니다. 다음 문구가 덮어쓰지 않게 합니다.
-        guard phraseAfterRestore == nil else { return }
         finishComposition()
         clearNotice()
         show(.phrases(currentDocument))
@@ -409,12 +413,7 @@ final class KeyboardViewController: UIInputViewController {
         returnToMain()
         // 목록을 연 뒤 입력창이 바뀌었으면 넣지 않습니다.
         guard currentDocument == document else { return }
-        if pendingRestore == nil {
-            insert(phrase)
-        } else {
-            // 정중 변환이 옮긴 커서가 제자리로 돌아온 뒤에 넣습니다.
-            phraseAfterRestore = phrase
-        }
+        insert(phrase)
     }
 
     private func startGeneration(_ name: String) {
@@ -537,16 +536,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func press(_ key: KeyboardKey, repeats: Int) {
         if draftRead != nil || conversion.phase != .idle { returnToMain() }
-        insertWaitingPhrase()
-        // 글을 읽느라 옮긴 커서가 돌아오기 전이면 다른 자리에 입력되므로, 돌아온 뒤에 차례로 입력합니다.
-        if pendingRestore != nil {
-            keysAfterRestore.append((key, repeats))
-            return
-        }
-        clearCursorRestore()
         switch key {
         case .character(let character): type(character)
-        case .delete: repeats > KeyboardKeysView.characterRepeats ? deleteWords() : deleteKey()
+        case .delete: edit(.delete(repeats))
         case .space:
             insert(" ")
             // iOS 기본 자판처럼 숫자나 기호를 쓴 뒤 띄어쓰면 한글로 돌아갑니다.
@@ -560,6 +552,22 @@ final class KeyboardViewController: UIInputViewController {
         // 보통은 지구본 버튼이 받습니다. 키보드 높이가 막 바뀌어 자판이 대신 받은 터치만 여기로 옵니다.
         case .nextKeyboard: advanceToNextInputMode()
         case .category: break // 자판이 이모지 목록을 옮깁니다.
+        }
+    }
+
+    /// 문서를 고치는 입력은 모두 여기를 거칩니다. 정중 변환이 옮긴 커서가 돌아오기 전이면 돌아온 뒤에 차례로 넣습니다.
+    private func edit(_ edit: KeyboardEdit) {
+        if !cursorReturn.hold(edit) { apply(edit) }
+    }
+
+    private func apply(_ edit: KeyboardEdit) {
+        switch edit {
+        case .compose(let key): compose(key)
+        case .insert(let value):
+            endSyllable()
+            textDocumentProxy.insertText(value)
+        case .delete(let repeats): repeats > KeyboardKeysView.characterRepeats ? deleteWords() : deleteKey()
+        case .endSyllable: endSyllable()
         }
     }
 
@@ -583,13 +591,17 @@ final class KeyboardViewController: UIInputViewController {
             insert(String(key))
             return
         }
+        edit(.compose(key))
+        if !keys.holdsShift { keys.shifted = false }
+    }
+
+    private func compose(_ key: Character) {
         let proxy = textDocumentProxy
         checkComposition()
         let previous = composer.text
         let completed = composer.append(key)
         composingDocument = proxy.documentIdentifier
         replace(previous, with: completed + composer.text, in: proxy)
-        if !keys.holdsShift { keys.shifted = false }
     }
 
     private func deleteKey() {
@@ -606,7 +618,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// iOS 기본 자판처럼 두 단어씩 지웁니다.
     private func deleteWords() {
-        finishComposition()
+        endSyllable()
         let count = WordDeletion.count(before: textDocumentProxy.documentContextBeforeInput ?? "")
         for _ in 0..<count { textDocumentProxy.deleteBackward() }
     }
@@ -633,19 +645,18 @@ final class KeyboardViewController: UIInputViewController {
         let moved = proxy.documentContextBeforeInput.map { !$0.hasSuffix(composer.text) } ?? hostReportsText
         let passed = (proxy.documentContextAfterInput ?? "") != textAfterCursor
         if moved || passed || composingDocument != proxy.documentIdentifier || proxy.selectedText?.isEmpty == false {
-            finishComposition()
+            endSyllable()
         }
     }
 
-    private func finishComposition() {
+    private func finishComposition() { edit(.endSyllable) }
+
+    private func endSyllable() {
         composer = HangulComposer()
         composingDocument = nil
     }
 
-    private func insert(_ value: String) {
-        finishComposition()
-        textDocumentProxy.insertText(value)
-    }
+    private func insert(_ value: String) { edit(.insert(value)) }
 }
 
 /// 시스템 키보드 클릭음을 낼 수 있는 입력 화면입니다.
@@ -717,10 +728,9 @@ extension KeyboardViewController {
 
     // iOS가 커서 바로 앞 문장만 반환할 수 있어 변환 요청과 적용 시점에만 앞부분을 확인합니다.
     private func readConversionDraft(replacingWith result: String? = nil) {
-        guard draftRead == nil, let document = currentDocument,
+        // 앞선 읽기가 옮긴 커서가 돌아오기 전에는 시작하지 않습니다.
+        guard draftRead == nil, !cursorReturn.isActive, let document = currentDocument,
               textDocumentProxy.isSecureTextEntry != true else { return }
-        insertWaitingPhrase()
-        clearCursorRestore()
         finishComposition()
         clearNotice()
         let proxy = textDocumentProxy
@@ -741,10 +751,11 @@ extension KeyboardViewController {
 
     private func restartReadTimer() {
         readTimer?.invalidate()
-        readTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
-            self?.cancelDraftRead()
-            self?.returnToMain()
-            self?.showNotice("답글을 확인하지 못했어요. 다시 시도해 주세요")
+        readTimer = Timer.scheduledTimer(withTimeInterval: DraftCursor.timeLimit, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            returnToMain()
+            // 빈 입력창에서 앱이 이동을 알리지 않은 경우입니다.
+            showNotice(textDocumentProxy.hasText ? "답글을 확인하지 못했어요. 다시 시도해 주세요" : ConversionDraft.emptyNotice)
         }
     }
 
@@ -766,7 +777,9 @@ extension KeyboardViewController {
         switch progress {
         case .waiting:
             guard !settled else { return }
-            settleDraftRead(after: 0.05)
+            settleTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in
+                self?.continueDraftRead(settled: true)
+            }
             return
         case .changed:
             clearDraftRead()
@@ -779,7 +792,7 @@ extension KeyboardViewController {
         // 중간에서 수정한 경우 먼저 끝까지 이동한 뒤 이전 문장들을 읽습니다.
         if let next = read.cursor.requestTowardEnd(before: part, after: after, isIgnored: progress == .ignored) {
             draftRead = read
-            moveForDraftRead(next, isBlank: part.isEmpty && after.isEmpty)
+            moveForDraftRead(next)
             return
         } else if let offset = read.returnOffset {
             checkDraftRead(read, at: offset, before: part, after: after)
@@ -827,17 +840,9 @@ extension KeyboardViewController {
         finishDraftRead(draft, replacingWith: read.result)
     }
 
-    private func moveForDraftRead(_ step: Int, isBlank: Bool = false) {
+    private func moveForDraftRead(_ step: Int) {
         restartReadTimer()
         textDocumentProxy.adjustTextPosition(byCharacterOffset: step)
-        // 빈 입력창에서는 앱이 알려 주지 않아도 빈 답글 안내를 늦지 않게 합니다.
-        if isBlank { settleDraftRead(after: 0.3) }
-    }
-
-    private func settleDraftRead(after seconds: TimeInterval) {
-        settleTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            self?.continueDraftRead(settled: true)
-        }
     }
 
     private func clearDraftRead() {
@@ -851,66 +856,7 @@ extension KeyboardViewController {
     private func cancelDraftRead() {
         guard let read = draftRead else { return }
         clearDraftRead()
-        pendingRestore = (read.document, read.cursor)
-        restoreCursorIfReady()
-        // 화면이 닫히면서 textDidChange가 누락된 경우에만 한 번 더 확인합니다.
-        if pendingRestore != nil { finishRestore(after: 0.3) }
-    }
-
-    private func finishRestore(after seconds: TimeInterval) {
-        restoreTimer?.invalidate()
-        restoreTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            self?.restoreCursorIfReady(finalCheck: true)
-        }
-    }
-
-    private func restoreCursorIfReady(finalCheck: Bool = false) {
-        guard let restore = pendingRestore else { return }
-        let proxy = textDocumentProxy
-        guard currentDocument == restore.document, proxy.isSecureTextEntry != true,
-              (proxy.selectedText ?? "").isEmpty else {
-            clearCursorRestore()
-            pressWaitingKeys()
-            return
-        }
-        let before = proxy.documentContextBeforeInput ?? ""
-        let after = proxy.documentContextAfterInput ?? ""
-        let offset: Int
-        switch restore.cursor.progress(before: before, after: after, settled: finalCheck) {
-        case .waiting:
-            guard finalCheck else {
-                // 앱이 알린 뒤에도 그대로인 빈 줄이나 글의 끝은 잠시 뒤 확정합니다.
-                finishRestore(after: 0.05)
-                return
-            }
-            offset = before.isEmpty && after.isEmpty ? 0 : restore.cursor.confirmedOffset
-        case .arrived: offset = restore.cursor.requestedOffset
-        case .ignored: offset = restore.cursor.confirmedOffset
-        case .changed: offset = 0
-        }
-        let phrase = phraseAfterRestore
-        clearCursorRestore()
-        if offset != 0 { proxy.adjustTextPosition(byCharacterOffset: -offset) }
-        if let phrase { insert(phrase) }
-        pressWaitingKeys()
-    }
-
-    private func pressWaitingKeys() {
-        let keys = keysAfterRestore
-        keysAfterRestore = []
-        for (key, repeats) in keys { press(key, repeats: repeats) }
-    }
-
-    /// 커서 복귀를 기다리는 문구가 있으면 다음 입력보다 먼저 넣습니다.
-    private func insertWaitingPhrase() {
-        if phraseAfterRestore != nil { restoreCursorIfReady(finalCheck: true) }
-    }
-
-    private func clearCursorRestore() {
-        restoreTimer?.invalidate()
-        restoreTimer = nil
-        pendingRestore = nil
-        phraseAfterRestore = nil
+        cursorReturn.begin(in: read.document, from: read.cursor, to: read.start)
     }
 
     private func finishDraftRead(_ draft: ConversionDraft, replacingWith result: String?) {
