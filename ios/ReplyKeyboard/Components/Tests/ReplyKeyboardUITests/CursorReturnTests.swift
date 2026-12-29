@@ -176,10 +176,12 @@ final class CursorReturnTests: XCTestCase {
         for (delay, pending, twice) in [
             (0.01, Field.Pending.old, false), (0.01, .blank, false), (0.01, .guess, false), (0.02, .old, true),
             (0.16, .old, false), (0.35, .blank, false), (0.16, .guess, false), (0.35, .guess, false),
+            (0.3, .old, true), (0.3, .guess, true),
         ] {
             for text in texts {
                 for place in 0...text.count {
-                    for moment in [0, 0.5, 1.2, 2.6] {
+                    // 먼저 알리고 늦게 반영하는 앱에서는 읽기 자체가 글의 끝을 잘못 볼 수 있어, 첫 이동 중에 멈춥니다.
+                    for moment in twice && delay > 0.1 ? [0, 0.4] : [0, 0.5, 1.2, 2.6] {
                         let field = Field(text, place)
                         (field.delay, field.pending, field.notifiesTwice) = (delay, pending, twice)
                         let expected = Field(text, place)
@@ -205,7 +207,10 @@ final class CursorReturnTests: XCTestCase {
         for (reader, expected, name) in readers {
             XCTAssertEqual(reader.applied, edits, name)
             XCTAssertEqual(reader.field.string, expected, name)
-            XCTAssertFalse(reader.appliedWhileMoving, name)
+            // 짐작한 글이 원래 자리와 같은데 앱이 먼저 알리면 구분할 수 없습니다. 앱이 보낸 순서대로 처리해 넣는 자리는 같습니다.
+            if !(reader.field.pending == .guess && reader.field.notifiesTwice) {
+                XCTAssertFalse(reader.appliedWhileMoving, name)
+            }
             XCTAssertFalse(reader.cursorReturn.isActive, name)
         }
     }

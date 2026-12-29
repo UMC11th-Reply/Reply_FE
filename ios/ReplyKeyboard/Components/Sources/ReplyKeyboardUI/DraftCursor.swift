@@ -50,10 +50,8 @@ public struct DraftCursor {
     /// 앱이 변경을 알릴 때 부릅니다.
     public mutating func markNotified() { notifiedAt = Date() }
 
-    /// 앱이 알린 뒤 앞뒤 글이 바뀔 시간이 지났습니다. Safari는 옮기기 전에도 한 번 알립니다.
-    var isSettled: Bool { notifiedAt.map { -$0.timeIntervalSinceNow >= 0.05 } ?? false }
-    /// 앱이 알렸는데도 이만큼 지나 그대로면 무시된 이동으로 봅니다.
-    var isLikelyIgnored: Bool { notifiedAt.map { -$0.timeIntervalSinceNow >= 0.3 } ?? false }
+    /// 앱이 알린 뒤 앞뒤 글이 바뀔 시간이 지났습니다. 옮기기 전에 먼저 알리는 앱도 있어 넉넉히 기다립니다.
+    var isSettled: Bool { notifiedAt.map { -$0.timeIntervalSinceNow >= 0.3 } ?? false }
     /// iOS는 앱이 알리기 전까지 옮긴 뒤의 글을 짐작해 보여 주며, 실제와 다를 수 있습니다. 알리지 않는 앱에서만 기다린 뒤 보이는 글을 믿습니다.
     var isReported: Bool { notifiedAt != nil || -requestedAt.timeIntervalSinceNow >= 1 }
     /// 이동이 반영되기를 기다리는 한도입니다.

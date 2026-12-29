@@ -99,11 +99,14 @@ public final class CursorReturn {
         case .waiting:
             // 앱이 알린 뒤에도 옮기기 전 그대로면 무시된 이동입니다. 되돌리는 이동이 무시되면 제자리가 아닙니다.
             isIgnored = !move.isReturning && cursor.isUnchanged(before: before, after: after)
-            guard isIgnored, cursor.isLikelyIgnored || isUnsure else {
+            guard isIgnored, cursor.isSettled || isUnsure else {
                 if isUnsure { finish(applying: false) }
                 return
             }
-        case .changed: return finish(applying: false)
+        case .changed:
+            // 먼저 알리는 앱에서는 iOS가 짐작한 글이 아직 보일 수 있어, 잠시 뒤에도 다르면 버립니다.
+            if cursor.isSettled || cursor.isOverdue { finish(applying: false) }
+            return
         case .arrived, .ignored: break
         }
         // 되돌리는 이동을 보내면 원래 자리의 글과 다시 대조하므로, 확실하지 않아도 입력을 아직 버리지 않습니다.
