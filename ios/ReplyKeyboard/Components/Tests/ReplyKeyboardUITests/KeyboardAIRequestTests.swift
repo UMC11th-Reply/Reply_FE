@@ -26,20 +26,40 @@ final class KeyboardAIRequestTests: XCTestCase {
     }
   }
 
-  func testTimeoutCancelsLateResponse() async {
+  func testTimeoutReturnsBeforeResponseThatIgnoresCancellation() async {
     XCTAssertEqual(KeyboardAIRequest.timeout, 10_000_000_000)
-    let request = KeyboardAIRequest { try await Task.sleep(nanoseconds: 1_000_000_000) }
+    let request = KeyboardAIRequest {
+      // 취소 신호와 무관하게 뒤늦게 돌아오는 응답입니다.
+      await withCheckedContinuation { continuation in
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { continuation.resume() }
+      }
+    }
+    let start = ProcessInfo.processInfo.systemUptime
     do {
       try await request.perform(timeout: 10_000_000)
       XCTFail("응답 제한 시간이 지났습니다.")
     } catch {
       XCTAssertEqual((error as? URLError)?.code, .timedOut)
+      XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 1)
     }
   }
 
   func testLeavingTheScreenCancelsWithoutReportingFailure() async {
-    let task = Task { try await KeyboardAIRequest().perform() }
+    let started = expectation(description: "응답 대기 시작")
+    let cancelled = expectation(description: "진행 중인 응답 취소")
+    let request = KeyboardAIRequest {
+      started.fulfill()
+      do {
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+      } catch is CancellationError {
+        cancelled.fulfill()
+        throw CancellationError()
+      }
+    }
+    let task = Task { try await request.perform() }
+    await fulfillment(of: [started], timeout: 1)
     task.cancel()
+    await fulfillment(of: [cancelled], timeout: 1)
     do {
       try await task.value
       XCTFail("취소된 요청이 성공했습니다.")

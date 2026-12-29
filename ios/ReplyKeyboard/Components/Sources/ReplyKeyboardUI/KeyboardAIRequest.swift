@@ -25,15 +25,27 @@ public struct KeyboardAIRequest: Sendable {
 
   func perform(timeout: UInt64) async throws {
     try Task.checkCancellation()
-    try await withThrowingTaskGroup(of: Void.self) { group in
-      group.addTask { try await response() }
-      group.addTask {
-        try await Task.sleep(nanoseconds: timeout)
-        throw URLError(.timedOut)
+    // 응답이 취소에 협조하지 않아도 제한 시간에 반환합니다. 먼저 도착한 종료 신호만 유효합니다.
+    let (completion, signal) = AsyncThrowingStream<Void, Error>.makeStream()
+    let request = Task {
+      do {
+        try Task.checkCancellation()
+        try await response()
+        signal.finish()
+      } catch {
+        signal.finish(throwing: error)
       }
-      defer { group.cancelAll() }
-      try await group.next()
-      try Task.checkCancellation()
     }
+    let deadline = Task {
+      try await Task.sleep(nanoseconds: timeout)
+      signal.finish(throwing: URLError(.timedOut))
+    }
+    defer {
+      request.cancel()
+      deadline.cancel()
+    }
+    var iterator = completion.makeAsyncIterator()
+    _ = try await iterator.next()
+    try Task.checkCancellation()
   }
 }

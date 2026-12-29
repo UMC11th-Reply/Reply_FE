@@ -143,8 +143,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        visible = true
         observeNetwork()
+        visible = true
         restoreDraft()
     }
 
@@ -211,12 +211,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        pathMonitor?.cancel()
-        pathMonitor = nil
-        cancelRequest()
         cancelDraftRead()
         conversion.reset()
         visible = false
+        stopObservingNetwork()
+        cancelRequest()
         scheduleDraftExpiry()
         finishComposition()
         keys.cancelPresses()
@@ -867,9 +866,15 @@ extension KeyboardViewController {
 // MARK: - AI 요청
 
 extension KeyboardViewController {
-    private func observeNetwork() {
+    private func stopObservingNetwork() {
         pathMonitor?.cancel()
         pathMonitor = nil
+        // 새 모니터의 첫 응답 전에는 이전 세션의 오프라인 판정으로 요청을 막지 않습니다.
+        online = true
+    }
+
+    private func observeNetwork() {
+        stopObservingNetwork()
         guard hasFullAccess else { return }
         let monitor = NWPathMonitor()
         pathMonitor = monitor
