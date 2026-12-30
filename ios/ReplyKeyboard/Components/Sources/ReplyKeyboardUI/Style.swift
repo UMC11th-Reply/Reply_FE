@@ -25,6 +25,7 @@ extension Color {
   package static let fog = Color(rgb: 0xEDEEF0)
 
   static let surface = Color(0xFFFFFF, dark: 0xFFFFFF, darkAlpha: 0.16)
+  static let cursorKey = Color(0xF2F2F7, dark: 0xFFFFFF, darkAlpha: 0.1)
   static let popover = Color(0xFFFFFF, dark: 0x565656)
   static let dropdown = Color(0xFFFFFF, dark: 0x434343)
   static let accent = Color(0x4A2FE8, dark: 0xB4A8FF)
