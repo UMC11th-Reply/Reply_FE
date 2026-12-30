@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ReplyGenerationView: View {
     let flow: ReplyGeneration
+    let tones: [ReplyTone]
     let onBack: () -> Void
     let onTone: (ReplyTone) -> Void
     let onInsert: (String) -> Void
@@ -14,10 +15,12 @@ struct ReplyGenerationView: View {
         VStack(spacing: 0) {
             switch flow.phase {
             case .preparing(let tone):
-                HStack(spacing: 8) {
+                HStack(spacing: 4) {
                     back
-                    tones(selected: tone)
-                    Spacer(minLength: 0)
+                    ToneTabs(selected: tone, available: tones, spacing: 8, leading: 4) {
+                        if tone != $0 { onTone($0) }
+                    }
+                    .padding(.trailing, -14) // 칩이 화면 오른쪽 끝까지 이어지게 합니다.
                 }.toolbarPadding()
                 VStack(alignment: .leading, spacing: 8) {
                     GeneratingIndicator(tone.progress)
@@ -70,16 +73,6 @@ struct ReplyGenerationView: View {
 
     private var back: some View {
         ToolbarIconButton(.back, label: "뒤로가기", action: onBack)
-    }
-
-    private func tones(selected: ReplyTone) -> some View {
-        HStack(spacing: 8) {
-            ForEach(ReplyTone.allCases, id: \.self) { tone in
-                CategoryTab(tone.rawValue, selected: tone == selected) {
-                    if selected != tone { onTone(tone) }
-                }
-            }
-        }
     }
 
     private var resultsBar: some View {
