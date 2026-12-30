@@ -25,6 +25,7 @@ class ReplyInputField extends StatefulWidget {
     this.maxLines = 1,
     this.keyboardType,
     this.inputFormatters = const [],
+    this.inlineCounter = false,
   }) : _kind = _FieldKind.standard,
        enabled = true;
 
@@ -42,6 +43,7 @@ class ReplyInputField extends StatefulWidget {
        keyboardType = null,
        inputFormatters = const [],
        showCounter = true,
+       inlineCounter = false,
        maxLines = 1,
        onSubmitted = onConfirm;
 
@@ -57,6 +59,7 @@ class ReplyInputField extends StatefulWidget {
        keyboardType = null,
        inputFormatters = const [],
        showCounter = false,
+       inlineCounter = false,
        maxLines = 1,
        counterBuilder = null,
        maxLength = null,
@@ -69,6 +72,9 @@ class ReplyInputField extends StatefulWidget {
   final int? maxLength;
   final int? maxLines;
   final bool showCounter;
+
+  /// 글자 수를 입력칸 아래 대신 오른쪽에 보여 준다.
+  final bool inlineCounter;
   final String Function(int count)? counterBuilder;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -164,7 +170,7 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
               width: focused || !widget.enabled ? 1.5 : 1,
             ),
           ),
-          child: standard
+          child: standard && !widget.inlineCounter
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -224,7 +230,9 @@ class ReplyPhraseRow extends StatelessWidget {
        _controller = null,
        _editing = false,
        _placeholder = null,
-       _limit = null;
+       _limit = null,
+       onCancel = null,
+       focusNode = null;
 
   const ReplyPhraseRow.create({
     super.key,
@@ -233,8 +241,10 @@ class ReplyPhraseRow extends StatelessWidget {
     required int maxLength,
     required VoidCallback onCancel,
     required ValueChanged<String> onAdd,
+    this.focusNode,
   }) : _limit = maxLength,
        _secondary = onCancel,
+       onCancel = null,
        _submit = onAdd,
        _editing = false,
        _text = null;
@@ -246,6 +256,8 @@ class ReplyPhraseRow extends StatelessWidget {
     required int maxLength,
     required VoidCallback onDelete,
     required ValueChanged<String> onSave,
+    this.onCancel,
+    this.focusNode,
   }) : _limit = maxLength,
        _secondary = onDelete,
        _submit = onSave,
@@ -260,8 +272,13 @@ class ReplyPhraseRow extends StatelessWidget {
   final ValueChanged<String>? _submit;
   final bool _editing;
 
+  /// 수정할 때 [삭제]와 [저장] 사이에 [취소]를 더한다.
+  final VoidCallback? onCancel;
+  final FocusNode? focusNode;
+
   bool _canSubmit(String value) =>
-      value.isNotEmpty && !_exceedsLimit(value.characters.length, _limit);
+      value.trim().isNotEmpty &&
+      !_exceedsLimit(value.characters.length, _limit);
 
   void _submitPhrase() {
     final text = _controller!.text;
@@ -318,6 +335,7 @@ class ReplyPhraseRow extends StatelessWidget {
         children: [
           ReplyInputField(
             controller: controller,
+            focusNode: focusNode,
             placeholder: _placeholder!,
             maxLength: _limit,
             maxLines: null,
@@ -330,6 +348,8 @@ class ReplyPhraseRow extends StatelessWidget {
                 label: _editing ? '삭제' : '취소',
                 onPressed: _secondary,
               ),
+              if (onCancel != null)
+                ReplyButton.pill(label: '취소', onPressed: onCancel),
               ValueListenableBuilder(
                 valueListenable: controller,
                 builder: (context, value, _) => ReplyButton.pill(
