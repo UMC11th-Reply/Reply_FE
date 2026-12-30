@@ -607,10 +607,10 @@ void main() {
     expect(find.text('아직 등록한 공지가 없어요'), findsNothing);
     repository.failFetch = false;
     await _tap(tester, find.text('다시 시도'));
-    // 고정과 상태를 가리지 않고 최근에 등록한 3개를 새것부터 보여 준다.
+    // 고정한 공지를 맨 위에 두고, 나머지는 최근에 등록한 순서로 3개까지 채운다.
     double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top(_pinned), lessThan(top(_dayOff)));
     expect(top(_dayOff), lessThan(top(_cookie)));
-    expect(top(_cookie), lessThan(top(_pinned)));
     expect(find.text(_ended), findsNothing);
     expect(find.text('진행 중'), findsNWidgets(3));
     expect(find.text('11월 22일 ~ 12월 2일'), findsOneWidget);
@@ -632,6 +632,29 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('다시 쓰기')),
       isSemantics(label: '다시 쓰기', isButton: true, hasTapAction: true),
     );
+  });
+
+  testWidgets('오래된 고정 공지도 홈의 맨 위에 두고, 모든 답글에 넣는 공지를 표시한다', (tester) async {
+    await repository.save(
+      NoticeBoard(
+        notices: [
+          const StoreNotice(
+            id: 1,
+            content: '오래된 고정',
+            isPinned: true,
+            insertion: NoticeInsertion.everyReply,
+          ),
+          for (var id = 2; id <= 4; id++)
+            _notice(id, start: _today, end: _today),
+        ],
+      ),
+    );
+    await _open(tester, repository, location: '/');
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('오래된 고정'), lessThan(top('공지 4')));
+    expect(top('공지 4'), lessThan(top('공지 3')));
+    expect(find.text('공지 2'), findsNothing, reason: '모두 3개만');
+    expect(find.text('모든 답글에'), findsOneWidget);
   });
 
   testWidgets('끝난 공지만 남으면 홈에서 흐리게 보여 준다', (tester) async {
