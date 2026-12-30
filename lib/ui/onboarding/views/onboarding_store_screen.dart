@@ -9,7 +9,7 @@ import '../../store/view_models/store_profile_view_model.dart';
 import '../../store/views/store_form_scaffold.dart';
 import '../../store/views/store_profile_form.dart';
 
-const _titleBottomGap = 36.0;
+const _titleBottomGap = 28.0;
 
 /// [onFinished]는 저장했거나 건너뛰었을 때 다음 단계로 보낸다.
 class OnboardingStoreScreen extends ConsumerWidget {
@@ -58,6 +58,7 @@ class OnboardingStoreScreen extends ConsumerWidget {
                         onNameChanged: viewModel.changeName,
                         onCategorySelected: viewModel.selectCategory,
                         onAppToggled: viewModel.toggleApp,
+                        sectionGap: ReplySpacing.s24,
                       ),
                     ),
                   ],

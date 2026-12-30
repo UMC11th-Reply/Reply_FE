@@ -10,6 +10,7 @@ import 'package:reply/ui/onboarding/splash_screen.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/notification_settings_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
+import 'package:reply/ui/store/views/store_profile_screen.dart';
 
 void main() {
   testWidgets('마이에서 금지어를 저장하고 다시 열면 변경한 목록이 보인다', (tester) async {
@@ -56,6 +57,12 @@ void main() {
               'assets/ui/my_profile_avatar.png',
     );
     expect(tester.getSize(avatar), const Size.square(72));
+    expect(find.text('메뉴 및 서비스'), findsOneWidget);
+    await tester.tap(avatar);
+    await tester.pumpAndSettle();
+    expect(find.byType(StoreProfileScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
     final editProfile = tester.widget<TextButton>(
       find.widgetWithText(TextButton, '가게 프로필 수정'),
     );

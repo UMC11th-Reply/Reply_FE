@@ -98,6 +98,7 @@ class _NoticeList extends StatefulWidget {
 
 class _NoticeListState extends State<_NoticeList> {
   static const _corner = Radius.circular(18);
+  static const _offOpacity = 0.45;
 
   String? _swipedId;
 
@@ -116,31 +117,44 @@ class _NoticeListState extends State<_NoticeList> {
     await _apply(widget.viewModel.remove(id));
   }
 
+  /// 공지 넣기를 끄면 목록을 흐리게 한다 (884:19348). 흐려도 고칠 수 있다.
+  Widget _dimmed({Key? key, required Widget child}) => Opacity(
+    key: key,
+    opacity: widget.board.isEnabled ? 1 : _offOpacity,
+    child: child,
+  );
+
   Widget _row(List<StoreNotice> notices, int index) {
     final notice = notices[index];
     final isLast = index == notices.length - 1;
-    return ClipRRect(
+    return _dimmed(
       key: ValueKey(notice.id),
-      borderRadius: BorderRadius.vertical(
-        top: index == 0 ? _corner : Radius.zero,
-        bottom: isLast ? _corner : Radius.zero,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          NoticeEditRow(
-            index: index,
-            notice: notice,
-            today: widget.today,
-            isSwiped: _swipedId == notice.id,
-            onTap: () => widget.onOpen('/notices/${notice.id}'),
-            onSwiped: (swiped) =>
-                setState(() => _swipedId = swiped ? notice.id : null),
-            onDelete: () => _delete(notice.id),
-          ),
-          if (!isLast)
-            const Divider(height: 1, thickness: 1, color: ReplyColors.gray100),
-        ],
+      child: ClipRRect(
+        borderRadius: BorderRadius.vertical(
+          top: index == 0 ? _corner : Radius.zero,
+          bottom: isLast ? _corner : Radius.zero,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            NoticeEditRow(
+              index: index,
+              notice: notice,
+              today: widget.today,
+              isSwiped: _swipedId == notice.id,
+              onTap: () => widget.onOpen('/notices/${notice.id}'),
+              onSwiped: (swiped) =>
+                  setState(() => _swipedId = swiped ? notice.id : null),
+              onDelete: () => _delete(notice.id),
+            ),
+            if (!isLast)
+              const Divider(
+                height: 1,
+                thickness: 1,
+                color: ReplyColors.gray100,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -173,41 +187,45 @@ class _NoticeListState extends State<_NoticeList> {
             onChanged: (value) => _apply(widget.viewModel.setEnabled(value)),
           ),
           const SizedBox(height: ReplySpacing.s24),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              ReplySpacing.s4,
-              0,
-              ReplySpacing.s4,
-              ReplySpacing.s10,
-            ),
-            child: Row(
-              spacing: ReplySpacing.s8,
-              children: [
-                Expanded(
-                  child: Text(
-                    '공지 ${notices.length}/$noticeMaxCount',
-                    style: ReplyTextStyles.bodyMBold.copyWith(
-                      color: ReplyColors.black,
-                    ),
-                  ),
-                ),
-                if (modifiedAt != null)
+          _dimmed(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                ReplySpacing.s4,
+                0,
+                ReplySpacing.s4,
+                ReplySpacing.s10,
+              ),
+              child: Row(
+                spacing: ReplySpacing.s8,
+                children: [
                   Expanded(
                     child: Text(
-                      '마지막 수정 ${noticeShortDate(modifiedAt, widget.today)}',
-                      textAlign: TextAlign.end,
-                      style: ReplyTextStyles.caption.copyWith(
-                        color: ReplyColors.gray400,
+                      '공지 ${notices.length}/$noticeMaxCount',
+                      style: ReplyTextStyles.bodyMBold.copyWith(
+                        color: ReplyColors.black,
                       ),
                     ),
                   ),
-              ],
+                  if (modifiedAt != null)
+                    Expanded(
+                      child: Text(
+                        '마지막 수정 ${noticeShortDate(modifiedAt, widget.today)}',
+                        textAlign: TextAlign.end,
+                        style: ReplyTextStyles.caption.copyWith(
+                          color: ReplyColors.gray400,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           if (notices.isEmpty)
-            const NoticeEmptyCard(
-              title: '아직 등록한 공지가 없어요',
-              description: '휴무나 이벤트처럼 답글에 넣을 내용을 적어 두세요',
+            _dimmed(
+              child: const NoticeEmptyCard(
+                title: '아직 등록한 공지가 없어요',
+                description: '휴무나 이벤트처럼 답글에 넣을 내용을 적어 두세요',
+              ),
             ),
         ],
       ),

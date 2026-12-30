@@ -64,11 +64,16 @@ class MyScreen extends ConsumerWidget {
                 child: Column(
                   spacing: ReplySpacing.s12,
                   children: [
-                    Image.asset(
-                      'assets/ui/my_profile_avatar.png',
-                      width: 72,
-                      height: 72,
+                    // 아래 버튼과 같은 동작이라 음성 안내에서는 뺀다.
+                    GestureDetector(
                       excludeFromSemantics: true,
+                      onTap: destinations[MyDestination.storeProfile],
+                      child: Image.asset(
+                        'assets/ui/my_profile_avatar.png',
+                        width: 72,
+                        height: 72,
+                        excludeFromSemantics: true,
+                      ),
                     ),
                     Text(
                       storeName,
@@ -97,7 +102,7 @@ class MyScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             _MyShortcut(
-                              label: '메뉴 및 서비스 등록',
+                              label: '메뉴 및 서비스',
                               asset: 'assets/ui/my_menu.png',
                               iconSize: 40,
                               iconGap: ReplySpacing.s6,

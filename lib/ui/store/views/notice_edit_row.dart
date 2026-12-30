@@ -70,7 +70,16 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
         semanticLabel: isEnded ? '다시 쓰기' : '순서 바꾸기',
       ),
     );
-    if (isEnded) return InkWell(onTap: widget.onTap, child: icon);
+    // 음성 안내에서 아이콘만 골라도 열리게 한다.
+    if (isEnded) {
+      return Semantics(
+        label: '다시 쓰기',
+        button: true,
+        excludeSemantics: true,
+        onTap: widget.onTap,
+        child: icon,
+      );
+    }
     return ReorderableDelayedDragStartListener(
       index: widget.index,
       child: icon,
@@ -92,7 +101,6 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _handle(isEnded),
               Expanded(
                 child: Semantics(
                   button: true,
@@ -105,6 +113,7 @@ class _NoticeEditRowState extends State<NoticeEditRow> {
                         : widget.onTap,
                     child: Row(
                       children: [
+                        Semantics(container: true, child: _handle(isEnded)),
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
