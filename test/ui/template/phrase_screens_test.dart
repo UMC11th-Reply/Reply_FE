@@ -489,6 +489,44 @@ void main() {
       expect(repository.categories.map((item) => item.id), ['c2', 'c3']);
     });
 
+    testWidgets('저장하기 전에 넣거나 지운 문구까지 화면과 같은 개수로 안내한다', (tester) async {
+      final repository = _repository(['하나', '둘']);
+      await _openForm(tester, repository);
+
+      Future<void> expectGuide(int count, String description) async {
+        expect(find.text('문구 $count/10'), findsOneWidget);
+        await _tap(tester, find.text('삭제'));
+        expect(find.text(description), findsOneWidget);
+        await _tap(tester, find.text('취소'));
+      }
+
+      Future<void> removePhrase(String text) async {
+        await _tap(tester, find.text(text));
+        await _tap(tester, find.widgetWithText(ReplyButton, '삭제'));
+      }
+
+      await _tap(tester, find.text('문구 추가'));
+      await tester.enterText(_phraseField, '셋');
+      await tester.pump();
+      await _tap(tester, find.text('추가'));
+      await expectGuide(3, '안에 있는 문구 3개도 함께 지워지고\n되돌릴 수 없어요');
+
+      await removePhrase('하나');
+      await removePhrase('둘');
+      await expectGuide(1, '안에 있는 문구 1개도 함께 지워지고\n되돌릴 수 없어요');
+
+      await removePhrase('셋');
+      await expectGuide(0, '삭제하면 되돌릴 수 없어요');
+
+      // 안내를 보고 취소한 것만으로는 저장된 문구가 바뀌지 않는다.
+      expect(repository.saveCount, 0);
+      expect(repository.categories.first.phrases, hasLength(2));
+      await _tap(tester, find.text('삭제'));
+      await _tap(tester, find.text('삭제하기'));
+      expect(_list, findsOneWidget);
+      expect(repository.categories.map((item) => item.id), ['c2', 'c3']);
+    });
+
     testWidgets('팝업 버튼을 연달아 눌러도 아래 화면까지 닫히지 않는다', (tester) async {
       final repository = _repository(['하나']);
       await _openForm(tester, repository);

@@ -197,13 +197,15 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
   }
 
   Future<void> _delete() async {
-    final saved = ref.read(_provider).saved;
-    if (saved == null || ref.read(_provider).isSaving) return;
+    final state = ref.read(_provider);
+    final saved = state.saved;
+    if (saved == null || state.isSaving) return;
     if (!_viewModel.canDelete) {
       _toast('카테고리는 최소 $phraseCategoryMinCount개 남겨야 해요');
       return;
     }
-    final count = saved.phrases.length;
+    // 저장하지 않은 추가·삭제도 함께 사라지므로 화면에 보이는 문구를 센다.
+    final count = state.phrases.length;
     final confirmed = await _confirm(
       title: "'${saved.name}' 카테고리를\n삭제할까요?",
       description: count == 0
