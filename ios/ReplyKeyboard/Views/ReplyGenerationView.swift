@@ -48,7 +48,7 @@ struct ReplyGenerationView: View {
                                     })
                                 .padding(.horizontal, 14)
                         }
-                        .crispEdges().padding(.bottom, 8)
+                        .crispEdges()
                     } else {
                         CardList {
                             ForEach(replies.indices, id: \.self) { index in

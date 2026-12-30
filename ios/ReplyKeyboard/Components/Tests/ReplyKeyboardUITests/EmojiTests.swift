@@ -124,11 +124,11 @@ final class EmojiTests: XCTestCase {
   func testPanelTouches() {
     let layout = KeyLayout(page: .emoji, shifted: false, screen: .init(width: 390))
     XCTAssertNil(layout.key(at: CGPoint(x: 100, y: 100)))
-    XCTAssertNil(layout.key(at: CGPoint(x: 100, y: 193)))
-    XCTAssertEqual(layout.key(at: CGPoint(x: 10, y: 195)), .korean)
-    XCTAssertEqual(layout.key(at: CGPoint(x: 379, y: 231)), .delete)
+    XCTAssertNil(layout.key(at: CGPoint(x: 100, y: 178)))
+    XCTAssertEqual(layout.key(at: CGPoint(x: 10, y: 180)), .korean)
+    XCTAssertEqual(layout.key(at: CGPoint(x: 379, y: 216)), .delete)
     for item in layout.rows[0] {
-      XCTAssertEqual(layout.key(at: CGPoint(x: item.frame.midX, y: 212)), item.id)
+      XCTAssertEqual(layout.key(at: CGPoint(x: item.frame.midX, y: 197)), item.id)
     }
     // 가로 방향에서는 아랫줄 양옆의 빈 곳을 눌러도 한글로 나가거나 지우지 않습니다.
     let wide = KeyLayout(
@@ -146,7 +146,7 @@ final class EmojiTests: XCTestCase {
   /// 메인 화면 크기의 자판에서 이모지 패널을 엽니다. 컨트롤러처럼 [한글]을 누르면 자판으로 돌아갑니다.
   @MainActor
   private final class Panel {
-    let view = KeyboardKeysView(frame: CGRect(x: 0, y: 0, width: 390, height: 274))
+    let view = KeyboardKeysView(frame: CGRect(x: 0, y: 0, width: 390, height: 259))
     var sent: [KeyboardKey] = []
 
     init() {
@@ -191,7 +191,7 @@ final class EmojiTests: XCTestCase {
     let height = panel.view.keysHeight
     wait(0.06)  // 크기가 막 바뀐 동안에는 자판이 터치를 대신 받습니다.
     let grid = try XCTUnwrap(panel.view.emojiGrid)
-    XCTAssertEqual(grid.frame, CGRect(x: 0, y: 46, width: 390, height: 190))
+    XCTAssertEqual(grid.frame, CGRect(x: 0, y: 46, width: 390, height: 175))
     XCTAssertEqual(
       panel.view.hitTest(CGPoint(x: 30, y: 80), with: nil)?.isDescendant(of: grid), true)
 
