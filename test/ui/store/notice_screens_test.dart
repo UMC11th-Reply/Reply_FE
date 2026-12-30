@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -470,6 +472,29 @@ void main() {
     expect(find.text('아직 등록한 공지가 없어요'), findsOneWidget);
     await _tap(tester, find.text('+ 공지 추가하기'));
     expect(find.text('공지 추가'), findsOneWidget);
+  });
+
+  testWidgets('밀어서 삭제한 뒤 새로 등록한 공지는 닫힌 채로 보인다', (tester) async {
+    await _open(tester, repository);
+    final notices = (await repository.fetch()).notices;
+    final last = notices.reduce((a, b) => a.id > b.id ? a : b);
+    await tester.ensureVisible(find.text(last.content));
+    await tester.fling(find.text(last.content), const Offset(-200, 0), 800);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('삭제'));
+    await _tap(tester, find.text('삭제하기'));
+
+    unawaited(_router.push('/notices/new', extra: '새 공지'));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('맨 위에 고정하기'));
+    await _tap(tester, find.text('등록하기'));
+    expect(_contents(tester), contains('새 공지'));
+    expect(
+      tester
+          .widgetList<NoticeEditRow>(find.byType(NoticeEditRow))
+          .any((row) => row.isSwiped),
+      isFalse,
+    );
   });
 
   testWidgets('천천히 밀면 절반을 넘겼을 때만 삭제가 남고, 되돌리면 사라진다', (tester) async {

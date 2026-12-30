@@ -299,6 +299,29 @@ void main() {
     expect(controller.text, '010-1234-5678');
   });
 
+  testWidgets('지역 번호가 02로 바뀌어도 연락처의 끝 숫자가 밀려나지 않는다', (tester) async {
+    await _open(tester, const RewardPolicyScreen(), repository);
+    final field = find.byType(TextField).last;
+    await tester.enterText(field, '03112345678');
+    final controller = tester.widget<TextField>(field).controller!;
+    Future<void> edit(String text, int cursor) async {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: cursor),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await edit('0231-1234-5678', 2);
+    expect(controller.text, '031-1234-5678');
+
+    // 지우는 것은 막지 않는다.
+    await edit('01-1234-5678', 1);
+    expect(controller.text, '011-234-5678');
+  });
+
   testWidgets('하이픈 없이 저장된 연락처도 끝 숫자가 밀려나지 않는다', (tester) async {
     await repository.saveRewardPolicy(
       const RewardPolicy(contact: '01012345678'),
