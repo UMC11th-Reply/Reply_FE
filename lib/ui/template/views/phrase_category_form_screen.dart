@@ -17,6 +17,7 @@ import '../../store/views/store_form_scaffold.dart';
 import '../view_models/phrase_categories_view_model.dart';
 import '../view_models/phrase_category_form_view_model.dart';
 import 'phrase_card.dart';
+import 'phrase_list_row.dart';
 
 /// 카테고리 추가(28:9904)와 수정(28:9698). categoryId가 없으면 새 카테고리를 만든다.
 class PhraseCategoryFormScreen extends ConsumerWidget {
@@ -70,6 +71,9 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
   final _editorKey = GlobalKey();
 
   _PhraseEditor? _editor;
+
+  /// 왼쪽으로 밀어 [삭제]가 나와 있는 문구. 한 번에 하나만 연다.
+  String? _swipedId;
   Timer? _closing;
   double? _viewportHeight;
 
@@ -81,7 +85,7 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
     null => false,
   };
 
-  /// 문구 입력칸의 버튼을 두 번 누르면 그 자리로 올라온 줄이나 [저장]이 눌리므로 잠시 막는다.
+  /// 입력칸의 버튼이나 밀어서 나온 [삭제]를 두 번 누르면 그 자리로 온 줄이나 [저장]이 눌리므로 잠시 막는다.
   bool get _isClosing => _closing?.isActive ?? false;
 
   @override
@@ -104,6 +108,7 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
 
   void _openEditor([Phrase? phrase]) {
     if (_isClosing) return;
+    _swipe(null);
     // 적던 내용을 잃지 않도록 먼저 넣거나 취소하게 한다.
     if (_hasPendingPhrase) return _focusEditor();
     final text = phrase?.text ?? '';
@@ -153,9 +158,11 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
     }
   }
 
+  void _blockDoubleTap() => _closing = Timer(kDoubleTapTimeout, () {});
+
   void _closeEditor() {
     _phraseFocus.unfocus();
-    _closing = Timer(kDoubleTapTimeout, () {});
+    _blockDoubleTap();
     setState(() => _editor = null);
     _phrase.clear();
   }
@@ -173,6 +180,15 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
   void _removePhrase() {
     final id = _editor?.phraseId;
     if (id != null && _viewModel.removePhrase(id)) _closeEditor();
+  }
+
+  void _swipe(String? phraseId) => setState(() => _swipedId = phraseId);
+
+  /// 밀어서 지운다. 입력칸에서 지울 때처럼 카테고리를 저장해야 반영된다.
+  void _removeSwiped(String phraseId) {
+    if (!_viewModel.removePhrase(phraseId)) return;
+    _blockDoubleTap();
+    _swipe(null);
   }
 
   Future<void> _save() async {
@@ -332,6 +348,7 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
           ),
           sliver: PhraseCard(
             itemCount: phrases.length,
+            onReorderStart: (_) => _swipe(null),
             onReorder: _viewModel.movePhrase,
             itemBuilder: (_, index) {
               final phrase = phrases[index];
@@ -340,10 +357,13 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
                 showDivider: true,
                 child: editor?.phraseId == phrase.id
                     ? _phraseEditor()
-                    : _PhraseListRow(
+                    : PhraseListRow(
                         index: index,
                         text: phrase.text,
+                        isSwiped: _swipedId == phrase.id,
                         onTap: () => _openEditor(phrase),
+                        onSwiped: (swiped) => _swipe(swiped ? phrase.id : null),
+                        onDelete: () => _removeSwiped(phrase.id),
                       ),
               );
             },
@@ -433,54 +453,6 @@ class _DeleteButton extends StatelessWidget {
       textStyle: ReplyTextStyles.bodyMMedium,
     ),
     child: const Text('삭제'),
-  );
-}
-
-class _PhraseListRow extends StatelessWidget {
-  const _PhraseListRow({
-    required this.index,
-    required this.text,
-    required this.onTap,
-  });
-
-  final int index;
-  final String text;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Semantics(
-          button: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                ReplySpacing.s20,
-                ReplySpacing.s14,
-                0,
-                ReplySpacing.s14,
-              ),
-              child: Text(
-                text,
-                style: ReplyTextStyles.bodyM.copyWith(color: ReplyColors.black),
-              ),
-            ),
-          ),
-        ),
-      ),
-      PhraseDragHandle(
-        index: index,
-        padding: const EdgeInsets.fromLTRB(
-          ReplySpacing.s12,
-          ReplySpacing.s14,
-          ReplySpacing.s16,
-          ReplySpacing.s14,
-        ),
-      ),
-    ],
   );
 }
 

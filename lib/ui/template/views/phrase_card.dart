@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/reply_tokens.dart';
@@ -9,6 +10,7 @@ class PhraseCard extends StatelessWidget {
     required this.itemCount,
     required this.itemBuilder,
     required this.onReorder,
+    this.onReorderStart,
     this.footer,
   });
 
@@ -17,6 +19,7 @@ class PhraseCard extends StatelessWidget {
 
   /// newIndex는 옮길 항목을 뺀 목록에서의 위치다.
   final ReorderCallback onReorder;
+  final ValueChanged<int>? onReorderStart;
 
   /// 순서를 바꿀 수 없는 마지막 줄.
   final Widget? footer;
@@ -32,6 +35,7 @@ class PhraseCard extends StatelessWidget {
         SliverReorderableList(
           itemCount: itemCount,
           itemBuilder: itemBuilder,
+          onReorderStart: onReorderStart,
           onReorderItem: onReorder,
           // 끄는 줄은 카드 밖에 그려지므로 그림자 없이 카드의 배경과 모서리만 입힌다.
           proxyDecorator: (child, _, _) => Material(
@@ -76,16 +80,19 @@ class PhraseDragHandle extends StatelessWidget {
     super.key,
     required this.index,
     required this.padding,
+    this.enabled = true,
   });
 
   static const _extent = 24.0;
 
   final int index;
   final EdgeInsets padding;
+  final bool enabled;
 
   @override
-  Widget build(BuildContext context) => ReorderableDragStartListener(
+  Widget build(BuildContext context) => _VerticalDragStartListener(
     index: index,
+    enabled: enabled,
     child: ColoredBox(
       color: Colors.transparent,
       child: Padding(
@@ -99,4 +106,17 @@ class PhraseDragHandle extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// 위아래로 끌 때만 순서를 바꾼다. 옆으로 밀면 줄을 미는 동작에 양보한다.
+class _VerticalDragStartListener extends ReorderableDragStartListener {
+  const _VerticalDragStartListener({
+    required super.index,
+    required super.enabled,
+    required super.child,
+  });
+
+  @override
+  MultiDragGestureRecognizer createRecognizer() =>
+      VerticalMultiDragGestureRecognizer(debugOwner: this);
 }

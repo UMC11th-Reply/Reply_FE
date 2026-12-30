@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/domain/models/phrase_category.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
@@ -8,6 +9,7 @@ import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_inputs.dart';
 import 'package:reply/ui/template/views/phrase_category_form_screen.dart';
 import 'package:reply/ui/template/views/phrase_category_list_screen.dart';
+import 'package:reply/ui/template/views/phrase_list_row.dart';
 
 import '../core/widget_support.dart';
 import 'phrase_test_support.dart';
@@ -59,6 +61,21 @@ Future<void> _drag(WidgetTester tester, Finder handle, double dy) async {
   await tester.pump(const Duration(milliseconds: 300));
   await gesture.up();
   await settle(tester);
+}
+
+/// 문구를 밀었을 때 나오는 [삭제]. 오른쪽 위의 카테고리 [삭제]는 뺀다.
+final _swipedDelete = find.descendant(
+  of: find.byType(PhraseListRow),
+  matching: find.text('삭제'),
+);
+
+Future<void> _swipe(
+  WidgetTester tester,
+  String text, {
+  double dx = -200,
+}) async {
+  await tester.fling(find.text(text), Offset(dx, 0), 800);
+  await tester.pumpAndSettle();
 }
 
 /// 위에서 아래로 놓인 순서대로 글을 읽는다.
@@ -468,6 +485,241 @@ void main() {
         Phrase(id: 'p1', text: '하나 수정'),
         Phrase(id: 'p2', text: '둘'),
       ]);
+    });
+  });
+
+  group('문구 밀어서 삭제', () {
+    testWidgets('왼쪽으로 밀면 줄이 밀리며 삭제가 나오고 오른쪽으로 밀면 돌아온다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘']));
+      final closed = tester.getRect(find.text('하나'));
+      final row = tester.getRect(find.byType(PhraseListRow).first);
+
+      await _swipe(tester, '하나');
+      expect(_swipedDelete, findsOneWidget);
+      expect(
+        tester.getRect(
+          find.ancestor(of: _swipedDelete, matching: find.byType(TextButton)),
+        ),
+        Rect.fromLTRB(row.right - 72, row.top, row.right, row.bottom),
+      );
+      expect(
+        tester.getRect(find.text('하나')),
+        closed.shift(const Offset(-72, 0)),
+      );
+
+      await _swipe(tester, '하나', dx: 200);
+      expect(_swipedDelete, findsNothing);
+      expect(tester.getRect(find.text('하나')), closed);
+    });
+
+    testWidgets('천천히 밀면 절반을 넘겼을 때만 삭제가 남는다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘']));
+      Future<void> slide(double dx) async {
+        await tester.timedDrag(
+          find.text('하나'),
+          Offset(dx, 0),
+          const Duration(seconds: 2),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await slide(-40);
+      expect(_swipedDelete, findsNothing);
+      await slide(-100);
+      expect(_swipedDelete, findsOneWidget);
+      await slide(100);
+      expect(_swipedDelete, findsNothing);
+    });
+
+    testWidgets('다른 문구를 밀면 앞서 나온 삭제가 닫힌다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘']));
+      await _swipe(tester, '하나');
+      await _swipe(tester, '둘');
+      expect(_swipedDelete, findsOneWidget);
+      expect(
+        tester.getCenter(_swipedDelete).dy,
+        closeTo(tester.getCenter(find.text('둘')).dy, 1),
+      );
+    });
+
+    testWidgets('삭제가 나온 줄은 누르면 닫히기만 하고, 닫힌 뒤에 누르면 고친다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘']));
+      for (final target in [find.text('하나'), _handles.first]) {
+        await _swipe(tester, '하나');
+        await _tap(tester, target);
+        expect(_swipedDelete, findsNothing);
+        expect(find.byType(ReplyPhraseRow), findsNothing);
+      }
+      await _tap(tester, find.text('하나'));
+      expect(find.byType(ReplyPhraseRow), findsOneWidget);
+    });
+
+    testWidgets('문구 추가나 다른 문구 수정을 열면 닫힌다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘']));
+      for (final target in ['문구 추가', '둘']) {
+        await _swipe(tester, '하나');
+        await _tap(tester, find.text(target));
+        expect(_swipedDelete, findsNothing);
+        expect(find.byType(ReplyPhraseRow), findsOneWidget);
+        await _tap(tester, find.text('취소'));
+      }
+    });
+
+    testWidgets('바로 지우고, 저장해야 저장소에 반영한다', (tester) async {
+      final repository = _repository(['하나', '둘', '셋']);
+      await _openForm(tester, repository);
+      await _swipe(tester, '둘');
+      await _tap(tester, _swipedDelete);
+      expect(find.byType(ReplyDialog), findsNothing);
+      expect(find.text('둘'), findsNothing);
+      expect(find.text('문구 2/10'), findsOneWidget);
+      expect(_swipedDelete, findsNothing);
+      expect(repository.saveCount, 0);
+
+      await _tap(tester, _saveButton);
+      expect(_list, findsOneWidget);
+      expect(repository.categories.first.phrases.map((phrase) => phrase.text), [
+        '하나',
+        '셋',
+      ]);
+    });
+
+    testWidgets('지우고 저장하지 않으면 나가기 전에 확인하고, 나가면 되돌린다', (tester) async {
+      final repository = _repository(['하나', '둘']);
+      await _openForm(tester, repository);
+      await _swipe(tester, '하나');
+      await _tap(tester, _swipedDelete);
+      await _tap(tester, find.byTooltip('뒤로가기'));
+      expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
+      await _tap(tester, find.text('계속 수정하기'));
+      expect(find.text('하나'), findsNothing);
+      await _tap(tester, find.byTooltip('뒤로가기'));
+      await _tap(tester, find.text('나가기'));
+      expect(repository.saveCount, 0);
+      await _tap(tester, find.text('칭찬'));
+      expect(find.text('하나'), findsOneWidget);
+    });
+
+    testWidgets('밀기만 하고 지우지 않으면 확인 없이 나간다', (tester) async {
+      await _openForm(tester, _repository(['하나']));
+      await _swipe(tester, '하나');
+      await _tap(tester, find.byTooltip('뒤로가기'));
+      expect(_list, findsOneWidget);
+    });
+
+    testWidgets('삭제를 두 번 눌러도 그 자리로 올라온 줄이 열리지 않는다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘']));
+      for (final remaining in [1, 0]) {
+        await _swipe(tester, remaining == 1 ? '하나' : '둘');
+        final position = tester.getCenter(_swipedDelete);
+        await tester.tapAt(position);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tapAt(position);
+        await settle(tester);
+        expect(find.text('문구 $remaining/10'), findsOneWidget);
+        expect(find.byType(ReplyPhraseRow), findsNothing);
+      }
+    });
+
+    testWidgets('다른 문구를 고치는 중에 지워도 적던 내용이 남는다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘']));
+      await _tap(tester, find.text('둘'));
+      await tester.enterText(_phraseField, '둘 고침');
+      await tester.pump();
+      await _swipe(tester, '하나');
+      await _tap(tester, _swipedDelete);
+      expect(find.text('문구 1/10'), findsOneWidget);
+      expect(tester.widget<TextField>(_phraseField).controller!.text, '둘 고침');
+    });
+
+    testWidgets('10개일 때 밀어서 지우면 다시 추가할 수 있다', (tester) async {
+      await _openForm(
+        tester,
+        _repository([for (var i = 1; i <= 10; i++) '문구$i번']),
+      );
+      await _swipe(tester, '문구1번');
+      await _tap(tester, _swipedDelete);
+      await _revealAddRow(tester);
+      await _tap(tester, find.text('문구 추가'));
+      expect(find.byType(ReplyPhraseRow), findsOneWidget);
+    });
+
+    testWidgets('저장하는 동안에는 밀거나 지울 수 없다', (tester) async {
+      final gate = Completer<void>();
+      final repository = _repository(['하나', '둘'])..saveGate = gate.future;
+      await _openForm(tester, repository);
+      await _swipe(tester, '하나');
+      await tester.tap(_saveButton);
+      await tester.pump();
+      await tester.tap(_swipedDelete, warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('문구 2/10'), findsOneWidget);
+      gate.complete();
+      await settle(tester);
+      expect(repository.categories.first.phrases, hasLength(2));
+    });
+
+    testWidgets('손잡이에서도 옆으로 밀면 삭제가, 위아래로 끌면 순서가 바뀐다', (tester) async {
+      const texts = ['하나', '둘', '셋'];
+      await _openForm(tester, _repository(texts));
+      // 손가락이 조금 비스듬히 움직여도 더 많이 움직인 쪽을 따른다.
+      await tester.timedDrag(
+        _handles.first,
+        const Offset(-100, 15),
+        const Duration(milliseconds: 500),
+      );
+      await tester.pumpAndSettle();
+      expect(_swipedDelete, findsOneWidget);
+      expect(_orderOf(tester, texts), texts);
+
+      await _drag(tester, _handles.at(1), 60);
+      expect(_swipedDelete, findsNothing);
+      expect(_orderOf(tester, texts), ['하나', '셋', '둘']);
+    });
+
+    testWidgets('문구 위에서 위아래로 밀면 목록만 움직인다', (tester) async {
+      await _openForm(
+        tester,
+        _repository([for (var i = 1; i <= 10; i++) '문구$i번']),
+        size: const Size(320, 568),
+      );
+      final before = tester.getTopLeft(find.text('문구2번'));
+      await tester.timedDrag(
+        find.text('문구2번'),
+        const Offset(15, -100),
+        const Duration(milliseconds: 500),
+      );
+      await tester.pumpAndSettle();
+      final after = tester.getTopLeft(find.text('문구2번'));
+      expect(after.dy, lessThan(before.dy));
+      expect(after.dx, before.dx);
+      expect(_swipedDelete, findsNothing);
+      expect(find.byType(ReplyPhraseRow), findsNothing);
+    });
+
+    testWidgets('음성 안내에서 한 문구로 순서를 옮기고, 열어서 지울 수 있다', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _openForm(tester, _repository(['하나', '둘', '셋']));
+      expect(
+        tester.getSemantics(find.text('둘')),
+        isSemantics(
+          label: '둘',
+          isButton: true,
+          hasTapAction: true,
+          customActions: const [
+            CustomSemanticsAction(label: 'Move to the start'),
+            CustomSemanticsAction(label: 'Move up'),
+            CustomSemanticsAction(label: 'Move down'),
+            CustomSemanticsAction(label: 'Move to the end'),
+          ],
+        ),
+      );
+      tester.semantics.tap(find.semantics.byLabel('둘'));
+      await settle(tester);
+      await _tap(tester, find.widgetWithText(ReplyButton, '삭제'));
+      expect(find.text('둘'), findsNothing);
+      expect(find.text('문구 2/10'), findsOneWidget);
+      handle.dispose();
     });
   });
 
