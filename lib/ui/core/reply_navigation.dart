@@ -4,9 +4,17 @@ import 'reply_icon.dart';
 import 'reply_tokens.dart';
 
 class ReplyTopBar extends StatelessWidget {
-  const ReplyTopBar({super.key, required this.title, required this.onBack});
+  const ReplyTopBar({
+    super.key,
+    required this.title,
+    required this.onBack,
+    this.trailing,
+  });
   final String title;
   final VoidCallback onBack;
+
+  /// 오른쪽 버튼. 제목이 가운데에 오도록 뒤로가기와 같은 너비(44)로 만든다.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -14,7 +22,7 @@ class ReplyTopBar extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: ReplySpacing.s10),
     child: Row(
       children: [
-        _BarButton(ReplyGlyph.back, '뒤로가기', onBack),
+        ReplyBarButton(ReplyGlyph.back, '뒤로가기', onBack),
         Expanded(
           child: Text(
             title,
@@ -24,17 +32,18 @@ class ReplyTopBar extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 44),
+        trailing ?? const SizedBox(width: 44),
       ],
     ),
   );
 }
 
-class _BarButton extends StatelessWidget {
-  const _BarButton(
+class ReplyBarButton extends StatelessWidget {
+  const ReplyBarButton(
     this.icon,
     this.label,
     this.onPressed, {
+    super.key,
     this.filled = false,
   });
   final ReplyGlyph icon;
@@ -102,7 +111,7 @@ class ReplyAppBar extends StatelessWidget {
                 ),
               ),
             ),
-            _BarButton(ReplyGlyph.settings, '설정', onSettings!),
+            ReplyBarButton(ReplyGlyph.settings, '설정', onSettings!),
           ],
         ),
       );
@@ -119,11 +128,16 @@ class ReplyAppBar extends StatelessWidget {
             semanticLabel: 'Reply',
           ),
           const Spacer(),
-          _BarButton(ReplyGlyph.ticket, '크레딧', onTicket!, filled: true),
+          ReplyBarButton(ReplyGlyph.ticket, '크레딧', onTicket!, filled: true),
           Stack(
             clipBehavior: Clip.none,
             children: [
-              _BarButton(ReplyGlyph.bell, '알림', onNotification!, filled: true),
+              ReplyBarButton(
+                ReplyGlyph.bell,
+                '알림',
+                onNotification!,
+                filled: true,
+              ),
               if (notificationBadge != null)
                 Positioned(
                   top: ReplySpacing.s2,

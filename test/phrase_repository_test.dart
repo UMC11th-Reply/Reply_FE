@@ -1,0 +1,158 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:reply/data/repositories/phrase_repository.dart';
+import 'package:reply/data/services/phrase_store.dart';
+import 'package:reply/domain/models/phrase_category.dart';
+// 테스트용 메모리 저장소만 쓰므로 직접 의존성으로 추가하지 않는다.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+void main() {
+  setUp(
+    () => SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty(),
+  );
+  tearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+
+  // 앱을 다시 켠 것처럼 매번 새로 만든다.
+  PhraseRepository open() => LocalPhraseRepository(PhraseStore());
+
+  void expectSame(List<PhraseCategory> actual, List<PhraseCategory> expected) {
+    expect(actual.map((item) => item.id), expected.map((item) => item.id));
+    expect(actual.map((item) => item.name), expected.map((item) => item.name));
+    expect(
+      actual.map((item) => item.phrases),
+      expected.map((item) => item.phrases),
+    );
+  }
+
+  test('처음 실행하면 예시 카테고리 4개를 저장하지 않고 보여 준다', () async {
+    final categories = await open().fetch();
+    expect(categories.map((item) => item.name), ['칭찬', '불만', '요구', '재주문 감사']);
+    expect(categories.map((item) => item.phrases.length), [5, 2, 1, 1]);
+    expect(categories.every((item) => item.isValid), isTrue);
+    expect(await PhraseStore().read(), isNull);
+  });
+
+  test('저장한 카테고리와 문구를 순서까지 다시 읽는다', () async {
+    const categories = [
+      PhraseCategory(
+        id: 'b',
+        name: '감사 🙏',
+        phrases: [
+          Phrase(id: '2', text: '같은 문구'),
+          Phrase(id: '1', text: '같은 문구'),
+          Phrase(id: '3', text: '여러 줄\n"따옴표" 👨‍👩‍👧'),
+        ],
+      ),
+      PhraseCategory(id: 'a', name: '빈 카테고리'),
+    ];
+    await open().save(categories);
+    expectSame(await open().fetch(), categories);
+  });
+
+  test('버전과 함께 키보드도 읽을 수 있는 JSON으로 저장한다', () async {
+    await open().save(const [
+      PhraseCategory(
+        id: 'a',
+        name: '칭찬',
+        phrases: [Phrase(id: '1', text: '감사합니다')],
+      ),
+    ]);
+    expect(jsonDecode((await PhraseStore().read())!), {
+      'version': 1,
+      'categories': [
+        {
+          'id': 'a',
+          'name': '칭찬',
+          'phrases': [
+            {'id': '1', 'text': '감사합니다'},
+          ],
+        },
+      ],
+    });
+  });
+
+  test('예시를 줄여 저장하면 다시 실행해도 예시로 돌아가지 않는다', () async {
+    await open().save([defaultPhraseCategories.last]);
+    expectSame(await open().fetch(), [defaultPhraseCategories.last]);
+  });
+
+  for (final (name, saved) in [
+    ('JSON이 아닌 값', '{깨진 값'),
+    ('빈 문자열', ''),
+    ('다른 모양', '[1, 2]'),
+    ('모르는 버전', '{"version": 99, "categories": []}'),
+    ('카테고리가 없는 값', '{"version": 1, "categories": []}'),
+    ('읽을 수 있는 카테고리가 없는 값', '{"version": 1, "categories": [null, {"name": 3}]}'),
+  ]) {
+    test('손상된 데이터면 예시를 보여 준다: $name', () async {
+      await PhraseStore().write(saved);
+      expectSame(await open().fetch(), defaultPhraseCategories);
+    });
+  }
+
+  test('일부만 손상됐으면 읽을 수 있는 항목을 살린다', () async {
+    await PhraseStore().write(
+      jsonEncode({
+        'version': 1,
+        'categories': [
+          {'id': 'a', 'name': '  ', 'phrases': <Object>[]},
+          {
+            'id': 'b',
+            'name': '정상',
+            'phrases': [
+              {'id': '1', 'text': '남는 문구'},
+              {'id': '2', 'text': 7},
+              '문자열',
+            ],
+          },
+        ],
+      }),
+    );
+    final category = (await open().fetch()).single;
+    expect(category.name, '정상');
+    expect(category.phrases, const [Phrase(id: '1', text: '남는 문구')]);
+  });
+
+  test('ID가 없거나 겹치면 새 ID를 만들어 항목을 모두 살린다', () async {
+    await PhraseStore().write(
+      jsonEncode({
+        'version': 1,
+        'categories': [
+          for (final id in ['same', 'same', null])
+            {
+              'id': id,
+              'name': '이름',
+              'phrases': [
+                {'id': 'p', 'text': '문구'},
+                {'text': '문구'},
+              ],
+            },
+        ],
+      }),
+    );
+    final categories = await open().fetch();
+    expect(categories, hasLength(3));
+    final ids = [
+      for (final category in categories) ...[
+        category.id,
+        ...category.phrases.map((phrase) => phrase.id),
+      ],
+    ];
+    expect(ids, hasLength(9));
+    expect(ids.toSet(), hasLength(9));
+  });
+
+  test('글자 수는 사람이 세는 단위로 센다', () {
+    const family = '👨‍👩‍👧';
+    expect(PhraseCategory.isValidName(family * 10), isTrue);
+    expect(PhraseCategory.isValidName(family * 11), isFalse);
+    expect(Phrase.isValidText('가' * 100), isTrue);
+    expect(Phrase.isValidText('가' * 101), isFalse);
+    expect(Phrase.isValidText(' \n '), isFalse);
+  });
+}

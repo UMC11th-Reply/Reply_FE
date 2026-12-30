@@ -10,7 +10,8 @@ enum ReplyGlyph {
   search(20),
   ticket(30),
   bell(30),
-  settings(22);
+  settings(22),
+  plus(24);
 
   const ReplyGlyph(this.size);
   final double size;

@@ -20,12 +20,14 @@ class NoticeScaffold extends StatelessWidget {
     super.key,
     required this.title,
     required this.onBack,
+    this.trailing,
     required this.body,
     this.bottom,
   });
 
   final String title;
   final VoidCallback onBack;
+  final Widget? trailing;
   final Widget body;
   final Widget? bottom;
 
@@ -38,7 +40,7 @@ class NoticeScaffold extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            ReplyTopBar(title: title, onBack: onBack),
+            ReplyTopBar(title: title, onBack: onBack, trailing: trailing),
             Expanded(child: body),
             if (bottom case final bottom?)
               Padding(
