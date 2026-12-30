@@ -6,7 +6,6 @@ struct PoliteConversionView: View {
     let showsGlobe: Bool
     let onBack: () -> Void
     let onRefresh: () -> Void
-    let onReady: (String) -> Void
     let onApply: () -> Void
     let configureGlobe: (UIButton) -> Void
     let onHeight: (CGFloat) -> Void
@@ -18,15 +17,6 @@ struct PoliteConversionView: View {
                 switch flow.phase {
                 case .loading:
                     ConversionStatus(.loading)
-                        .task {
-                            do {
-                                let result = try await flow.mockResult()
-                                try Task.checkCancellation()
-                                onReady(result)
-                            } catch {
-                                if !Task.isCancelled { onBack() }
-                            }
-                        }
                 case .result(let text):
                     if flow.longResult != nil {
                         ConversionStatus(.complete)

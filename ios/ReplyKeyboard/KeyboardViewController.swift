@@ -1,3 +1,4 @@
+import Network
 import ReplyKeyboardUI
 import SwiftUI
 import UIKit
@@ -40,6 +41,14 @@ final class KeyboardViewController: UIInputViewController {
     private static var expiry: Timer?
     private var visible = false
     private var activeDocument: UUID?
+    private var ai = KeyboardAIRequest()
+    private var pendingRequest: Task<Void, Never>?
+    private var pathMonitor: NWPathMonitor?
+    private var online = true
+
+    private var unavailableReason: String? {
+        ai.unavailableReason(hasAccess: hasFullAccess, online: online)
+    }
 
     private var showsDraft: Bool {
         switch screen {
@@ -95,6 +104,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private var draftRead: DraftRead?
     private var readTimer: Timer?
+    private lazy var cursorMover = CursorMover(
+        proxy: { [unowned self] in textDocumentProxy }, document: { [unowned self] in currentDocument }
+    )
     private var settleTimer: Timer?
     private lazy var cursorReturn = CursorReturn(
         proxy: { [unowned self] in textDocumentProxy }, document: { [unowned self] in currentDocument },
@@ -138,7 +150,10 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        observeNetwork()
         visible = true
+        // 진동은 클릭음처럼 전체 접근을 허용해야 납니다.
+        keys.allowsHaptics = hasFullAccess
         restoreDraft()
     }
 
@@ -205,9 +220,12 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        cursorMover.reset()
         cancelDraftRead()
         conversion.reset()
         visible = false
+        stopObservingNetwork()
+        cancelRequest()
         scheduleDraftExpiry()
         finishComposition()
         keys.cancelPresses()
@@ -231,6 +249,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         // 커서가 돌아오며 온 알림으로, 기다리는 입력의 음절을 끊지 않습니다.
         if cursorReturn.isActive { return }
+        cursorMover.textDidChange()
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
@@ -246,6 +265,9 @@ final class KeyboardViewController: UIInputViewController {
         keys.onClick = { [weak self] in
             if self?.hasFullAccess == true { UIDevice.current.playInputClick() }
         }
+        keys.onCursorStart = { [weak self] point in self?.startMovingCursor(at: point) ?? false }
+        keys.onCursorMove = { [weak self] point, time in self?.cursorMover.move(to: point, at: time) }
+        keys.onCursorCancel = { [weak self] in self?.cursorMover.stop() }
         configureGlobe(keys.globe)
         // 누른 글자를 크게 보여 주는 말풍선이 툴바 위에 그려지도록 툴바보다 나중에 추가합니다.
         keys.frame = view.bounds
@@ -290,13 +312,19 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func show(_ screen: Screen) {
+        cancelRequest()
         if !screen.showsKeys { keys.cancelPresses() }
+        // 커서 이동이 반영되기를 기다리던 정중 변환이 새 화면 위에 뒤늦게 나타나지 않게 합니다.
+        keys.stopMovingCursor()
         cancelDraftRead()
         noticeCardExtraHeight = 0
         self.screen = screen
         rememberDraft()
         updateHeight()
         renderToolbar()
+        if case .generation(let flow) = screen, case .preparing = flow.phase {
+            startRequest(in: flow.document)
+        }
     }
 
     private func renderToolbar() {
@@ -309,11 +337,6 @@ final class KeyboardViewController: UIInputViewController {
                     showsGlobe: needsInputModeSwitchKey,
                     onBack: { [weak self] in self?.returnToMain() },
                     onRefresh: { [weak self] in self?.refreshConversion() },
-                    onReady: { [weak self] result in
-                        guard let self, self.conversion.phase == .loading else { return }
-                        self.conversion.finish(result)
-                        self.renderToolbar()
-                    },
                     onApply: { [weak self] in self?.insertConversion() },
                     configureGlobe: { [weak self] in self?.configureGlobe($0) },
                     onHeight: { [weak self] value in
@@ -321,7 +344,7 @@ final class KeyboardViewController: UIInputViewController {
                         self.conversionHeight = value
                         self.updateHeight()
                     }
-                ).ignoresSafeArea()
+                ).ignoresSafeArea().overlay(alignment: .bottom) { NoticeToast(notice) }
             )
             updateHeight()
             return
@@ -334,6 +357,7 @@ final class KeyboardViewController: UIInputViewController {
                     onGenerate: { [weak self] in self?.show(.review) },
                     onPhrases: { [weak self] in self?.openPhrases() },
                     onConvert: { [weak self] in self?.startConversion() },
+                    conversionUnavailable: unavailableReason,
                     onNotice: { [weak self] in self?.showNotice($0) }
                 ).ignoresSafeArea()
             )
@@ -370,11 +394,6 @@ final class KeyboardViewController: UIInputViewController {
                         current.generate(tone)
                         self.show(.generation(current))
                     },
-                    onReady: { [weak self] tone in
-                        guard let self, case .generation(var current) = self.screen else { return }
-                        current.finish(tone)
-                        self.show(.generation(current))
-                    },
                     onInsert: { [weak self] in self?.insertCandidate($0) },
                     onEdit: { [weak self] action in
                         guard let self, case .generation(var current) = self.screen,
@@ -391,13 +410,7 @@ final class KeyboardViewController: UIInputViewController {
                         self.updateHeight()
                     }
                 ).ignoresSafeArea()
-                .overlay(alignment: .bottom) {
-                    if let notice {
-                        Text(notice).font(.subheadline).padding(10)
-                            .foregroundColor(.white).background(Color.black.opacity(0.9))
-                            .cornerRadius(12).allowsHitTesting(false)
-                    }
-                }
+                .overlay(alignment: .bottom) { NoticeToast(notice) }
             )
         }
     }
@@ -411,8 +424,9 @@ final class KeyboardViewController: UIInputViewController {
     private func insertPhrase(_ phrase: String) {
         guard case .phrases(let document) = screen else { return }
         returnToMain()
-        // 목록을 연 뒤 입력창이 바뀌었으면 넣지 않습니다.
-        guard currentDocument == document else { return }
+        // 식별자가 둘 다 없는 경우에도 같은 입력창이라고 판단하지 않습니다.
+        guard visible, let document, currentDocument == document,
+              textDocumentProxy.isSecureTextEntry != true else { return }
         insert(phrase)
     }
 
@@ -427,7 +441,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func insertCandidate(_ reply: String) {
-        guard case .generation(let flow) = screen,
+        guard visible, textDocumentProxy.isSecureTextEntry != true, case .generation(let flow) = screen,
               let document = currentDocument, flow.contains(reply, in: document) else { return }
         returnToMain()
         insert(reply)
@@ -536,6 +550,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func press(_ key: KeyboardKey, repeats: Int) {
         if draftRead != nil || conversion.phase != .idle { returnToMain() }
+        cursorMover.stop()
         switch key {
         case .character(let character): type(character)
         case .delete: edit(.delete(repeats))
@@ -656,7 +671,23 @@ final class KeyboardViewController: UIInputViewController {
         composingDocument = nil
     }
 
-    private func insert(_ value: String) { edit(.insert(value)) }
+    private func insert(_ value: String) {
+        cursorMover.stop()
+        edit(.insert(value))
+    }
+}
+
+extension KeyboardViewController {
+    // 정중 변환이 글을 읽느라 옮긴 커서가 제자리로 돌아오기 전에는 시작하지 않습니다.
+    private func startMovingCursor(at point: CGPoint) -> Bool {
+        guard draftRead == nil, !cursorReturn.isActive, currentDocument != nil else { return false }
+        if conversion.phase != .idle { returnToMain() }
+        finishComposition()
+        // 입력창의 폭과 글꼴은 알 수 없어 화면 폭에서 흔한 좌우 여백을 뺀 값과 설정에서 정한 본문 크기로 줄을 어림합니다.
+        let width = view.bounds.inset(by: view.safeAreaInsets).width - 40
+        let size = UIFont.preferredFont(forTextStyle: .body).pointSize
+        return cursorMover.start(at: point, lineWidth: width, fontSize: size)
+    }
 }
 
 /// 시스템 키보드 클릭음을 낼 수 있는 입력 화면입니다.
@@ -712,12 +743,10 @@ extension KeyboardViewController {
     }
 
     private func canConvert() -> Bool {
-        #if !targetEnvironment(simulator)
-        if let reason = PoliteConversion.unavailableReason(hasAccess: hasFullAccess) {
+        if let reason = unavailableReason {
             showNotice(reason)
             return false
         }
-        #endif
         return checkRepliesLeft()
     }
 
@@ -731,6 +760,12 @@ extension KeyboardViewController {
         // 앞선 읽기가 옮긴 커서가 돌아오기 전에는 시작하지 않습니다.
         guard draftRead == nil, !cursorReturn.isActive, let document = currentDocument,
               textDocumentProxy.isSecureTextEntry != true else { return }
+        // 스페이스로 옮긴 커서가 아직 반영되지 않았으면, 글을 읽느라 옮기는 커서와 섞이지 않게 기다립니다.
+        cursorMover.stop { [weak self] in self?.startDraftRead(in: document, replacingWith: result) }
+    }
+
+    private func startDraftRead(in document: UUID, replacingWith result: String?) {
+        keys.stopMovingCursor()
         finishComposition()
         clearNotice()
         let proxy = textDocumentProxy
@@ -882,6 +917,95 @@ extension KeyboardViewController {
         } else {
             conversionHeight = 54
             renderToolbar()
+            startRequest(in: draft.document)
+        }
+    }
+}
+
+// MARK: - AI 요청
+
+extension KeyboardViewController {
+    private func stopObservingNetwork() {
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        // 새 모니터의 첫 응답 전에는 이전 세션의 오프라인 판정으로 요청을 막지 않습니다.
+        online = true
+    }
+
+    private func observeNetwork() {
+        stopObservingNetwork()
+        guard hasFullAccess else { return }
+        let monitor = NWPathMonitor()
+        pathMonitor = monitor
+        monitor.pathUpdateHandler = { [weak self, weak monitor] path in
+            Task { @MainActor in
+                guard let self, let monitor, self.visible, self.pathMonitor === monitor else { return }
+                self.networkChanged(online: path.status == .satisfied)
+            }
+        }
+        monitor.start(queue: .main)
+    }
+
+    private func networkChanged(online: Bool) {
+        guard self.online != online else { return }
+        self.online = online
+        if !online, pendingRequest != nil, let document = activeDocument {
+            cancelRequest()
+            finishRequest(in: document, succeeded: false)
+        } else if case .main = screen {
+            renderToolbar()
+        }
+    }
+
+    private func cancelRequest() {
+        pendingRequest?.cancel()
+        pendingRequest = nil
+    }
+
+    // 화면을 다시 그리더라도 요청 제한 시간은 처음 요청한 시점부터 계산합니다.
+    private func startRequest(in document: UUID) {
+        cancelRequest()
+        guard unavailableReason == nil else {
+            finishRequest(in: document, succeeded: false)
+            return
+        }
+        pendingRequest = Task { [weak self, ai] in
+            let succeeded: Bool
+            do {
+                try await ai.perform()
+                succeeded = true
+            } catch {
+                succeeded = false
+            }
+            guard !Task.isCancelled else { return }
+            self?.finishRequest(in: document, succeeded: succeeded)
+        }
+    }
+
+    private func finishRequest(in document: UUID, succeeded: Bool) {
+        pendingRequest = nil
+        guard visible, currentDocument == document, textDocumentProxy.isSecureTextEntry != true else {
+            checkDocument()
+            return
+        }
+        let ready = succeeded && unavailableReason == nil
+        if conversion.phase == .loading, conversion.draft?.document == document {
+            guard ready, let result = conversion.mockResult() else {
+                returnToMain()
+                showNotice(PoliteConversion.failureNotice)
+                return
+            }
+            conversion.finish(result)
+            renderToolbar()
+        } else if case .generation(var flow) = screen, flow.document == document,
+                  case .preparing(let tone) = flow.phase {
+            guard ready else {
+                openPhrases()
+                showNotice(ReplyGeneration.fallbackNotice)
+                return
+            }
+            flow.finish(tone)
+            show(.generation(flow))
         }
     }
 }

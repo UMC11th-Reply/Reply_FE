@@ -5,7 +5,6 @@ struct ReplyGenerationView: View {
     let flow: ReplyGeneration
     let onBack: () -> Void
     let onTone: (ReplyTone) -> Void
-    let onReady: (ReplyTone) -> Void
     let onInsert: (String) -> Void
     let onEdit: (ReplyGeneration.Edit) -> Void
     let configureGlobe: ((UIButton) -> Void)?
@@ -27,11 +26,6 @@ struct ReplyGenerationView: View {
                 .padding(.top, 6).padding(.horizontal, 11)
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
-                .task(id: tone) {
-                    do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { return }
-                    guard !Task.isCancelled else { return }
-                    onReady(tone)
-                }
             case .results(let replies):
                 if let selection = flow.editing {
                     SituationPicker(
