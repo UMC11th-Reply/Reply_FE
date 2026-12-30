@@ -162,14 +162,17 @@ const _toastButtonInset = 78.0;
 const _homeIndicator = 34.0;
 
 /// 화면 아래에 고정한 버튼이 있으면 aboveButton을 켜서 버튼을 가리지 않게 한다.
+/// 피그마의 위치가 다른 화면은 홈 표시줄 위로 띄울 여백을 bottomInset으로 정한다.
 ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showReplyToast(
   BuildContext context,
   String message, {
   bool aboveButton = false,
+  double? bottomInset,
   VoidCallback? onPressed,
 }) {
   final messenger = ScaffoldMessenger.of(context);
   final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+  final inset = bottomInset ?? (aboveButton ? _toastButtonInset : null);
   messenger.hideCurrentSnackBar();
   return messenger.showSnackBar(
     SnackBar(
@@ -178,12 +181,12 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showReplyToast(
       duration: const Duration(seconds: 2),
       // 화면 낭독기를 쓰면 누르는 토스트가 저절로 사라지지 않게 한다.
       persist: onPressed != null && MediaQuery.accessibleNavigationOf(context),
-      behavior: aboveButton ? SnackBarBehavior.floating : null,
-      margin: aboveButton
-          ? EdgeInsets.only(
-              bottom: _toastButtonInset + max(0, _homeIndicator - safeBottom),
-            )
-          : null,
+      behavior: inset == null ? null : SnackBarBehavior.floating,
+      margin: inset == null
+          ? null
+          : EdgeInsets.only(
+              bottom: inset + max(0, _homeIndicator - safeBottom),
+            ),
       content: Center(
         heightFactor: 1,
         child: ReplyToast(message: message, onPressed: onPressed),

@@ -39,16 +39,19 @@ public struct MainToolbar: View {
   let onGenerate: () -> Void
   let onPhrases: (() -> Void)?
   let onConvert: (() -> Void)?
+  let conversionUnavailable: String?
   let onNotice: (String) -> Void
 
   public init(
     notice: String?, onGenerate: @escaping () -> Void, onPhrases: (() -> Void)? = nil,
-    onConvert: (() -> Void)? = nil, onNotice: @escaping (String) -> Void
+    onConvert: (() -> Void)? = nil, conversionUnavailable: String? = nil,
+    onNotice: @escaping (String) -> Void
   ) {
     self.notice = notice
     self.onGenerate = onGenerate
     self.onPhrases = onPhrases
     self.onConvert = onConvert
+    self.conversionUnavailable = conversionUnavailable
     self.onNotice = onNotice
   }
 
@@ -62,7 +65,10 @@ public struct MainToolbar: View {
         if let onPhrases { onPhrases(); return }
         onNotice("기본 문구는 준비 중이에요")
       }
-      ToolbarIconButton(.polish, label: "AI 정중 변환", unavailable: onConvert == nil ? "준비 중" : nil) {
+      ToolbarIconButton(
+        .polish, label: "AI 정중 변환", unavailable: onConvert == nil ? "준비 중" : conversionUnavailable
+      ) {
+        if let conversionUnavailable { onNotice(conversionUnavailable); return }
         if let onConvert { onConvert(); return }
         onNotice("AI 정중 변환은 준비 중이에요")
       }
