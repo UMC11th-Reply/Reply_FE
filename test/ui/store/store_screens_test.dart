@@ -99,6 +99,7 @@ void main() {
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
       expect(find.byType(StoreProfileScreen), findsNothing);
+      expect(find.text('저장했어요'), findsOneWidget);
 
       await _reopen(tester);
       expect(find.text('새 가게'), findsOneWidget);

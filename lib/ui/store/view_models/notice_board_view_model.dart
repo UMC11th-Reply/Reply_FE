@@ -23,7 +23,7 @@ class NoticeBoardViewModel extends AsyncNotifier<NoticeBoard> {
     return [...notices]..[index] = notice;
   });
 
-  Future<bool?> remove(String id) => _commitNotices(
+  Future<bool?> remove(int id) => _commitNotices(
     (notices) => [...notices.where((notice) => notice.id != id)],
   );
 

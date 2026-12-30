@@ -7,7 +7,14 @@ import '../store/views/notice_labels.dart';
 import '../store/view_models/store_profile_view_model.dart';
 import '../usage/view_models/usage_view_model.dart';
 
-typedef HomeNotice = ({String text, String? period, bool pinned});
+typedef HomeNotice = ({
+  String text,
+  String? period,
+  bool pinned,
+  NoticeStatus status,
+});
+
+const _homeNoticeCount = 3;
 
 // 각 기능에서 표시 데이터를 제공하기 전까지 사용하는 합성 예시.
 final homeSummaryProvider = Provider((ref) {
@@ -23,13 +30,14 @@ final homeSummaryProvider = Provider((ref) {
     notices: ref
         .watch(noticeBoardViewModelProvider)
         .value
-        ?.orderedOn(now)
-        .where((notice) => notice.statusOn(now) == NoticeStatus.ongoing)
+        ?.newestFirst
+        .take(_homeNoticeCount)
         .map<HomeNotice>(
           (notice) => (
             text: notice.content,
             period: noticePeriod(notice, now),
             pinned: notice.isPinned,
+            status: notice.statusOn(now),
           ),
         )
         .toList(),

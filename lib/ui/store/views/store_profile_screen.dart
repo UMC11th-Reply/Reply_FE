@@ -19,6 +19,7 @@ class StoreProfileScreen extends ConsumerWidget {
         ..invalidate(storeProfileViewModelProvider)
         ..invalidate(storeNameProvider),
       onSave: viewModel.save,
+      savedMessage: '저장했어요',
       builder: (context, profile) => StoreProfileForm(
         profile: profile,
         onNameChanged: viewModel.changeName,

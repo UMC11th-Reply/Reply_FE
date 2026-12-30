@@ -100,7 +100,7 @@ class _NoticeListState extends State<_NoticeList> {
   static const _corner = Radius.circular(18);
   static const _offOpacity = 0.45;
 
-  String? _swipedId;
+  int? _swipedId;
 
   Future<void> _apply(Future<bool?> change) async {
     final done = await change;
@@ -112,7 +112,7 @@ class _NoticeListState extends State<_NoticeList> {
     );
   }
 
-  Future<void> _delete(String id) async {
+  Future<void> _delete(int id) async {
     if (!await widget.confirmDelete() || !mounted) return;
     await _apply(widget.viewModel.remove(id));
   }

@@ -78,7 +78,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
     GoRoute(
       path: '/notices/:id',
       builder: (context, state) =>
-          NoticeFormScreen(noticeId: state.pathParameters['id']),
+          NoticeFormScreen(noticeId: int.tryParse(state.pathParameters['id']!)),
     ),
     GoRoute(path: '/usage', builder: (context, state) => const UsageScreen()),
     ShellRoute(

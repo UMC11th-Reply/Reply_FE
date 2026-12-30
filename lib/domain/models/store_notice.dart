@@ -35,7 +35,8 @@ class StoreNotice {
     this.endDate,
   });
 
-  final String id;
+  /// 등록한 순서대로 커지는 번호.
+  final int id;
   final String content;
   final NoticeInsertion insertion;
   final bool isPinned;
@@ -80,13 +81,17 @@ class NoticeBoard {
     ];
   }
 
+  /// 상태와 상관없이 최근에 등록한 순서.
+  List<StoreNotice> get newestFirst =>
+      [...notices]..sort((a, b) => b.id.compareTo(a.id));
+
   /// id 말고 다른 공지가 고정 개수를 다 채우지 않았는지.
-  bool canPin(String? id) =>
+  bool canPin(int? id) =>
       notices.where((notice) => notice.isPinned && notice.id != id).length <
       pinnedNoticeMaxCount;
 
   /// id 말고 '모든 답글에'로 설정한 공지가 없는지. 끝난 공지는 세지 않는다.
-  bool canInsertInEveryReply(String? id, DateTime today) => !notices.any(
+  bool canInsertInEveryReply(int? id, DateTime today) => !notices.any(
     (notice) =>
         notice.id != id &&
         notice.insertion == NoticeInsertion.everyReply &&
