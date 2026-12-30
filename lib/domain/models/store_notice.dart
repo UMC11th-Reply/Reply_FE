@@ -85,6 +85,9 @@ class NoticeBoard {
   List<StoreNotice> get newestFirst =>
       [...notices]..sort((a, b) => b.id.compareTo(a.id));
 
+  /// 서버가 번호를 주기 전까지 새 공지에 쓰는 번호.
+  int get nextId => (newestFirst.firstOrNull?.id ?? 0) + 1;
+
   /// id 말고 다른 공지가 고정 개수를 다 채우지 않았는지.
   bool canPin(int? id) =>
       notices.where((notice) => notice.isPinned && notice.id != id).length <

@@ -12,6 +12,7 @@ import 'package:reply/ui/my/my_screen.dart';
 import 'package:reply/ui/onboarding/views/onboarding_store_screen.dart';
 import 'package:reply/ui/store/view_models/store_menu_view_model.dart';
 import 'package:reply/ui/store/view_models/store_profile_view_model.dart';
+import 'package:reply/ui/store/views/banned_words_screen.dart';
 import 'package:reply/ui/store/views/reward_policy_screen.dart';
 import 'package:reply/ui/store/views/store_menu_screen.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
@@ -279,6 +280,23 @@ void main() {
     );
     await tester.pump();
     expect(controller.text, '010-1234-5678', reason: '끝 숫자가 밀려나지 않는다');
+
+    // 하이픈만 골라 숫자로 바꿔도 마찬가지다.
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '010-1234-5678',
+        selection: TextSelection(baseOffset: 3, extentOffset: 4),
+      ),
+    );
+    await tester.pump();
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '01091234-5678',
+        selection: TextSelection.collapsed(offset: 4),
+      ),
+    );
+    await tester.pump();
+    expect(controller.text, '010-1234-5678');
   });
 
   testWidgets('하이픈 없이 저장된 연락처도 끝 숫자가 밀려나지 않는다', (tester) async {
@@ -423,6 +441,38 @@ void main() {
       expect(await repository.fetchMenus(), ['크로플', '유자차']);
     });
 
+    testWidgets('빠르게 연달아 지우면 마지막에 지운 것만 되돌린다', (tester) async {
+      await repository.saveMenus(['라떼', '크로플', '유자차', '쿠키']);
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.tap(find.byTooltip('라떼 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('크로플 삭제'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byTooltip('유자차 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('삭제 취소'));
+      await tester.pumpAndSettle();
+      expect(find.text('유자차'), findsOneWidget);
+      expect(find.text('크로플'), findsNothing);
+      expect(find.text('삭제 취소'), findsNothing);
+    });
+
+    testWidgets('화면 낭독기를 쓰면 삭제 취소가 저절로 사라지지 않는다', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.tap(find.byTooltip('크로플 삭제'));
+      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(const Duration(seconds: 3));
+      expect(find.text('삭제 취소'), findsOneWidget);
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      expect(find.text('삭제 취소'), findsNothing);
+    });
+
     testWidgets('삭제 취소는 잠시 뒤나 화면을 나갈 때 사라진다', (tester) async {
       await _open(tester, const StoreMenuScreen(), repository);
       await tester.tap(find.byTooltip('크로플 삭제'));
@@ -474,6 +524,20 @@ void main() {
       await tester.pump();
       expect(find.text('아직 등록한 메뉴 및 서비스가 없어요'), findsOneWidget);
     });
+  });
+
+  testWidgets('금지어는 조합 중에 15자를 넘으면 저장할 수 없다', (tester) async {
+    await _open(tester, BannedWordsScreen(onBack: () {}), repository);
+    await tester.showKeyboard(find.byType(TextField));
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: '❤️${'가' * 14}',
+        selection: const TextSelection.collapsed(offset: 16),
+        composing: const TextRange(start: 15, end: 16),
+      ),
+    );
+    await tester.pump();
+    expect(_button(tester, '저장').onPressed, isNull);
   });
 
   testWidgets('보상 정책의 줄바꿈은 띄어쓰기로 저장한다', (tester) async {

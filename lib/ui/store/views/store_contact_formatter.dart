@@ -21,10 +21,12 @@ class StoreContactFormatter extends TextInputFormatter {
     final text = _format(digits);
     final keptCount = _digitsOf(text).length;
     // 다 채운 번호 가운데에 더 적으면 끝 숫자가 밀려나지 않게 막는다.
-    if (oldValue.selection.isCollapsed &&
-        _digitsOf(oldValue.text).length == keptCount &&
-        digits.length > keptCount) {
-      return oldValue;
+    if (digits.length > keptCount) {
+      final selection = oldValue.selection;
+      final pushesOut = selection.isValid && !selection.isCollapsed
+          ? _digitsOf(selection.textAfter(oldValue.text)).isNotEmpty
+          : _digitsOf(oldValue.text).length == keptCount;
+      if (pushesOut) return oldValue;
     }
     final cursor = newValue.selection.extentOffset;
     final digitsBefore = cursor < 0

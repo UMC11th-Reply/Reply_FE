@@ -55,6 +55,8 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
   );
 
   void _remove(List<String> menus, String name) {
+    // 연달아 지우면 앞에서 지운 메뉴의 토스트가 뒤늦게 뜨지 않게 한다.
+    _hideUndo();
     _viewModel.remove(name);
     final toast = showReplyToast(
       context,

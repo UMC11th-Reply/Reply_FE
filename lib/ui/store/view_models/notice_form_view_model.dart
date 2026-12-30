@@ -193,7 +193,7 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
     return _run(
       (board) => board.upsert(
         StoreNotice(
-          id: _args.id ?? ref.read(clockProvider)().microsecondsSinceEpoch,
+          id: _args.id ?? _board?.nextId ?? 1,
           // 답글 끝에 한 줄로 붙도록 줄바꿈을 띄어쓰기로 바꾼다.
           content: state.content.trim().replaceAll(RegExp(r'\s*\n\s*'), ' '),
           insertion: state.insertion,

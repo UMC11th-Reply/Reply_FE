@@ -418,6 +418,18 @@ void main() {
     });
   }
 
+  testWidgets('기기 시각이 뒤로 가도 나중에 등록한 공지가 홈의 맨 위에 온다', (tester) async {
+    await _open(tester, repository);
+    for (final content in ['먼저', '나중']) {
+      _router.push('/notices/new', extra: content);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('맨 위에 고정하기'));
+      await _tap(tester, find.text('등록하기'));
+      _now = _today.subtract(const Duration(hours: 1));
+    }
+    expect((await repository.fetch()).newestFirst.first.content, '나중');
+  });
+
   testWidgets('추천 문구는 DB와 같은 방법으로 40자까지만 채운다', (tester) async {
     await _open(
       tester,
