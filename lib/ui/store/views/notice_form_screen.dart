@@ -239,7 +239,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
                   if (state.wasEnded) const _EndedBanner(),
                   NoticeToggleRow(
                     title: '맨 위에 고정하기',
-                    description: '고정하면 끝나는 날 없이 계속 들어가요',
+                    description: '고정하면 끝나는 날 없이 계속 유지돼요',
                     value: state.isPinned,
                     onChanged: _changePinned,
                   ),
