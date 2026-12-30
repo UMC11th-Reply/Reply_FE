@@ -23,7 +23,7 @@ final class KeyboardViewController: UIInputViewController {
             case .review: return 87
             case .generation(let flow):
                 if flow.editing != nil { return 315 }
-                return flow.showsKeys ? 125 : 270
+                return flow.showsKeys ? 117 : 270
             }
         }
     }

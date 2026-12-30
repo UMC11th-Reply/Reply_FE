@@ -67,8 +67,8 @@ struct KeyLayout {
 
     var keyHeight: CGFloat { compact ? 32 : isLarge ? 45 : width > 375 ? 43 : 42 }
     var rowPitch: CGFloat { (compact ? 40 : isLarge ? 56 : 54) - (overflow - cut) / 3 }
-    /// 첫 줄 위의 여백입니다. 툴바와 떨어뜨리고, 첫 줄의 확대 팝업이 키보드 위쪽에서 잘리지 않게 합니다.
-    var top: CGFloat { (compact ? 18 : width > 375 ? 27 : 24) + overflow }
+    /// 첫 줄 위의 여백입니다. 세로 방향은 툴바의 아래 여백 1pt를 더해 Figma처럼 툴바 버튼과 17pt 떨어집니다.
+    var top: CGFloat { compact ? 18 : 16 }
     var bottom: CGFloat { globe ? 4 : compact ? 2 : isLarge ? 7 : 0 }
     /// 기본 자판의 맨 아랫줄은 시스템이 확장에 내주는 화면보다 4pt 아래까지 내려가는 기종이 있습니다. 확장은 그 밖에
     /// 그릴 수 없습니다. 첫 줄은 기본 자판과 같은 자리에 두고, 모자란 4pt의 절반은 줄 사이에서, 절반은 아랫줄 키에서 줄입니다.
@@ -199,14 +199,17 @@ struct KeyLayout {
   }
 
   /// 누른 글자를 크게 보여 주는 팝업의 자리입니다. 키 바로 위에 뜨고, 양 끝의 키에서는 화면 끝에 붙습니다.
+  /// 확장은 키보드 밖에 그릴 수 없어, 첫 줄에서는 가장 낮은 툴바(메인 42pt)의 위 끝을 넘지 않게 높이를 줄입니다.
   func popup(for key: CGRect) -> CGRect {
     let wide = key.width > (rows.first?.first?.frame.width ?? 0) + 1
     let height: CGFloat =
       screen.compact ? (wide ? 64.5 : 57) : wide ? 65.5 : screen.keyHeight + 17.33
     let width = key.width + 24
+    let bottom = key.minY - 3.33
+    let top = max(-42, bottom - height)
     return CGRect(
-      x: min(max(0, key.midX - width / 2), screen.width - width), y: key.minY - 3.33 - height,
-      width: width, height: height)
+      x: min(max(0, key.midX - width / 2), screen.width - width), y: top,
+      width: width, height: bottom - top)
   }
 
   /// 키 사이를 눌러도 가장 가까운 키를 돌려줍니다. 자판보다 위쪽이면 없습니다. `held`는 그 손가락이 누르고 있던 키입니다.

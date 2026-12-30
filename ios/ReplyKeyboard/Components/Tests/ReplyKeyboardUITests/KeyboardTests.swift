@@ -13,7 +13,7 @@ final class KeyboardTests: XCTestCase {
       XCTAssertEqual(size.height, height, accuracy: 1, line: line)
       XCTAssertLessThanOrEqual(size.width, width + 1, line: line)
     }
-    check(KoreanKeys(width: 393), width: 393, height: 232)
+    check(KoreanKeys(width: 393), width: 393, height: 217)
     check(KoreanKeys(width: 702, compact: true), width: 702, height: 172)
     for notice in [nil, "AI 정중 변환은 준비 중이에요"] {
       check(
@@ -83,7 +83,7 @@ final class KeyboardTests: XCTestCase {
       page: page, shifted: shifted, screen: .init(width: width, compact: compact, globe: globe))
   }
 
-  /// iOS 27 기본 한국어 자판에서 잰 자리입니다. 값은 확장 화면의 왼쪽 위를 기준으로 합니다.
+  /// 키의 크기와 간격은 iOS 27 기본 한국어 자판에서 쟀습니다. 첫 줄 위의 여백만 Figma를 따릅니다.
   func testKeysMatchSystemKeyboard() {
     func check(
       _ layout: KeyLayout, _ row: Int, y: CGFloat, height: CGFloat,
@@ -101,30 +101,30 @@ final class KeyboardTests: XCTestCase {
     // iPhone 15 Pro. 첫 줄은 기본 자판(576)과 같습니다. 기본 자판의 맨 아랫줄은 781까지 내려가지만 확장 화면은 777에서
     // 끝납니다. 모자란 4pt는 줄 간격(11 → 10.33)과 아랫줄 키(43 → 41)에서 절반씩 줄입니다.
     let regular = layout()
-    XCTAssertEqual(regular.screen.height, 232)
+    XCTAssertEqual(regular.screen.height, 217)
     XCTAssertEqual(regular.rows[3].map(\.labelHeight), [43, 43, nil, 43])
     XCTAssertEqual(
       regular.rows[3][0].frame.maxY, regular.screen.height, accuracy: 0.001, "아랫줄이 확장 화면 안에 있습니다")
-    check(regular, 0, y: 31, height: 43, [0: (6.7, 39.3), 9: (354, 386.7)])
-    check(regular, 1, y: 84 + 1 / 3, height: 43, [0: (25.7, 58.3), 8: (334.7, 367.3)])
+    check(regular, 0, y: 16, height: 43, [0: (6.7, 39.3), 9: (354, 386.7)])
+    check(regular, 1, y: 69 + 1 / 3, height: 43, [0: (25.7, 58.3), 8: (334.7, 367.3)])
     check(
-      regular, 2, y: 137 + 2 / 3, height: 43, [0: (6.7, 50.7), 1: (64.3, 97), 8: (342.3, 386.7)])
+      regular, 2, y: 122 + 2 / 3, height: 43, [0: (6.7, 50.7), 1: (64.3, 97), 8: (342.3, 386.7)])
     check(
-      regular, 3, y: 191, height: 41,
+      regular, 3, y: 176, height: 41,
       [0: (6.7, 48.7), 1: (54.7, 97), 2: (103, 290), 3: (296, 386.7)])
     let number = layout(.number)
-    check(number, 1, y: 84 + 1 / 3, height: 43, [0: (6.7, 39.3), 9: (354, 386.7)])
-    check(number, 2, y: 137 + 2 / 3, height: 43, [1: (64.3, 112.3), 5: (280.7, 328.7)])
+    check(number, 1, y: 69 + 1 / 3, height: 43, [0: (6.7, 39.3), 9: (354, 386.7)])
+    check(number, 2, y: 122 + 2 / 3, height: 43, [1: (64.3, 112.3), 5: (280.7, 328.7)])
     // iPhone 18 Pro Max
     let large = layout(width: 440)
-    check(large, 0, y: 27, height: 45, [0: (6.7, 43.7), 9: (396.3, 433.7)])
-    check(large, 2, y: 139, height: 45, [0: (6.7, 56.7), 1: (71.3, 108.7), 8: (383.3, 433.7)])
-    check(large, 3, y: 195, height: 45, [2: (114.7, 325.3)])
+    check(large, 0, y: 16, height: 45, [0: (6.7, 43.7), 9: (396.3, 433.7)])
+    check(large, 2, y: 128, height: 45, [0: (6.7, 56.7), 1: (71.3, 108.7), 8: (383.3, 433.7)])
+    check(large, 3, y: 184, height: 45, [2: (114.7, 325.3)])
     // iPhone SE. 지구본이 자판 안에 있습니다.
     let small = layout(globe: true, width: 375)
-    check(small, 2, y: 132, height: 42, [0: (6.5, 48.5), 1: (61.5, 92.5), 8: (326.5, 368.5)])
+    check(small, 2, y: 124, height: 42, [0: (6.5, 48.5), 1: (61.5, 92.5), 8: (326.5, 368.5)])
     check(
-      small, 3, y: 186, height: 42,
+      small, 3, y: 178, height: 42,
       [0: (6.5, 46.5), 1: (52.5, 92.5), 2: (98.5, 129.5), 3: (135.5, 276.5), 4: (282.5, 368.5)])
     // 가로 방향의 iPhone 15 Pro와 SE
     let wide = layout(compact: true, width: 702)
@@ -134,6 +134,17 @@ final class KeyboardTests: XCTestCase {
     let smallWide = layout(globe: true, compact: true, width: 667)
     check(smallWide, 0, y: 18, height: 32, [0: (72, 119), 9: (548, 595)])
     check(smallWide, 3, y: 138, height: 32, [2: (178, 214), 3: (220, 489), 4: (495, 595)])
+  }
+
+  /// Figma에서 툴바 버튼의 아래 끝과 첫 줄 사이는 17pt입니다. 툴바의 아래 여백 1pt를 뺀 나머지가 자판의 몫입니다.
+  func testGapBelowToolbarMatchesDesign() {
+    for page in [KeyboardPage.korean, .number, .symbol] {
+      for (width, globe) in [(320, true), (375, true), (375, false), (390, false), (440, false)]
+        as [(CGFloat, Bool)]
+      {
+        XCTAssertEqual(layout(page, globe: globe, width: width).rows[0][0].frame.minY + 1, 17)
+      }
+    }
   }
 
   func testPopup() throws {
@@ -159,7 +170,10 @@ final class KeyboardTests: XCTestCase {
         let frame = popup(screen, 0, key)
         XCTAssertGreaterThanOrEqual(frame.minX, 0)
         XCTAssertLessThanOrEqual(frame.maxX, screen.screen.width)
-        XCTAssertGreaterThanOrEqual(frame.minY, -42.4)
+        XCTAssertGreaterThanOrEqual(frame.minY, -42)
+        // 높이를 줄여도 키와의 거리는 같고, 확대한 글자(37pt)가 들어갈 높이가 남습니다.
+        XCTAssertEqual(screen.rows[0][key].frame.minY - frame.maxY, 3.33, accuracy: 0.01)
+        XCTAssertGreaterThan(frame.height, 54)
       }
     }
     XCTAssertEqual(popup(keys, 0, 0).minX, 0)
@@ -244,13 +258,13 @@ final class KeyboardTests: XCTestCase {
       }
     }
     // 줄 사이, 가장자리, 자판 바깥
-    XCTAssertEqual(keys.key(at: CGPoint(x: 28, y: 78)), .character("ㅂ"))
-    XCTAssertEqual(keys.key(at: CGPoint(x: 34, y: 81)), .character("ㅁ"))
-    XCTAssertEqual(keys.key(at: CGPoint(x: 0, y: 100)), .character("ㅁ"))
-    XCTAssertEqual(keys.key(at: CGPoint(x: 393, y: 20)), .character("ㅔ"))
-    XCTAssertEqual(keys.key(at: CGPoint(x: 190, y: 231)), .space)
+    XCTAssertEqual(keys.key(at: CGPoint(x: 28, y: 63)), .character("ㅂ"))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 34, y: 66)), .character("ㅁ"))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 0, y: 85)), .character("ㅁ"))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 393, y: 9)), .character("ㅔ"))
+    XCTAssertEqual(keys.key(at: CGPoint(x: 190, y: 216)), .space)
     // 툴바 버튼 바로 아래를 눌러도 첫 줄 글자가 들어가지 않습니다.
-    XCTAssertNil(keys.key(at: CGPoint(x: 190, y: 8)))
+    XCTAssertNil(keys.key(at: CGPoint(x: 190, y: 7)))
     // 홈 버튼 기종의 가로 방향은 양옆이 비어 있습니다. iOS 기본 자판도 이 여백을 누르면 끝 키가 눌립니다.
     let wide = layout(globe: true, compact: true, width: 667)
     XCTAssertEqual(wide.key(at: CGPoint(x: 660, y: 114)), .delete)
@@ -319,7 +333,7 @@ final class KeyboardTests: XCTestCase {
 
   @MainActor
   func testKeyAccessibility() throws {
-    let view = KeyboardKeysView(frame: CGRect(x: 0, y: 0, width: 390, height: 274))
+    let view = KeyboardKeysView(frame: CGRect(x: 0, y: 0, width: 390, height: 259))
     var sent: [KeyboardKey] = []
     view.onKey = { key, _ in sent.append(key) }
     view.shifted = true
@@ -347,7 +361,7 @@ final class KeyboardTests: XCTestCase {
   /// 메인 화면 크기의 자판에 손가락을 대고 움직입니다. `after`는 화면 크기가 바뀐 뒤 지난 시간입니다.
   @MainActor
   private final class Typing {
-    let view = KeyboardKeysView(frame: CGRect(x: 0, y: 0, width: 390, height: 274))
+    let view = KeyboardKeysView(frame: CGRect(x: 0, y: 0, width: 390, height: 259))
     private(set) var sent: [KeyboardKey] = []
     private(set) var repeats: [Int] = []
     private(set) var times: [TimeInterval] = []

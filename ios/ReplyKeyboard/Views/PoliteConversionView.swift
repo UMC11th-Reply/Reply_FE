@@ -30,7 +30,9 @@ struct PoliteConversionView: View {
                 ToolbarIconButton(.refresh, label: "다시 변환", action: onRefresh)
                     .disabled(flow.phase == .loading)
             }
-            .padding(.horizontal, 14).padding(.vertical, 9)
+            .padding(.horizontal, 14).padding(.top, 9)
+            // 자판이 보이면 자판 위쪽 여백과 합쳐 17pt가 됩니다.
+            .padding(.bottom, flow.longResult == nil ? 1 : 9)
             .fixedSize(horizontal: false, vertical: true)
             .background(GeometryReader { geometry in
                 Color.clear.preference(key: ToolbarHeight.self, value: geometry.size.height)
