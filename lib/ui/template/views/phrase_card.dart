@@ -118,6 +118,13 @@ class _PhraseCardState extends State<PhraseCard> {
       event: event,
       recognizer: recognizer,
     );
+    if (dropped == null) return;
+    // 새 순서가 그려지기 전에는 새 위치가 다른 줄을 가리키므로 끌지 않는다.
+    final start = recognizer.onStart;
+    recognizer.onStart = (_) => null;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => recognizer.onStart = start,
+    );
   }
 
   @override

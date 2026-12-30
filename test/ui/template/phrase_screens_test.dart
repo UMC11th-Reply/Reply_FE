@@ -339,6 +339,28 @@ void main() {
       expect(_orderOf(tester, texts), ['하나', tall, '셋', '넷']);
     });
 
+    testWidgets('밀려난 줄을 잡자마자 끌어도 다른 줄이 끌리지 않는다', (tester) async {
+      const tall = '첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄';
+      const texts = ['하나', tall, '셋', '넷'];
+      await _openForm(tester, _repository(texts));
+      await _drop(tester, _handleOf('하나'), 160);
+      // 새 순서가 그려지기 전에 끌기 시작한다.
+      final gesture = await tester.startGesture(
+        tester.getCenter(_handleOf(tall)),
+      );
+      await gesture.moveBy(const Offset(0, 40));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await gesture.moveBy(const Offset(0, 20));
+      }
+      await gesture.up();
+      await settle(tester);
+      expect(_orderOf(tester, texts), [tall, '하나', '셋', '넷']);
+
+      await _drag(tester, _handleOf('넷'), -60);
+      expect(_orderOf(tester, texts), [tall, '하나', '넷', '셋']);
+    });
+
     testWidgets('터치 없이 화면이 바뀌어도 끌던 줄이 남지 않고 순서가 저장된다', (tester) async {
       final repository = FakePhraseRepository(categoriesOf(4));
       await openApp(tester, repository);
