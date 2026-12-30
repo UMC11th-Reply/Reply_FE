@@ -58,11 +58,15 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
     // 연달아 지우면 앞에서 지운 메뉴의 토스트가 뒤늦게 뜨지 않게 한다.
     _hideUndo();
     _viewModel.remove(name);
-    final toast = showReplyToast(
+    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> toast;
+    toast = showReplyToast(
       context,
       '삭제 취소',
       aboveButton: true,
-      onPressed: () => _restore(name, menus.indexOf(name)),
+      // 사라지는 중인 앞 토스트를 누르면 지금 토스트까지 지워지지 않게 넘긴다.
+      onPressed: () {
+        if (_undoToast == toast) _restore(name, menus.indexOf(name));
+      },
     );
     _undoToast = toast;
     toast.closed.whenComplete(() {
@@ -71,7 +75,7 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
   }
 
   void _restore(String name, int index) {
-    if (!mounted || _undoToast == null) return;
+    if (!mounted) return;
     _hideUndo();
     if (!_viewModel.restore(name, index)) _showFull();
   }

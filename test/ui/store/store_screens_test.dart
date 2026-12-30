@@ -480,6 +480,21 @@ void main() {
       expect(find.text('삭제 취소'), findsNothing);
     });
 
+    testWidgets('사라지는 중인 삭제 취소를 눌러도 마지막 삭제 취소가 남는다', (tester) async {
+      await repository.saveMenus(['라떼', '크로플', '유자차']);
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.tap(find.byTooltip('라떼 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('크로플 삭제'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('삭제 취소'));
+      await tester.pumpAndSettle();
+      expect(find.text('라떼'), findsNothing);
+      await tester.tap(find.text('삭제 취소'));
+      await tester.pumpAndSettle();
+      expect(find.text('크로플'), findsOneWidget);
+    });
+
     testWidgets('화면 낭독기를 쓰면 삭제 취소가 저절로 사라지지 않는다', (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(accessibleNavigation: true);
