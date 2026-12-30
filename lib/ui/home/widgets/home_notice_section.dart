@@ -156,7 +156,6 @@ class _NoticeRow extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   NoticeTag.status(notice.status),
-                  if (notice.everyReply) NoticeTag.everyReply(),
                   if (notice.period case final period?)
                     Text(
                       period,

@@ -85,12 +85,6 @@ class NoticeBoard {
   List<StoreNotice> get newestFirst =>
       [...notices]..sort((a, b) => b.id.compareTo(a.id));
 
-  /// 홈에 보여 줄 순서. 고정한 공지가 먼저고, 그다음은 최근에 등록한 순서다.
-  List<StoreNotice> get pinnedThenNewest => [
-    ...newestFirst.where((notice) => notice.isPinned),
-    ...newestFirst.where((notice) => !notice.isPinned),
-  ];
-
   /// 서버가 번호를 주기 전까지 새 공지에 쓰는 번호.
   int get nextId => (newestFirst.firstOrNull?.id ?? 0) + 1;
 
