@@ -527,6 +527,25 @@ void main() {
     });
   });
 
+  testWidgets('항목 사이는 온보딩이 24, 가게 프로필이 32다', (tester) async {
+    double gapAbove(Finder above, String label) =>
+        tester.getTopLeft(find.text(label)).dy - tester.getBottomLeft(above).dy;
+    final input = find.byType(ReplyInputField);
+    final lastChip = find.widgetWithText(ReplySelectChip, '생활서비스');
+
+    await _open(tester, OnboardingStoreScreen(onFinished: () {}), repository);
+    await tester.tap(find.text('음식점'));
+    await tester.pump();
+    expect(gapAbove(find.textContaining('자연스럽게'), '가게 이름'), 28);
+    expect(gapAbove(input, '업종'), 24);
+    expect(gapAbove(lastChip, '리뷰 받는 앱'), 24);
+
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, const StoreProfileScreen(), repository);
+    expect(gapAbove(input, '업종'), 32);
+    expect(gapAbove(lastChip, '리뷰 받는 앱'), 32);
+  });
+
   testWidgets('마이에서 가게 정보 화면을 열고 돌아온다', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(child: ReplyApp(initialLocation: '/')),
