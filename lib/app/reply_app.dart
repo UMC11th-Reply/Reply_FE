@@ -38,6 +38,9 @@ import '../ui/store/views/notice_list_screen.dart';
 import '../ui/store/views/reward_policy_screen.dart';
 import '../ui/store/views/store_menu_screen.dart';
 import '../ui/store/views/store_profile_screen.dart';
+import '../ui/template/view_models/phrase_categories_view_model.dart';
+import '../ui/template/views/phrase_category_form_screen.dart';
+import '../ui/template/views/phrase_category_list_screen.dart';
 import '../ui/usage/views/ad_reward_dialog.dart';
 import '../ui/usage/views/usage_screen.dart';
 
@@ -121,8 +124,14 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
             builder: (context, ref, _) {
               // 조회 중이거나 실패하면 잘못된 건수 대신 비워 둔다.
               final count = ref.watch(replyCountProvider).value;
+              final categories = ref
+                  .watch(phraseCategoriesViewModelProvider)
+                  .value;
               return MyScreen(
                 historySummary: count == null ? '' : '$count건',
+                templateSummary: categories == null
+                    ? ''
+                    : '${categories.length}개 카테고리',
                 onSettings: () => context.push('/my/settings'),
                 destinations: {
                   MyDestination.storeProfile: () =>
@@ -145,6 +154,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                     onConfirmed: () => context.go('/onboarding'),
                   ),
                   MyDestination.tone: () => context.push('/my/tone'),
+                  MyDestination.templates: () => context.push('/my/phrases'),
                 },
               );
             },
@@ -269,6 +279,24 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
       path: '/my/tone',
       builder: (context, state) =>
           ToneManagementScreen(onBack: () => _popOrGo(context, '/my')),
+    ),
+    GoRoute(
+      path: '/my/phrases',
+      builder: (context, state) =>
+          PhraseCategoryListScreen(onBack: () => _popOrGo(context, '/my')),
+    ),
+    GoRoute(
+      path: '/my/phrases/new',
+      builder: (context, state) => PhraseCategoryFormScreen(
+        onClose: () => _popOrGo(context, '/my/phrases'),
+      ),
+    ),
+    GoRoute(
+      path: '/my/phrases/:id',
+      builder: (context, state) => PhraseCategoryFormScreen(
+        categoryId: state.pathParameters['id'],
+        onClose: () => _popOrGo(context, '/my/phrases'),
+      ),
     ),
   ],
 );
