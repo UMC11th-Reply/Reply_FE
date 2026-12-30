@@ -1,8 +1,8 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/store_repository.dart';
 import '../../../domain/models/store_info.dart';
+import '../../core/reply_text_limit.dart';
 import 'store_draft_view_model.dart';
 
 class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
@@ -23,7 +23,7 @@ class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
   @override
   bool isValid(StoreProfile value) =>
       value.name.isNotEmpty &&
-      value.name.characters.length <= storeNameMaxLength &&
+      replyTextLength(value.name) <= storeNameMaxLength &&
       value.category != null;
 
   void changeName(String name) => edit((value) => value.copyWith(name: name));
