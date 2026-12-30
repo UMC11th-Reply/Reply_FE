@@ -105,6 +105,9 @@ final class KeyboardViewController: UIInputViewController {
     private var pendingRestore: (document: UUID, cursor: DraftCursor)?
     private var restoreTimer: Timer?
     private var phraseAfterRestore: String?
+    private lazy var cursorMover = CursorMover(
+        proxy: { [unowned self] in textDocumentProxy }, document: { [unowned self] in currentDocument }
+    )
     private var conversion = PoliteConversion()
     private var conversionHeight: CGFloat = 54
     private var screen = Screen.main
@@ -145,6 +148,8 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         observeNetwork()
         visible = true
+        // 진동은 클릭음처럼 전체 접근을 허용해야 납니다.
+        keys.allowsHaptics = hasFullAccess
         restoreDraft()
     }
 
@@ -211,6 +216,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        cursorMover.reset()
         cancelDraftRead()
         conversion.reset()
         visible = false
@@ -232,6 +238,7 @@ final class KeyboardViewController: UIInputViewController {
         checkDocument()
         if pendingRestore != nil { restoreCursorIfReady() }
         if draftRead != nil { continueDraftRead(); return }
+        cursorMover.textDidChange()
         if Date().timeIntervalSince(lastEdit) > 0.5 { finishComposition() }
     }
 
@@ -247,6 +254,9 @@ final class KeyboardViewController: UIInputViewController {
         keys.onClick = { [weak self] in
             if self?.hasFullAccess == true { UIDevice.current.playInputClick() }
         }
+        keys.onCursorStart = { [weak self] point in self?.startMovingCursor(at: point) ?? false }
+        keys.onCursorMove = { [weak self] point, time in self?.cursorMover.move(to: point, at: time) }
+        keys.onCursorCancel = { [weak self] in self?.cursorMover.stop() }
         configureGlobe(keys.globe)
         // 누른 글자를 크게 보여 주는 말풍선이 툴바 위에 그려지도록 툴바보다 나중에 추가합니다.
         keys.frame = view.bounds
@@ -293,6 +303,8 @@ final class KeyboardViewController: UIInputViewController {
     private func show(_ screen: Screen) {
         cancelRequest()
         if !screen.showsKeys { keys.cancelPresses() }
+        // 커서 이동이 반영되기를 기다리던 정중 변환이 새 화면 위에 뒤늦게 나타나지 않게 합니다.
+        keys.stopMovingCursor()
         cancelDraftRead()
         noticeCardExtraHeight = 0
         self.screen = screen
@@ -536,6 +548,7 @@ final class KeyboardViewController: UIInputViewController {
         if draftRead != nil || conversion.phase != .idle { returnToMain() }
         insertWaitingPhrase()
         clearCursorRestore()
+        cursorMover.stop()
         switch key {
         case .character(let character): type(character)
         case .delete: repeats > KeyboardKeysView.characterRepeats ? deleteWords() : deleteKey()
@@ -636,7 +649,21 @@ final class KeyboardViewController: UIInputViewController {
 
     private func insert(_ value: String) {
         finishComposition()
+        cursorMover.stop()
         textDocumentProxy.insertText(value)
+    }
+}
+
+extension KeyboardViewController {
+    // 정중 변환이 글을 읽느라 옮긴 커서가 제자리로 돌아오기 전에는 시작하지 않습니다.
+    private func startMovingCursor(at point: CGPoint) -> Bool {
+        guard draftRead == nil, pendingRestore == nil, currentDocument != nil else { return false }
+        if conversion.phase != .idle { returnToMain() }
+        finishComposition()
+        // 입력창의 폭과 글꼴은 알 수 없어 화면 폭에서 흔한 좌우 여백을 뺀 값과 설정에서 정한 본문 크기로 줄을 어림합니다.
+        let width = view.bounds.inset(by: view.safeAreaInsets).width - 40
+        let size = UIFont.preferredFont(forTextStyle: .body).pointSize
+        return cursorMover.start(at: point, lineWidth: width, fontSize: size)
     }
 }
 
@@ -707,6 +734,12 @@ extension KeyboardViewController {
               textDocumentProxy.isSecureTextEntry != true else { return }
         insertWaitingPhrase()
         clearCursorRestore()
+        // 스페이스로 옮긴 커서가 아직 반영되지 않았으면, 글을 읽느라 옮기는 커서와 섞이지 않게 기다립니다.
+        cursorMover.stop { [weak self] in self?.startDraftRead(in: document, replacingWith: result) }
+    }
+
+    private func startDraftRead(in document: UUID, replacingWith result: String?) {
+        keys.stopMovingCursor()
         finishComposition()
         clearNotice()
         let proxy = textDocumentProxy
