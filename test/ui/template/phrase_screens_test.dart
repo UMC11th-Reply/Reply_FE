@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:reply/domain/models/phrase_category.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_inputs.dart';
+import 'package:reply/ui/template/views/phrase_card.dart';
 import 'package:reply/ui/template/views/phrase_category_form_screen.dart';
 import 'package:reply/ui/template/views/phrase_category_list_screen.dart';
 import 'package:reply/ui/template/views/phrase_list_row.dart';
@@ -17,6 +19,12 @@ import 'phrase_test_support.dart';
 final _list = find.byType(PhraseCategoryListScreen);
 final _form = find.byType(PhraseCategoryFormScreen);
 final _handles = find.bySemanticsLabel('순서 바꾸기');
+
+/// 놓는 동안에는 끌던 줄의 복제본에도 손잡이가 있어 줄의 글로 찾는다.
+Finder _handleOf(String text) => find.descendant(
+  of: find.widgetWithText(PhraseCardRow, text),
+  matching: find.byType(PhraseDragHandle),
+);
 final _nameField = find.byType(TextField).first;
 final _phraseField = find.byType(TextField).last;
 final _saveButton = find.widgetWithText(ReplyButton, '저장');
@@ -51,7 +59,8 @@ Future<void> _revealAddRow(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _drag(WidgetTester tester, Finder handle, double dy) async {
+/// 손잡이를 끌고 손을 떼지 않는다.
+Future<TestGesture> _hold(WidgetTester tester, Finder handle, double dy) async {
   final gesture = await tester.startGesture(tester.getCenter(handle));
   await tester.pump(const Duration(milliseconds: 50));
   for (var i = 0; i < 10; i++) {
@@ -59,8 +68,19 @@ Future<void> _drag(WidgetTester tester, Finder handle, double dy) async {
     await tester.pump(const Duration(milliseconds: 50));
   }
   await tester.pump(const Duration(milliseconds: 300));
-  await gesture.up();
+  return gesture;
+}
+
+Future<void> _drag(WidgetTester tester, Finder handle, double dy) async {
+  await (await _hold(tester, handle, dy)).up();
   await settle(tester);
+}
+
+/// 줄이 제자리로 들어가는 애니메이션이 끝나기 전까지만 진행한다.
+Future<void> _drop(WidgetTester tester, Finder handle, double dy) async {
+  await (await _hold(tester, handle, dy)).up();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
 }
 
 /// 문구를 밀었을 때 나오는 [삭제]. 오른쪽 위의 카테고리 [삭제]는 뺀다.
@@ -201,6 +221,133 @@ void main() {
       expect(find.text('바꾸지 못했어요. 잠시 후 다시 시도해 주세요'), findsOneWidget);
       expect(_orderOf(tester, ['분류1', '분류2', '분류3']), ['분류1', '분류2', '분류3']);
       await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+  });
+
+  group('순서를 놓자마자', () {
+    List<String> order(FakePhraseRepository repository) => [
+      for (final category in repository.categories) category.name,
+    ];
+
+    testWidgets('카테고리나 추가 화면을 열어도 끌던 줄이 남지 않고 순서가 저장된다', (tester) async {
+      for (final target in [find.text('분류1'), find.byTooltip('카테고리 추가')]) {
+        final repository = FakePhraseRepository(categoriesOf(4));
+        await openApp(tester, repository);
+        await _drop(tester, _handles.last, -60);
+        await _tap(tester, target);
+        expect(_form, findsOneWidget);
+        expect(find.text('분류4'), findsNothing);
+        expect(order(repository), ['분류1', '분류2', '분류4', '분류3']);
+
+        await _tap(tester, find.byTooltip('뒤로가기'));
+        expect(_orderOf(tester, order(repository)), order(repository));
+        expect(repository.saveCount, 1);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('뒤로 나가도 카테고리 순서가 저장된다', (tester) async {
+      final repository = FakePhraseRepository(categoriesOf(3));
+      await openApp(tester, repository);
+      await _drop(tester, _handles.first, 110);
+      await _tap(tester, find.byTooltip('뒤로가기'));
+      expect(_list, findsNothing);
+      expect(order(repository), ['분류2', '분류3', '분류1']);
+    });
+
+    testWidgets('제자리에 놓고 열면 저장하지 않는다', (tester) async {
+      final repository = FakePhraseRepository(categoriesOf(3));
+      await openApp(tester, repository);
+      await _drop(tester, _handles.last, -20);
+      await _tap(tester, find.text('분류1'));
+      expect(find.text('분류3'), findsNothing);
+      expect(repository.saveCount, 0);
+    });
+
+    testWidgets('끄는 중에 다른 손가락으로 카테고리를 열면 순서 변경을 취소한다', (tester) async {
+      final repository = FakePhraseRepository(categoriesOf(4));
+      await openApp(tester, repository);
+      final gesture = await _hold(tester, _handles.last, -60);
+      await _tap(tester, find.text('분류1'));
+      expect(find.text('분류4'), findsNothing);
+      await gesture.moveBy(const Offset(0, -20));
+      await gesture.up();
+      await settle(tester);
+      expect(find.text('분류4'), findsNothing);
+      expect(repository.saveCount, 0);
+      await _tap(tester, find.byTooltip('뒤로가기'));
+      await _drag(tester, _handles.last, -60);
+      expect(order(repository), ['분류1', '분류2', '분류4', '분류3']);
+    });
+
+    testWidgets('저장을 눌러도 바꾼 문구 순서로 저장된다', (tester) async {
+      final repository = _repository(['하나', '둘', '셋']);
+      await _openForm(tester, repository);
+      await _drop(tester, _handles.first, 110);
+      await _tap(tester, _saveButton);
+      expect(_list, findsOneWidget);
+      expect(find.text('하나'), findsNothing);
+      expect(repository.categories.first.phrases.map((phrase) => phrase.text), [
+        '둘',
+        '셋',
+        '하나',
+      ]);
+    });
+
+    testWidgets('뒤로가기를 눌러도 문구 순서를 버릴지 확인한다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘', '셋']));
+      await _drop(tester, _handles.first, 110);
+      await _tap(tester, find.byTooltip('뒤로가기'));
+      expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
+      await _tap(tester, find.text('계속 수정하기'));
+      expect(_orderOf(tester, ['하나', '둘', '셋']), ['둘', '셋', '하나']);
+    });
+
+    testWidgets('문구 추가를 열어도 바꾼 순서가 남는다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘', '셋']));
+      await _drop(tester, _handles.first, 110);
+      await _tap(tester, find.text('문구 추가'));
+      expect(find.byType(ReplyPhraseRow), findsOneWidget);
+      expect(_orderOf(tester, ['하나', '둘', '셋']), ['둘', '셋', '하나']);
+    });
+
+    testWidgets('다른 손잡이를 잡아도 앞서 바꾼 순서가 남는다', (tester) async {
+      final repository = FakePhraseRepository(categoriesOf(4));
+      await openApp(tester, repository);
+      await _drop(tester, _handles.first, 60);
+      expect(order(repository), ['분류1', '분류2', '분류3', '분류4']);
+      await _drag(tester, _handleOf('분류4'), -60);
+      expect(order(repository), ['분류2', '분류1', '분류4', '분류3']);
+      expect(_orderOf(tester, order(repository)), order(repository));
+    });
+
+    testWidgets('다른 손잡이를 잡았다가 끌지 않아도 앞서 바꾼 순서가 남는다', (tester) async {
+      await _openForm(tester, _repository(['하나', '둘', '셋', '넷']));
+      await _drop(tester, _handles.first, 60);
+      await tester.tap(_handleOf('넷'));
+      await settle(tester);
+      expect(_orderOf(tester, ['하나', '둘', '셋', '넷']), ['둘', '하나', '셋', '넷']);
+    });
+
+    testWidgets('밀려난 줄의 손잡이를 잡으면 그 줄을 끈다', (tester) async {
+      // 줄이 높아야 밀려난 뒤에도 손잡이가 원래 자리와 겹쳐 눌린다.
+      const tall = '첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄';
+      const texts = ['하나', tall, '셋', '넷'];
+      await _openForm(tester, _repository(texts));
+      await _drop(tester, _handleOf('하나'), 160);
+      await _drag(tester, _handleOf(tall), 70);
+      expect(_orderOf(tester, texts), ['하나', tall, '셋', '넷']);
+    });
+
+    testWidgets('터치 없이 화면이 바뀌어도 끌던 줄이 남지 않고 순서가 저장된다', (tester) async {
+      final repository = FakePhraseRepository(categoriesOf(4));
+      await openApp(tester, repository);
+      await _drop(tester, _handles.last, -60);
+      unawaited(GoRouter.of(tester.element(_list)).push('/my/phrases/new'));
+      await tester.pumpAndSettle();
+      expect(_form, findsOneWidget);
+      expect(find.text('분류4'), findsNothing);
+      expect(order(repository), ['분류1', '분류2', '분류4', '분류3']);
     });
   });
 

@@ -348,7 +348,7 @@ class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
           ),
           sliver: PhraseCard(
             itemCount: phrases.length,
-            onReorderStart: (_) => _swipe(null),
+            onReorderStart: () => _swipe(null),
             onReorder: _viewModel.movePhrase,
             itemBuilder: (_, index) {
               final phrase = phrases[index];
