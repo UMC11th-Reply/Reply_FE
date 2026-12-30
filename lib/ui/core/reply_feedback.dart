@@ -71,27 +71,38 @@ class ReplyDialog extends StatelessWidget {
 }
 
 class ReplyToast extends StatelessWidget {
-  const ReplyToast({super.key, required this.message});
+  const ReplyToast({super.key, required this.message, this.onPressed});
   final String message;
+
+  /// 있으면 밑줄을 긋고 눌러서 실행하는 토스트가 된다 (1585:17739).
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: Opacity(
-      opacity: 0.92,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: ReplyColors.black,
-          borderRadius: ReplyRadius.r12,
-        ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: ReplySpacing.s18,
-          vertical: ReplySpacing.s8,
-        ),
-        child: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: ReplyTextStyles.bodySMedium.copyWith(color: ReplyColors.white),
+    button: onPressed == null ? null : true,
+    child: GestureDetector(
+      onTap: onPressed,
+      child: Opacity(
+        opacity: 0.92,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: ReplyColors.black,
+            borderRadius: ReplyRadius.r12,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: ReplySpacing.s18,
+            vertical: ReplySpacing.s8,
+          ),
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: ReplyTextStyles.bodySMedium.copyWith(
+              color: ReplyColors.white,
+              decoration: onPressed == null ? null : TextDecoration.underline,
+              decorationColor: ReplyColors.white,
+            ),
+          ),
         ),
       ),
     ),

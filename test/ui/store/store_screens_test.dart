@@ -10,6 +10,7 @@ import 'package:reply/ui/core/reply_inputs.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/my/my_screen.dart';
 import 'package:reply/ui/onboarding/views/onboarding_store_screen.dart';
+import 'package:reply/ui/store/view_models/store_menu_view_model.dart';
 import 'package:reply/ui/store/view_models/store_profile_view_model.dart';
 import 'package:reply/ui/store/views/reward_policy_screen.dart';
 import 'package:reply/ui/store/views/store_menu_screen.dart';
@@ -229,6 +230,73 @@ void main() {
     expect(find.text('14/14'), findsNothing);
   });
 
+  testWidgets('연락처는 숫자 키보드로 받고 하이픈을 자동으로 넣는다', (tester) async {
+    await _open(tester, const RewardPolicyScreen(), repository);
+    final field = find.byType(TextField).last;
+    expect(tester.widget<TextField>(field).keyboardType, TextInputType.number);
+    for (final (input, expected) in [
+      ('031', '031'),
+      ('0311', '031-1'),
+      ('0311234567', '031-123-4567'),
+      ('01012345678', '010-1234-5678'),
+      ('021234567', '02-123-4567'),
+      ('0212345678', '02-1234-5678'),
+      ('05071234567', '0507-123-4567'),
+      ('050712345678', '0507-1234-5678'),
+      ('15881234', '1588-1234'),
+      ('1650-555-1234', '16505551234'),
+      ('031-', '031'),
+      ('', ''),
+    ]) {
+      await tester.enterText(field, input);
+      expect(tester.widget<TextField>(field).controller!.text, expected);
+    }
+  });
+
+  testWidgets('연락처 가운데를 지워도 커서가 그 자리에 남는다', (tester) async {
+    await _open(tester, const RewardPolicyScreen(), repository);
+    final field = find.byType(TextField).last;
+    await tester.enterText(field, '0311234567');
+    // 하이픈 뒤에서 지우면 하이픈은 남고 커서만 앞으로 간다.
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '031123-4567',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    await tester.pump();
+    final controller = tester.widget<TextField>(field).controller!;
+    expect(controller.text, '031-123-4567');
+    expect(controller.selection.baseOffset, 3);
+
+    await tester.enterText(field, '01012345678');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '0109-1234-5678',
+        selection: TextSelection.collapsed(offset: 4),
+      ),
+    );
+    await tester.pump();
+    expect(controller.text, '010-1234-5678', reason: '끝 숫자가 밀려나지 않는다');
+  });
+
+  testWidgets('하이픈 없이 저장된 연락처도 끝 숫자가 밀려나지 않는다', (tester) async {
+    await repository.saveRewardPolicy(
+      const RewardPolicy(contact: '01012345678'),
+    );
+    await _open(tester, const RewardPolicyScreen(), repository);
+    final field = find.byType(TextField).last;
+    await tester.showKeyboard(field);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '010912345678',
+        selection: TextSelection.collapsed(offset: 4),
+      ),
+    );
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, '01012345678');
+  });
+
   group('메뉴 및 서비스 등록', () {
     testWidgets('50개가 되면 입력을 막고, 하나 지우면 다시 추가할 수 있다', (tester) async {
       await repository.saveMenus([for (var i = 0; i < 49; i++) '메뉴$i']);
@@ -330,6 +398,74 @@ void main() {
       expect(await repository.fetchMenus(), contains('유자차'));
     });
 
+    testWidgets('지운 뒤 삭제 취소를 누르면 원래 자리로 돌아온다', (tester) async {
+      await repository.saveMenus(['라떼', '크로플', '유자차']);
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.tap(find.byTooltip('라떼 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('크로플 삭제'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(ReplyToast)).bottom,
+        lessThan(tester.getRect(find.text('저장')).top),
+      );
+      await tester.tap(find.text('삭제 취소'));
+      await tester.pumpAndSettle();
+      expect(find.text('삭제 취소'), findsNothing);
+      expect(find.text('라떼'), findsNothing, reason: '방금 지운 것만 되돌린다');
+      expect(
+        tester.getTopLeft(find.text('크로플')).dy,
+        lessThan(tester.getTopLeft(find.text('유자차')).dy),
+      );
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      expect(await repository.fetchMenus(), ['크로플', '유자차']);
+    });
+
+    testWidgets('삭제 취소는 잠시 뒤나 화면을 나갈 때 사라진다', (tester) async {
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.tap(find.byTooltip('크로플 삭제'));
+      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(const Duration(seconds: 3));
+      expect(find.text('삭제 취소'), findsNothing);
+      expect(find.text('크로플'), findsNothing);
+      await tester.tap(find.byTooltip('아메리카노 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreMenuScreen), findsNothing);
+      expect(find.text('삭제 취소'), findsNothing);
+    });
+
+    testWidgets('연달아 지우고 바로 저장해도 삭제 취소가 남지 않는다', (tester) async {
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.tap(find.byTooltip('크로플 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('아메리카노 삭제'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreMenuScreen), findsNothing);
+      expect(find.text('삭제 취소'), findsNothing);
+    });
+
+    testWidgets('다시 50개를 채운 뒤 삭제 취소를 누르면 한도를 알린다', (tester) async {
+      await repository.saveMenus([for (var i = 0; i < 50; i++) '메뉴$i']);
+      await _open(tester, const StoreMenuScreen(), repository);
+      await tester.tap(find.byTooltip('메뉴0 삭제'));
+      await tester.pump();
+      final undo = tester.widget<ReplyToast>(find.byType(ReplyToast));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(StoreMenuScreen)),
+      );
+      container.read(storeMenuViewModelProvider.notifier).add('유자차');
+      undo.onPressed!();
+      await tester.pumpAndSettle();
+      expect(find.text('50/50'), findsOneWidget);
+      expect(find.text('메뉴0'), findsNothing);
+      expect(find.textContaining('최대 50개까지'), findsOneWidget);
+    });
+
     testWidgets('모두 지우면 빈 목록 문구를 보여 준다', (tester) async {
       await repository.saveMenus(['크로플']);
       await _open(tester, const StoreMenuScreen(), repository);
@@ -391,6 +527,25 @@ void main() {
     });
   });
 
+  testWidgets('항목 사이는 온보딩이 24, 가게 프로필이 32다', (tester) async {
+    double gapAbove(Finder above, String label) =>
+        tester.getTopLeft(find.text(label)).dy - tester.getBottomLeft(above).dy;
+    final input = find.byType(ReplyInputField);
+    final lastChip = find.widgetWithText(ReplySelectChip, '생활서비스');
+
+    await _open(tester, OnboardingStoreScreen(onFinished: () {}), repository);
+    await tester.tap(find.text('음식점'));
+    await tester.pump();
+    expect(gapAbove(find.textContaining('자연스럽게'), '가게 이름'), 28);
+    expect(gapAbove(input, '업종'), 24);
+    expect(gapAbove(lastChip, '리뷰 받는 앱'), 24);
+
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, const StoreProfileScreen(), repository);
+    expect(gapAbove(input, '업종'), 32);
+    expect(gapAbove(lastChip, '리뷰 받는 앱'), 32);
+  });
+
   testWidgets('마이에서 가게 정보 화면을 열고 돌아온다', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(child: ReplyApp(initialLocation: '/')),
@@ -400,7 +555,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final (label, screen) in [
       ('가게 프로필 수정', StoreProfileScreen),
-      ('메뉴 및 서비스 등록', StoreMenuScreen),
+      ('메뉴 및 서비스', StoreMenuScreen),
       ('보상 정책', RewardPolicyScreen),
     ]) {
       await tester.tap(find.text(label));

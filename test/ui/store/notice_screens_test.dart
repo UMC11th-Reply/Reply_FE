@@ -10,6 +10,7 @@ import 'package:reply/domain/models/store_notice.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_theme.dart';
+import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/report/widgets/report_sections.dart';
 import 'package:reply/ui/store/views/notice_edit_row.dart';
@@ -486,6 +487,15 @@ void main() {
     await _tap(tester, find.text('답글에 공지 넣기'));
     expect(isOn(), isFalse);
     expect(_contents(tester), hasLength(4));
+    double opacityOf(Finder finder) => tester
+        .widgetList<Opacity>(
+          find.ancestor(of: finder, matching: find.byType(Opacity)),
+        )
+        .fold(1, (value, widget) => value * widget.opacity);
+    expect(opacityOf(find.text('공지 4/10')), 0.45);
+    expect(opacityOf(find.text(_pinned)), 0.45);
+    expect(opacityOf(find.text(_ended)), 0.45);
+    expect(opacityOf(find.byType(NoticeSwitch)), 1);
     repository.failSave = true;
     await _tap(tester, find.byType(NoticeSwitch));
     expect(isOn(), isFalse);
@@ -553,6 +563,47 @@ void main() {
     expect(_contents(tester), [_pinned, _cookie, _dayOff, _ended]);
   });
 
+  testWidgets('누르면 손잡이까지 한 줄 전체의 배경이 바뀐다', (tester) async {
+    await _open(tester, repository);
+    for (final content in [_cookie, _ended]) {
+      final row = find.ancestor(
+        of: find.text(content),
+        matching: find.byType(NoticeEditRow),
+      );
+      final ink = find.descendant(of: row, matching: find.byType(InkWell));
+      expect(tester.getRect(ink.first), tester.getRect(row));
+    }
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('다시 쓰기')),
+      isSemantics(label: '다시 쓰기', isButton: true, hasTapAction: true),
+    );
+  });
+
+  testWidgets('끝난 공지만 남으면 홈에서 흐리게 보여 준다', (tester) async {
+    await repository.save(
+      NoticeBoard(
+        notices: [
+          for (var day = 1; day <= 4; day++)
+            _notice(
+              '$day',
+              start: DateTime(2026, 11),
+              end: DateTime(2026, 11, day),
+            ),
+        ],
+      ),
+    );
+    await _open(tester, repository, location: '/');
+    expect(find.text('공지 4'), findsOneWidget);
+    expect(find.text('공지 1'), findsNothing, reason: '최근에 끝난 3개만');
+    expect(find.text('종료'), findsNWidgets(3));
+    expect(find.text('11월 1일 ~ 11월 4일'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('공지 4')).style?.color,
+      ReplyColors.gray400,
+    );
+    expect(find.byType(NoticeEmptyCard), findsNothing);
+  });
+
   testWidgets('홈은 끝난 공지를 빼고, 넣기를 끄면 안내 문구를 보여 준다', (tester) async {
     _now = DateTime(2026, 11, 30, 23, 59);
     await _open(tester, repository, location: '/');
@@ -575,23 +626,6 @@ void main() {
     expect(find.textContaining("'답글에 공지 넣기'를 켜면"), findsOneWidget);
     await _tap(tester, find.text('답글에 공지 넣기 켜기'));
     expect(find.text(_pinned), findsOneWidget);
-  });
-
-  testWidgets('등록한 공지가 모두 끝나면 홈에서 알린다', (tester) async {
-    await repository.save(
-      NoticeBoard(
-        notices: [
-          StoreNotice(
-            id: 'a',
-            content: '끝난 공지',
-            endDate: DateTime(2026, 11, 21),
-          ),
-        ],
-      ),
-    );
-    await _open(tester, repository, location: '/');
-    expect(find.text('끝난 공지'), findsNothing);
-    expect(find.text('지금 답글에 들어가는 공지가 없어요'), findsOneWidget);
   });
 
   testWidgets('화면을 연 뒤 날짜가 바뀌면 지난 날짜로 저장하지 않는다', (tester) async {

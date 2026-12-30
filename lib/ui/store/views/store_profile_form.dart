@@ -14,12 +14,14 @@ class StoreProfileForm extends StatefulWidget {
     required this.onNameChanged,
     required this.onCategorySelected,
     required this.onAppToggled,
+    this.sectionGap = storeSectionGap,
   });
 
   final StoreProfile profile;
   final ValueChanged<String> onNameChanged;
   final ValueChanged<StoreCategory> onCategorySelected;
   final ValueChanged<ReviewApp> onAppToggled;
+  final double sectionGap;
 
   @override
   State<StoreProfileForm> createState() => _StoreProfileFormState();
@@ -37,7 +39,7 @@ class _StoreProfileFormState extends State<StoreProfileForm> {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: storeSectionGap,
+    spacing: widget.sectionGap,
     children: [
       StoreFormSection(
         label: '가게 이름',

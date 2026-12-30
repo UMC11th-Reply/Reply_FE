@@ -20,6 +20,7 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
   final _input = TextEditingController();
   final _focus = FocusNode();
   String? _error;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undoToast;
 
   StoreMenuViewModel get _viewModel =>
       ref.read(storeMenuViewModelProvider.notifier);
@@ -53,33 +54,66 @@ class _StoreMenuScreenState extends ConsumerState<StoreMenuScreen> {
     aboveButton: true,
   );
 
+  void _remove(List<String> menus, String name) {
+    _viewModel.remove(name);
+    final toast = showReplyToast(
+      context,
+      '삭제 취소',
+      aboveButton: true,
+      onPressed: () => _restore(name, menus.indexOf(name)),
+    );
+    _undoToast = toast;
+    toast.closed.whenComplete(() {
+      if (_undoToast == toast) _undoToast = null;
+    });
+  }
+
+  void _restore(String name, int index) {
+    if (!mounted || _undoToast == null) return;
+    _hideUndo();
+    if (!_viewModel.restore(name, index)) _showFull();
+  }
+
+  void _hideUndo() {
+    if (_undoToast == null) return;
+    _undoToast = null;
+    // 앞 토스트가 사라지는 중이면 아직 뜨지 않은 토스트까지 함께 지운다.
+    ScaffoldMessenger.of(context).clearSnackBars();
+  }
+
   Future<bool> _save() async {
+    _hideUndo();
     // 입력칸에 적어 두고 추가하지 않은 메뉴도 함께 저장한다.
     if (_input.text.trim().isNotEmpty && !_add(_input.text)) return false;
     return _viewModel.save();
   }
 
   @override
-  Widget build(BuildContext context) => StoreFormScaffold<List<String>>(
-    title: '메뉴 및 서비스 등록',
-    draft: ref.watch(storeMenuViewModelProvider),
-    onRetry: () => ref.invalidate(storeMenuViewModelProvider),
-    onSave: _save,
-    hasPendingInput: _input.text.trim().isNotEmpty,
-    builder: (context, menus) => _MenuForm(
-      menus: menus,
-      input: _input,
-      focus: _focus,
-      error: _error,
-      onAdd: (name) {
-        if (!_add(name)) return;
-        if (menus.length + 1 >= storeMenuMaxCount) return _showFull();
-        // 이어서 여러 메뉴를 적을 수 있게 키보드를 닫지 않는다.
-        _focus.requestFocus();
-      },
-      onInputChanged: () => setState(() => _error = null),
-      onFullPressed: _showFull,
-      onRemove: _viewModel.remove,
+  Widget build(BuildContext context) => PopScope(
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) _hideUndo();
+    },
+    child: StoreFormScaffold<List<String>>(
+      title: '메뉴 및 서비스 등록',
+      draft: ref.watch(storeMenuViewModelProvider),
+      onRetry: () => ref.invalidate(storeMenuViewModelProvider),
+      onSave: _save,
+      hasPendingInput: _input.text.trim().isNotEmpty,
+      builder: (context, menus) => _MenuForm(
+        menus: menus,
+        input: _input,
+        focus: _focus,
+        error: _error,
+        onAdd: (name) {
+          if (!_add(name)) return;
+          if (menus.length + 1 >= storeMenuMaxCount) return _showFull();
+          // 이어서 여러 메뉴를 적을 수 있게 키보드를 닫지 않는다.
+          _focus.requestFocus();
+        },
+        onInputChanged: () => setState(() => _error = null),
+        onFullPressed: _showFull,
+        onRemove: (name) => _remove(menus, name),
+      ),
     ),
   );
 }

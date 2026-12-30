@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/models/store_info.dart';
 import '../../core/reply_inputs.dart';
 import '../view_models/reward_policy_view_model.dart';
+import 'store_contact_formatter.dart';
 import 'store_form_scaffold.dart';
 import 'store_form_section.dart';
 
@@ -78,11 +78,9 @@ class _RewardPolicyFormState extends State<_RewardPolicyForm> {
           placeholder: '예) 0507-000-0000',
           maxLength: storeContactMaxLength,
           showCounter: false,
-          // 하이픈이 있는 숫자 키보드를 연다.
-          keyboardType: const TextInputType.numberWithOptions(signed: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp('[0-9-]')),
-          ],
+          // 숫자만 있는 3x4 키보드를 열고 하이픈은 자동으로 넣는다.
+          keyboardType: TextInputType.number,
+          inputFormatters: const [StoreContactFormatter()],
           onChanged: widget.onContactChanged,
         ),
       ),

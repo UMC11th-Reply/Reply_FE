@@ -163,17 +163,18 @@ const _homeIndicator = 34.0;
 
 /// 화면 아래에 고정한 버튼이 있으면 aboveButton을 켜서 버튼을 가리지 않게 한다.
 /// 피그마의 위치가 다른 화면은 홈 표시줄 위로 띄울 여백을 bottomInset으로 정한다.
-void showReplyToast(
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showReplyToast(
   BuildContext context,
   String message, {
   bool aboveButton = false,
   double? bottomInset,
+  VoidCallback? onPressed,
 }) {
   final messenger = ScaffoldMessenger.of(context);
   final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
   final inset = bottomInset ?? (aboveButton ? _toastButtonInset : null);
   messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
+  return messenger.showSnackBar(
     SnackBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -184,7 +185,10 @@ void showReplyToast(
           : EdgeInsets.only(
               bottom: inset + max(0, _homeIndicator - safeBottom),
             ),
-      content: Center(heightFactor: 1, child: ReplyToast(message: message)),
+      content: Center(
+        heightFactor: 1,
+        child: ReplyToast(message: message, onPressed: onPressed),
+      ),
     ),
   );
 }
