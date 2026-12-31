@@ -86,7 +86,7 @@ public struct NoticeToast: View {
     if let message {
       Text(message).lineLimit(2).labelStyle(14, 500, .white).multilineTextAlignment(.center)
         .padding(.horizontal, 18).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.primaryInk))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.solid))
         .opacity(0.92).allowsHitTesting(false)
         // 두 줄 안내는 Figma처럼 자판 첫 줄에 걸치게 내려 말투 버튼을 덜 가립니다.
         .offset(y: message.contains("\n") ? 45 : 0)
@@ -144,8 +144,8 @@ public struct ConversionStatus: View {
   private func message(_ text: String) -> some View {
     HStack(spacing: 6) {
       KeyboardIcon.generate.image.renderingMode(.template).resizable()
-        .frame(width: 16, height: 16).foregroundColor(.violet).accessibilityHidden(true)
-      Text(text).labelStyle(14, 500, .violet)
+        .frame(width: 16, height: 16).foregroundColor(.accentInk).accessibilityHidden(true)
+      Text(text).labelStyle(14, 500, .accentInk)
     }.padding(.vertical, 9).frame(maxWidth: .infinity)
   }
 }

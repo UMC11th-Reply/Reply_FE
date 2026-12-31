@@ -90,7 +90,7 @@ public struct SituationPicker: View {
         Button(action: apply) {
           Text("다시 생성하기").labelStyle(16, 600, .white)
             .frame(maxWidth: .infinity).frame(height: 44)
-            .panel(.primaryInk, radius: 14, shadow: 0)
+            .panel(.solid, radius: 14, shadow: 0)
         }.buttonStyle(KeyPressStyle()).padding(.horizontal, 16).padding(.top, 8)
       }
     }

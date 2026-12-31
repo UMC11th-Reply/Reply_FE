@@ -19,10 +19,20 @@ extension Color {
   package static let ink = Color(0x2E2B2C, dark: 0xFFFFFF)
   package static let primaryInk = Color(rgb: 0x1A1A1A)
   package static let violet = Color(rgb: 0x4A2FE8)
-  package static let lavender = Color(rgb: 0xF5F3FF)
+  package static let lavender = Color(0xF5F3FF, dark: 0xFFFFFF, darkAlpha: 0.16)
   package static let hint = Color(0x9EA0A8, dark: 0xCCCED3)
   package static let secondaryInk = Color(0x75767B, dark: 0xCCCED3)
   package static let fog = Color(rgb: 0xEDEEF0)
+
+  /// 변환 결과를 누르는 방법을 알려 주는 글자입니다.
+  public static let guideInk = Color(0x737373, dark: 0xCCCED3)
+  /// 카드와 버튼 위의 강조 글자입니다. 밝은 앱 위에서 `surface`가 밝아져도 읽히도록 다크에서는 `accent`보다 밝습니다.
+  static let accentInk = Color(0x4A2FE8, dark: 0xD2CAFF)
+  static let tagInk = Color(0x56565B, dark: 0xCCCED3)
+  static let resultInk = Color(0x1A1A1A, dark: 0xFFFFFF)
+  /// 흰 글자를 올리는 안내와 버튼의 면입니다.
+  static let solid = Color(0x1A1A1A, dark: 0x696969)
+  static let skeleton = Color(0xEDEEF0, dark: 0xFFFFFF, darkAlpha: 0.1)
 
   static let surface = Color(0xFFFFFF, dark: 0xFFFFFF, darkAlpha: 0.16)
   static let cursorKey = Color(0xF2F2F7, dark: 0xFFFFFF, darkAlpha: 0.1)
