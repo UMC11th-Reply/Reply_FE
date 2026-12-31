@@ -252,6 +252,33 @@ void main() {
     expect(find.text('+ 답글 추가'), findsOneWidget);
   });
 
+  testWidgets('답글 수정 중 한글 조합이 끝나기 전에 바깥을 누르면 첫 100자를 저장한다', (tester) async {
+    final container = ProviderContainer.test();
+    container.read(toneViewModelProvider.notifier).addReply('기존 답글');
+    await showScreen(tester, container);
+    await tapText(tester, '기존 답글');
+
+    final expected = '${'가' * 99}👍🏻';
+    final input = '$expected나';
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: input,
+        selection: TextSelection.collapsed(offset: input.length),
+        composing: TextRange(start: expected.length, end: input.length),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(input), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsNothing);
+    expect(
+      container.read(toneViewModelProvider).manualReplies.single.text,
+      expected,
+    );
+  });
+
   testWidgets('작은 화면과 큰 글꼴에서 20개가 되면 추가를 숨기고 삭제하면 다시 표시한다', (tester) async {
     final container = ProviderContainer.test();
     final model = container.read(toneViewModelProvider.notifier);

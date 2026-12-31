@@ -48,7 +48,11 @@ class _ToneSampleRowState extends State<ToneSampleRow> {
   void _onFocus() {
     if (!_editing || _focus.hasFocus) return;
     setState(() => _editing = false);
-    if (_controller.text != widget.sample.text) widget.onSave(_controller.text);
+    // 한글 조합 중 포커스를 잃으면 입력 길이 제한이 적용되기 전에 저장될 수 있다.
+    final text = _controller.text.characters
+        .take(ToneState.maxLength)
+        .toString();
+    if (text != widget.sample.text) widget.onSave(text);
   }
 
   void _tap() {
