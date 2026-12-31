@@ -1,15 +1,20 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/repositories/auth_repository.dart';
+import '../../data/services/social_login_service.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
+import '../history/widgets/reply_history_widgets.dart';
 import 'keyboard_switch_screen.dart';
 import 'onboarding_check.dart';
 import 'reply_logo_tile.dart';
 import 'terms_agreement_sheet.dart';
 
-/// A105 로그인. 실제 Apple·카카오 인증은 서버 연동 때 연결하고,
-/// 지금은 버튼을 누르면 약관 동의로 바로 넘어간다.
-class LoginScreen extends StatelessWidget {
+/// A105 로그인.
+class LoginScreen extends ConsumerStatefulWidget {
   /// 신규 회원. [completedSteps]는 앞에서 끝낸 키보드 단계 수(0~2)다.
   const LoginScreen({
     super.key,
@@ -27,26 +32,86 @@ class LoginScreen extends StatelessWidget {
   final bool returning;
   final int completedSteps;
   final VoidCallback? onBack;
-  final VoidCallback onSignedIn;
 
-  Future<void> _signIn(BuildContext context) async {
-    if (await showTermsAgreement(context) && context.mounted) onSignedIn();
+  /// 이번에 가입했으면 true를 받는다.
+  final ValueChanged<bool> onSignedIn;
+
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  late final AppLifecycleListener _lifecycle;
+
+  /// 로그인하는 동안 버튼을 막는다.
+  var _busy = false;
+
+  /// 마지막으로 누른 로그인만 처리한다.
+  var _attempt = 0;
+
+  /// 약관을 닫았다가 다시 로그인해도 처음 가입한 회원으로 본다.
+  var _isNewMember = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _unlockAfterReturn);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// 카카오톡에서 로그인하지 않고 돌아오면 결과가 오지 않아 버튼을 다시 푼다.
+  void _unlockAfterReturn() {
+    if (!_busy) return;
+    final attempt = _attempt;
+    Timer(const Duration(seconds: 3), () {
+      if (mounted && _busy && attempt == _attempt) {
+        setState(() => _busy = false);
+      }
+    });
+  }
+
+  Future<void> _signIn(SocialProvider provider) async {
+    if (_busy) return;
+    final attempt = ++_attempt;
+    setState(() => _busy = true);
+    final auth = ref.read(authRepositoryProvider);
+    try {
+      final login = await auth.signIn(provider);
+      if (login == null || !mounted || attempt != _attempt) return;
+      _isNewMember |= login.isNewMember;
+      if (!login.requiredTermsAgreed) {
+        if (!await showTermsAgreement(context)) return;
+      }
+      await auth.start(login);
+      if (mounted) widget.onSignedIn(_isNewMember);
+    } catch (_) {
+      if (mounted && attempt == _attempt) {
+        showReplyToast(context, '로그인하지 못했어요. 다시 시도해 주세요.');
+      }
+    } finally {
+      if (mounted && attempt == _attempt) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     body: DecoratedBox(
-      decoration: returning ? const BoxDecoration() : onboardingGradient,
+      decoration: widget.returning ? const BoxDecoration() : onboardingGradient,
       child: SafeArea(
         minimum: const EdgeInsets.only(bottom: 34),
         child: Column(
           children: [
-            if (onBack case final onBack?)
+            if (widget.onBack case final onBack?)
               ReplyTopBar(title: '로그인', onBack: onBack),
             Expanded(
-              child: returning
+              child: widget.returning
                   ? const _WelcomeBack()
-                  : _Checklist(completedSteps: completedSteps),
+                  : _Checklist(completedSteps: widget.completedSteps),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -59,7 +124,7 @@ class LoginScreen extends StatelessWidget {
                     background: Colors.black,
                     pressed: const Color(0xFF383838),
                     foreground: ReplyColors.white,
-                    onPressed: () => _signIn(context),
+                    onPressed: () => _signIn(SocialProvider.apple),
                   ),
                   _SocialButton(
                     label: '카카오로 계속하기',
@@ -72,7 +137,7 @@ class LoginScreen extends StatelessWidget {
                     background: const Color(0xFFFEE500),
                     pressed: const Color(0xFFEDD400),
                     foreground: Colors.black,
-                    onPressed: () => _signIn(context),
+                    onPressed: () => _signIn(SocialProvider.kakao),
                   ),
                 ],
               ),
