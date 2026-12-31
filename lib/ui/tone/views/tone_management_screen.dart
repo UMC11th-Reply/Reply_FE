@@ -11,6 +11,7 @@ import '../../core/reply_inputs.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/tone_view_model.dart';
+import 'tone_sample_row.dart';
 
 class ToneManagementScreen extends ConsumerStatefulWidget {
   const ToneManagementScreen({super.key, this.onBack});
@@ -27,11 +28,16 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
   bool _adding = false;
-  Timer? _notice;
+  int? _openId;
+  Timer? _noticeTimer;
+  String? _notice;
+  static const _inactive = '아래 내 말투 학습에서 답글을 직접 추가하거나 스위치를 켜야 학습돼요';
+  static const _duplicate = '이미 추가한 답글이에요.';
+  static const _limit = '최대 20개까지 추가할 수 있어요. 안 쓰는 답글을 지우고 추가해 주세요';
 
   @override
   void dispose() {
-    _notice?.cancel();
+    _noticeTimer?.cancel();
     _draft.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -40,28 +46,41 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
 
   void _toggle(bool value) {
     ref.read(toneViewModelProvider.notifier).toggle(value);
-    _setNotice(!value && !ref.read(toneViewModelProvider).personalAvailable);
+    _setNotice(
+      !value && !ref.read(toneViewModelProvider).personalAvailable
+          ? _inactive
+          : null,
+    );
   }
 
   void _select(ReplyTone tone) {
     if (tone == ReplyTone.personal &&
         !ref.read(toneViewModelProvider).personalAvailable) {
-      _setNotice(true);
+      _setNotice(_inactive);
       return;
     }
     ref.read(toneViewModelProvider.notifier).select(tone);
   }
 
-  void _setNotice(bool show) {
-    _notice?.cancel();
-    setState(() {
-      _notice = null;
-      if (show) {
-        _notice = Timer(const Duration(milliseconds: 2300), () {
-          if (mounted) setState(() => _notice = null);
-        });
-      }
-    });
+  void _setNotice(String? message) {
+    _noticeTimer?.cancel();
+    setState(() => _notice = message);
+    if (message != null) {
+      _noticeTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _notice = null);
+      });
+    }
+  }
+
+  void _edit(int id, String text) {
+    final result = ref.read(toneViewModelProvider.notifier).editReply(id, text);
+    _setNotice(result == SampleResult.duplicate ? _duplicate : null);
+  }
+
+  void _delete(int id) {
+    ref.read(toneViewModelProvider.notifier).removeReply(id);
+    _openId = null;
+    _setNotice(null);
   }
 
   void _showEditor() {
@@ -73,9 +92,10 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
   }
 
   void _start() {
-    _notice?.cancel();
+    _noticeTimer?.cancel();
     setState(() {
       _notice = null;
+      _openId = null;
       _adding = true;
     });
     _focus.requestFocus();
@@ -83,14 +103,18 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
   }
 
   void _finish({String? text}) {
-    _focus.unfocus();
-    setState(() {
-      if (text != null) {
-        ref.read(toneViewModelProvider.notifier).addReply(text);
+    if (text != null) {
+      final result = ref.read(toneViewModelProvider.notifier).addReply(text);
+      if (result == SampleResult.duplicate) {
+        _setNotice(_duplicate);
+        return;
       }
-      _adding = false;
-    });
+      if (result == SampleResult.invalid) return;
+    }
+    _focus.unfocus();
+    _adding = false;
     _draft.clear();
+    _setNotice(ref.read(toneViewModelProvider).isFull ? _limit : null);
   }
 
   @override
@@ -209,29 +233,24 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 16),
-                                for (final reply in state.replies)
-                                  Container(
-                                    width: double.infinity,
-                                    margin: const EdgeInsets.only(bottom: 8),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 14,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: ReplyColors.white,
-                                      borderRadius: ReplyRadius.r14,
-                                      border: Border.all(
-                                        color: ReplyColors.gray200,
+                                for (final sample in state.manualReplies)
+                                  Padding(
+                                    key: ValueKey(sample.id),
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: ToneSampleRow(
+                                      sample: sample,
+                                      open: _openId == sample.id,
+                                      onOpen: (open) => setState(
+                                        () => _openId = open ? sample.id : null,
                                       ),
-                                    ),
-                                    child: Text(
-                                      reply,
-                                      style: ReplyTextStyles.bodyM,
+                                      onSave: (value) =>
+                                          _edit(sample.id, value),
+                                      onDelete: () => _delete(sample.id),
                                     ),
                                   ),
                                 if (_adding)
                                   _editor()
-                                else
+                                else if (!state.isFull)
                                   ReplyButton.pill(
                                     label: '+ 답글 추가',
                                     type: ReplyPillType.gray,
@@ -246,20 +265,23 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
                   ),
                   IgnorePointer(
                     child: Align(
-                      alignment: const Alignment(0, 0.25),
+                      alignment: _notice == _inactive
+                          ? const Alignment(0, 0.25)
+                          : Alignment.bottomCenter,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 220),
                           switchInCurve: Curves.easeOut,
                           switchOutCurve: Curves.easeIn,
                           child: _notice == null
                               ? null
-                              : const SizedBox(
-                                  width: 282,
-                                  child: ReplyToast(
-                                    message: '아래 내 말투 학습에서 답글을 직접 추가하거나 스위치를 켜야 학습돼요',
+                              : ConstrainedBox(
+                                  key: ValueKey(_notice),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 282,
                                   ),
+                                  child: ReplyToast(message: _notice!),
                                 ),
                         ),
                       ),
@@ -284,7 +306,7 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
           controller: _draft,
           focusNode: _focus,
           placeholder: '',
-          maxLength: 100,
+          maxLength: ToneState.maxLength,
           maxLines: null,
         ),
         Wrap(
@@ -296,7 +318,8 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
               builder: (context, value, _) {
                 final text = value.text.trim();
                 final valid =
-                    text.isNotEmpty && value.text.characters.length <= 100;
+                    text.isNotEmpty &&
+                    value.text.characters.length <= ToneState.maxLength;
                 return ReplyButton.pill(
                   label: '추가',
                   type: ReplyPillType.dark,
