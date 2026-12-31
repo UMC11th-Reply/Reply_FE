@@ -55,6 +55,15 @@ final class SavedPhrasesTests: XCTestCase {
     }
   }
 
+  /// 앱이 로그아웃으로 보는 값이면 키보드도 계정 문구를 보여 주지 않습니다.
+  func testAccountWithoutBooleanExpiredFallsBackToDefaults() {
+    let key = "phrase_categories/1"
+    for expired in ["", ",\"expired\":null", ",\"expired\":0", ",\"expired\":1", ",\"expired\":\"false\""] {
+      let broken = "{\"version\":1,\"accountId\":\"1\"\(expired)}"
+      XCTAssertNil(shown(["phrase_account": broken, key: categories("문구")]), broken)
+    }
+  }
+
   func testKeepsOrderAndSkipsUnreadableItems() {
     let saved = """
       {"version":1,"categories":[{"name":" ","phrases":[]},{"name":"나","phrases":[{"text":"둘"},{"text":7},"글",{"text":"하나"}]},{"name":"가","phrases":[]}]}
