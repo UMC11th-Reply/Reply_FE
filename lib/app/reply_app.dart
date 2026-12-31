@@ -38,7 +38,9 @@ import '../ui/store/views/notice_list_screen.dart';
 import '../ui/store/views/reward_policy_screen.dart';
 import '../ui/store/views/store_menu_screen.dart';
 import '../ui/store/views/store_profile_screen.dart';
+import '../ui/template/view_models/phrase_account_view_model.dart';
 import '../ui/template/view_models/phrase_categories_view_model.dart';
+import '../ui/template/views/phrase_account_gate.dart';
 import '../ui/template/views/phrase_category_form_screen.dart';
 import '../ui/template/views/phrase_category_list_screen.dart';
 import '../ui/usage/views/ad_reward_dialog.dart';
@@ -124,9 +126,15 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
             builder: (context, ref, _) {
               // 조회 중이거나 실패하면 잘못된 건수 대신 비워 둔다.
               final count = ref.watch(replyCountProvider).value;
-              final categories = ref
-                  .watch(phraseCategoriesViewModelProvider)
-                  .value;
+              final accountId = ref
+                  .watch(phraseAccountProvider)
+                  .value
+                  ?.managedId;
+              final categories = accountId == null
+                  ? null
+                  : ref
+                        .watch(phraseCategoriesViewModelProvider(accountId))
+                        .value;
               return MyScreen(
                 historySummary: count == null ? '' : '$count건',
                 templateSummary: categories == null
@@ -146,12 +154,25 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                   MyDestination.logout: () => showAccountConfirmation(
                     context,
                     AccountAction.logout,
-                    onConfirmed: () => context.go('/onboarding'),
+                    onConfirmed: () {
+                      ref
+                          .read(phraseAccountProvider.notifier)
+                          .signOut()
+                          .ignore();
+                      context.go('/onboarding');
+                    },
                   ),
                   MyDestination.withdrawal: () => showAccountConfirmation(
                     context,
                     AccountAction.withdrawal,
-                    onConfirmed: () => context.go('/onboarding'),
+                    onConfirmed: () {
+                      // 서버를 연동하면 탈퇴에 성공한 뒤에 부른다.
+                      ref
+                          .read(phraseAccountProvider.notifier)
+                          .withdraw(_sampleAccountId)
+                          .ignore();
+                      context.go('/onboarding');
+                    },
                   ),
                   MyDestination.tone: () => context.push('/my/tone'),
                   MyDestination.templates: () => context.push('/my/phrases'),
@@ -282,20 +303,30 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
     ),
     GoRoute(
       path: '/my/phrases',
-      builder: (context, state) =>
-          PhraseCategoryListScreen(onBack: () => _popOrGo(context, '/my')),
+      builder: (context, state) => PhraseAccountGate(
+        builder: (accountId) => PhraseCategoryListScreen(
+          accountId: accountId,
+          onBack: () => _popOrGo(context, '/my'),
+        ),
+      ),
     ),
     GoRoute(
       path: '/my/phrases/new',
-      builder: (context, state) => PhraseCategoryFormScreen(
-        onClose: () => _popOrGo(context, '/my/phrases'),
+      builder: (context, state) => PhraseAccountGate(
+        builder: (accountId) => PhraseCategoryFormScreen(
+          accountId: accountId,
+          onClose: () => _popOrGo(context, '/my/phrases'),
+        ),
       ),
     ),
     GoRoute(
       path: '/my/phrases/:id',
-      builder: (context, state) => PhraseCategoryFormScreen(
-        categoryId: state.pathParameters['id'],
-        onClose: () => _popOrGo(context, '/my/phrases'),
+      builder: (context, state) => PhraseAccountGate(
+        builder: (accountId) => PhraseCategoryFormScreen(
+          accountId: accountId,
+          categoryId: state.pathParameters['id'],
+          onClose: () => _popOrGo(context, '/my/phrases'),
+        ),
       ),
     ),
   ],
@@ -336,17 +367,30 @@ final _onboardingRoutes = [
           completedSteps:
               int.tryParse(state.uri.queryParameters['done'] ?? '') ?? 0,
           onBack: () => _popOrGo(context, '/onboarding'),
-          onSignedIn: () => context.go('/onboarding/store'),
+          onSignedIn: () => _enterSampleAccount(context, '/onboarding/store'),
         ),
       ),
       GoRoute(
         path: 'welcome-back',
-        builder: (context, state) =>
-            LoginScreen.returning(onSignedIn: () => context.go('/')),
+        builder: (context, state) => LoginScreen.returning(
+          onSignedIn: () => _enterSampleAccount(context, '/'),
+        ),
       ),
     ],
   ),
 ];
+
+/// 실제 로그인을 연동하기 전까지 쓰는 임시 계정. 연동하면 서버의 회원 번호로 바꾼다.
+const _sampleAccountId = 'sample-user';
+
+void _enterSampleAccount(BuildContext context, String location) {
+  // 문구 계정을 저장하지 못해도 로그인은 막지 않는다.
+  ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(phraseAccountProvider.notifier).signIn(_sampleAccountId).ignore();
+  context.go(location);
+}
 
 void _popOrGo(BuildContext context, String fallback) {
   if (context.canPop()) {

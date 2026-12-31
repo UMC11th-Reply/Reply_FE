@@ -17,7 +17,13 @@ import 'phrase_card.dart';
 
 /// 기본 문구 관리 (28:9635).
 class PhraseCategoryListScreen extends ConsumerStatefulWidget {
-  const PhraseCategoryListScreen({super.key, required this.onBack});
+  const PhraseCategoryListScreen({
+    super.key,
+    required this.accountId,
+    required this.onBack,
+  });
+
+  final String accountId;
   final VoidCallback onBack;
 
   @override
@@ -30,6 +36,7 @@ class _PhraseCategoryListScreenState
   // 피그마에서 토스트는 화면 아래에서 58 떨어져 있다 (53:34034).
   static const _toastInset = 10.0;
 
+  late final _provider = phraseCategoriesViewModelProvider(widget.accountId);
   Timer? _returning;
 
   @override
@@ -58,9 +65,7 @@ class _PhraseCategoryListScreenState
 
   Future<void> _move(int oldIndex, int newIndex) async {
     if (oldIndex == newIndex) return;
-    final done = await ref
-        .read(phraseCategoriesViewModelProvider.notifier)
-        .move(oldIndex, newIndex);
+    final done = await ref.read(_provider.notifier).move(oldIndex, newIndex);
     if (done == true || !mounted) return;
     _toast(
       done == null ? '저장하는 중이에요. 잠시 후 다시 시도해 주세요' : '바꾸지 못했어요. 잠시 후 다시 시도해 주세요',
@@ -69,7 +74,7 @@ class _PhraseCategoryListScreenState
 
   @override
   Widget build(BuildContext context) {
-    final categories = ref.watch(phraseCategoriesViewModelProvider);
+    final categories = ref.watch(_provider);
     final count = categories.value?.length;
     return NoticeScaffold(
       title: '기본 문구 관리',
@@ -105,7 +110,7 @@ class _PhraseCategoryListScreenState
         ),
         AsyncError(isLoading: false) => NoticeMessage(
           message: '기본 문구를 불러오지 못했어요',
-          onAction: () => ref.invalidate(phraseCategoriesViewModelProvider),
+          onAction: () => ref.invalidate(_provider),
         ),
         _ => const NoticeLoading(),
       },

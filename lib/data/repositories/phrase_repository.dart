@@ -2,14 +2,20 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/models/phrase_account.dart';
 import '../../domain/models/phrase_category.dart';
 import '../services/phrase_store.dart';
 
 abstract interface class PhraseRepository {
-  Future<List<PhraseCategory>> fetch();
+  Future<PhraseAccount> fetchAccount();
+  Future<void> saveAccount(PhraseAccount account);
+
+  Future<List<PhraseCategory>> fetch(String accountId);
 
   /// 목록 순서대로 한 번에 저장한다.
-  Future<void> save(List<PhraseCategory> categories);
+  Future<void> save(String accountId, List<PhraseCategory> categories);
+
+  Future<void> delete(String accountId);
 }
 
 /// 기본 문구는 서버에 보내지 않고 기기에만 저장한다.
@@ -19,20 +25,66 @@ class LocalPhraseRepository implements PhraseRepository {
   static const _version = 1;
 
   final PhraseStore _store;
+  Future<void> _last = Future.value();
+
+  /// 부른 순서대로 하나씩 처리한다. 늦게 끝난 저장이 탈퇴한 계정의 문구를 되살리거나
+  /// 앞선 계정 상태가 나중 것을 덮지 않게 한다.
+  Future<T> _inOrder<T>(Future<T> Function() task) {
+    final result = _last.then((_) => task());
+    _last = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  /// 읽을 수 없으면 다른 사람의 문구가 보이지 않도록 로그아웃한 것으로 본다.
+  @override
+  Future<PhraseAccount> fetchAccount() => _inOrder(
+    () async => switch (_parse(await _store.readAccount())) {
+      {
+        'version': _version,
+        'accountId': final String id,
+        'expired': final bool isExpired,
+      }
+          when id.isNotEmpty =>
+        isExpired ? PhraseAccount.expired(id) : PhraseAccount.signedIn(id),
+      _ => const PhraseAccount.signedOut(),
+    },
+  );
+
+  @override
+  Future<void> saveAccount(PhraseAccount account) => _inOrder(
+    () => _store.writeAccount(
+      jsonEncode({
+        'version': _version,
+        'accountId': account.id,
+        'expired': account.isExpired,
+      }),
+    ),
+  );
 
   /// 저장한 적이 없으면 처음 보여 줄 문구를 저장하지 않고 돌려준다.
   @override
-  Future<List<PhraseCategory>> fetch() async {
-    final saved = await _store.read();
-    if (saved == null) return defaultPhraseCategories;
-    final categories = _decode(saved);
+  Future<List<PhraseCategory>> fetch(String accountId) => _inOrder(() async {
+    final categories = _decode(await _store.readCategories(accountId));
     // 카테고리는 항상 하나 이상이므로 하나도 읽지 못했으면 데이터가 손상된 것이다.
     return categories.isEmpty ? defaultPhraseCategories : categories;
-  }
+  });
 
   @override
-  Future<void> save(List<PhraseCategory> categories) =>
-      _store.write(_encode(categories));
+  Future<void> save(String accountId, List<PhraseCategory> categories) =>
+      _inOrder(() => _store.writeCategories(accountId, _encode(categories)));
+
+  @override
+  Future<void> delete(String accountId) =>
+      _inOrder(() => _store.removeCategories(accountId));
+
+  static Object? _parse(String? source) {
+    if (source == null) return null;
+    try {
+      return jsonDecode(source);
+    } on FormatException {
+      return null;
+    }
+  }
 
   static String _encode(List<PhraseCategory> categories) => jsonEncode({
     'version': _version,
@@ -50,14 +102,8 @@ class LocalPhraseRepository implements PhraseRepository {
   });
 
   /// 읽을 수 없는 항목은 건너뛰고 나머지를 살린다.
-  static List<PhraseCategory> _decode(String source) {
-    final Object? json;
-    try {
-      json = jsonDecode(source);
-    } on FormatException {
-      return const [];
-    }
-    if (json case {
+  static List<PhraseCategory> _decode(String? source) {
+    if (_parse(source) case {
       'version': _version,
       'categories': final List<Object?> items,
     }) {

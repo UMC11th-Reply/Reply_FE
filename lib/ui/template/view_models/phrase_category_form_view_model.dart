@@ -43,14 +43,21 @@ class PhraseCategoryFormState {
   );
 }
 
-/// 카테고리 추가와 수정. id가 null이면 새 카테고리다. 목록을 불러온 뒤에 연다.
+/// 어느 계정의 어떤 카테고리인지. categoryId가 null이면 새 카테고리다.
+typedef PhraseCategoryFormArgs = ({String accountId, String? categoryId});
+
+/// 카테고리 추가와 수정. 목록을 불러온 뒤에 연다.
 class PhraseCategoryFormViewModel extends Notifier<PhraseCategoryFormState> {
-  PhraseCategoryFormViewModel(this._id);
-  final String? _id;
+  PhraseCategoryFormViewModel(this._args);
+  final PhraseCategoryFormArgs _args;
+
+  late final _list = phraseCategoriesViewModelProvider(_args.accountId);
 
   @override
   PhraseCategoryFormState build() {
-    final saved = _categories.where((item) => item.id == _id).firstOrNull;
+    final saved = _categories
+        .where((item) => item.id == _args.categoryId)
+        .firstOrNull;
     return PhraseCategoryFormState(
       saved: saved,
       name: saved?.name ?? '',
@@ -58,8 +65,7 @@ class PhraseCategoryFormViewModel extends Notifier<PhraseCategoryFormState> {
     );
   }
 
-  List<PhraseCategory> get _categories =>
-      ref.read(phraseCategoriesViewModelProvider).value ?? const [];
+  List<PhraseCategory> get _categories => ref.read(_list).value ?? const [];
 
   bool get canDelete => _categories.length > phraseCategoryMinCount;
 
@@ -123,15 +129,15 @@ class PhraseCategoryFormViewModel extends Notifier<PhraseCategoryFormState> {
     Future<bool?> Function(PhraseCategoriesViewModel categories) action,
   ) async {
     state = state.copyWith(isSaving: true, saveFailed: false);
-    final done = await action(
-      ref.read(phraseCategoriesViewModelProvider.notifier),
-    );
+    final done = await action(ref.read(_list.notifier));
     if (ref.mounted) state = state.copyWith(isSaving: false);
     return done ?? false;
   }
 }
 
 final phraseCategoryFormViewModelProvider = NotifierProvider.autoDispose
-    .family<PhraseCategoryFormViewModel, PhraseCategoryFormState, String?>(
-      PhraseCategoryFormViewModel.new,
-    );
+    .family<
+      PhraseCategoryFormViewModel,
+      PhraseCategoryFormState,
+      PhraseCategoryFormArgs
+    >(PhraseCategoryFormViewModel.new);
