@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
+import '../data/repositories/auth_repository.dart';
 import '../data/services/keyboard_service.dart';
 import '../domain/models/feedback.dart';
 import '../domain/models/monthly_report.dart';
@@ -124,6 +125,11 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
             builder: (context, ref, _) {
               // 조회 중이거나 실패하면 잘못된 건수 대신 비워 둔다.
               final count = ref.watch(replyCountProvider).value;
+              Future<void> signOut() async {
+                await ref.read(authRepositoryProvider).logout();
+                if (context.mounted) context.go('/onboarding');
+              }
+
               final categories = ref
                   .watch(phraseCategoriesViewModelProvider)
                   .value;
@@ -146,12 +152,13 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                   MyDestination.logout: () => showAccountConfirmation(
                     context,
                     AccountAction.logout,
-                    onConfirmed: () => context.go('/onboarding'),
+                    onConfirmed: signOut,
                   ),
                   MyDestination.withdrawal: () => showAccountConfirmation(
                     context,
                     AccountAction.withdrawal,
-                    onConfirmed: () => context.go('/onboarding'),
+                    // ponytail: 탈퇴 API가 생기기 전까지는 로그아웃만 한다.
+                    onConfirmed: signOut,
                   ),
                   MyDestination.tone: () => context.push('/my/tone'),
                   MyDestination.templates: () => context.push('/my/phrases'),
@@ -301,8 +308,6 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
   ],
 );
 
-/// 로그인 상태 저장과 실제 Apple·카카오 로그인은 서버 연동 때 연결한다.
-/// 그 전까지는 앱을 켤 때마다 온보딩부터 시작한다.
 final _onboardingRoutes = [
   GoRoute(
     path: '/onboarding',
@@ -336,17 +341,21 @@ final _onboardingRoutes = [
           completedSteps:
               int.tryParse(state.uri.queryParameters['done'] ?? '') ?? 0,
           onBack: () => _popOrGo(context, '/onboarding'),
-          onSignedIn: () => context.go('/onboarding/store'),
+          onSignedIn: (isNew) => _openAfterLogin(context, isNew),
         ),
       ),
       GoRoute(
         path: 'welcome-back',
-        builder: (context, state) =>
-            LoginScreen.returning(onSignedIn: () => context.go('/')),
+        builder: (context, state) => LoginScreen.returning(
+          onSignedIn: (isNew) => _openAfterLogin(context, isNew),
+        ),
       ),
     ],
   ),
 ];
+
+void _openAfterLogin(BuildContext context, bool isNewMember) =>
+    context.go(isNewMember ? '/onboarding/store' : '/');
 
 void _popOrGo(BuildContext context, String fallback) {
   if (context.canPop()) {
@@ -361,10 +370,10 @@ const _keyboardSwitch = '/onboarding/keyboard/switch';
 /// 앱을 켤 때 처음 보여 줄 화면.
 ///
 /// 키보드를 설정하는 동안 iOS가 앱을 종료했으면 하던 곳에서 이어간다.
-Future<String> findStartLocation() async {
+Future<String> findStartLocation({bool signedIn = false}) async {
   const keyboard = KeyboardService();
   final guide = await keyboard.takeResumeLocation();
-  if (guide == null) return '/onboarding';
+  if (guide == null) return signedIn ? '/' : '/onboarding';
   if (!await keyboard.isReplyEnabled()) return guide;
   return switch (Uri.parse(guide).path) {
     '/keyboard-guide' => '/',
@@ -373,17 +382,24 @@ Future<String> findStartLocation() async {
   };
 }
 
-class ReplyApp extends StatefulWidget {
+class ReplyApp extends ConsumerStatefulWidget {
   const ReplyApp({super.key, this.initialLocation = '/onboarding'});
 
   final String initialLocation;
 
   @override
-  State<ReplyApp> createState() => _ReplyAppState();
+  ConsumerState<ReplyApp> createState() => _ReplyAppState();
 }
 
-class _ReplyAppState extends State<ReplyApp> {
+class _ReplyAppState extends ConsumerState<ReplyApp> {
   late final _router = _createRouter(widget.initialLocation);
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(authRepositoryProvider).onExpired = () =>
+        _router.go('/onboarding');
+  }
 
   @override
   void dispose() {

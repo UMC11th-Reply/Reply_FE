@@ -1,19 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/repositories/auth_repository.dart';
 import 'package:reply/data/services/keyboard_service.dart';
+import 'package:reply/data/services/social_login_service.dart';
 import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_guide_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_switch_screen.dart';
 import 'package:reply/ui/onboarding/login_screen.dart';
+import 'package:reply/ui/onboarding/splash_screen.dart';
 import 'package:reply/ui/onboarding/views/onboarding_store_screen.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 
+import '../../auth_support.dart';
 import '../core/widget_support.dart';
 
 void main() {
@@ -22,11 +28,13 @@ void main() {
   var enabled = false;
   String? resume;
   final calls = <String>[];
+  late FakeAuthRepository auth;
 
   setUp(() {
     enabled = false;
     resume = null;
     calls.clear();
+    auth = FakeAuthRepository();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(KeyboardService.channel, (call) async {
           calls.add(call.method);
@@ -56,7 +64,10 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
-      ProviderScope(child: ReplyApp(initialLocation: location)),
+      ProviderScope(
+        overrides: [authRepositoryProvider.overrideWithValue(auth)],
+        child: ReplyApp(initialLocation: location),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -175,11 +186,76 @@ void main() {
   });
 
   testWidgets('기존 회원은 로그인하면 바로 홈으로 간다', (tester) async {
+    auth.result = loginResult(isNew: false, agreed: true);
     await open(tester, '/onboarding/welcome-back');
     await tap(tester, '카카오로 계속하기');
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(auth.requested, [SocialProvider.kakao]);
+    expect(auth.started, hasLength(1));
+  });
+
+  testWidgets('약관을 닫으면 로그인하지 않고, 다시 로그인하면 가입 흐름을 이어간다', (tester) async {
+    await open(tester, '/onboarding/login');
+    await tap(tester, 'Apple로 계속하기');
+    await tester.tapAt(const Offset(195, 20));
+    await tester.pumpAndSettle();
+    expect(auth.started, isEmpty);
+    expect(find.byType(LoginScreen), findsOneWidget);
+
+    auth.result = loginResult(isNew: false, agreed: false);
+    await tap(tester, 'Apple로 계속하기');
     await tap(tester, '전체 동의');
     await tap(tester, '동의하고 시작하기');
+    expect(auth.started, hasLength(1));
+    expect(find.byType(OnboardingStoreScreen), findsOneWidget);
+  });
+
+  testWidgets('로그인에 실패하면 알리고, 취소하면 조용히 돌아온다', (tester) async {
+    await open(tester, '/onboarding/login');
+    auth.error = Exception();
+    await tap(tester, '카카오로 계속하기');
+    expect(find.text('로그인하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    auth
+      ..error = null
+      ..result = null;
+    await tap(tester, '카카오로 계속하기');
+    expect(find.text('로그인하지 못했어요. 다시 시도해 주세요.'), findsNothing);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(auth.requested, hasLength(2));
+  });
+
+  testWidgets('로그인 중에는 한 번만 요청하고, 결과 없이 돌아오면 다시 누를 수 있다', (tester) async {
+    await open(tester, '/onboarding/login');
+    auth.gate = Completer<void>();
+    final first = auth.gate!;
+    await tap(tester, '카카오로 계속하기');
+    await tap(tester, 'Apple로 계속하기');
+    expect(auth.requested, [SocialProvider.kakao]);
+
+    await returnFromSettings(tester);
+    await tester.pump(const Duration(seconds: 3));
+    auth.gate = null;
+    auth.result = loginResult(isNew: false, agreed: true);
+    await tap(tester, '카카오로 계속하기');
     expect(find.byType(HomeScreen), findsOneWidget);
+    first.complete();
+    await tester.pumpAndSettle();
+    expect(auth.started, hasLength(1));
+  });
+
+  testWidgets('쓰는 도중 로그인이 만료되면 온보딩으로 간다', (tester) async {
+    await open(tester, '/');
+    auth.onExpired!();
+    await tester.pumpAndSettle();
+    expect(find.byType(SplashScreen), findsOneWidget);
+  });
+
+  test('로그인한 채로 앱을 켜면 홈에서 시작한다', () async {
+    expect(await findStartLocation(signedIn: true), '/');
+    expect(await findStartLocation(), '/onboarding');
   });
 
   testWidgets('키보드가 꺼져 있으면 알리고 건너뛰어 로그인할 수 있다', (tester) async {
