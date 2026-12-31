@@ -8,6 +8,7 @@ import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/data/services/phrase_store.dart';
 import 'package:reply/domain/models/phrase_account.dart';
 import 'package:reply/domain/models/phrase_category.dart';
+import 'package:reply/ui/core/reply_navigation.dart';
 import 'package:reply/ui/onboarding/splash_screen.dart';
 import 'package:reply/ui/template/view_models/phrase_account_view_model.dart';
 import 'package:reply/ui/template/view_models/phrase_categories_view_model.dart';
@@ -26,8 +27,33 @@ import 'phrase_test_support.dart';
 
 /// 문구 저장이 끝나는 시점과 실패를 테스트에서 정한다. 값은 메모리 저장소에 남는다.
 class _SlowStore extends PhraseStore {
+  Completer<void>? readingAccount;
   Completer<void>? writing;
+  Completer<void>? removing;
+  bool failsToReadAccount = false;
   bool failsToWrite = false;
+  bool failsToWriteAccount = false;
+  bool failsToRemove = false;
+
+  @override
+  Future<String?> readAccount() async {
+    await readingAccount?.future;
+    if (failsToReadAccount) throw StateError('read');
+    return super.readAccount();
+  }
+
+  @override
+  Future<void> writeAccount(String value) async {
+    if (failsToWriteAccount) throw StateError('write');
+    await super.writeAccount(value);
+  }
+
+  @override
+  Future<void> removeCategories(String accountId) async {
+    await removing?.future;
+    if (failsToRemove) throw StateError('remove');
+    await super.removeCategories(accountId);
+  }
 
   @override
   Future<void> writeCategories(String accountId, String value) async {
@@ -159,7 +185,144 @@ void main() {
     });
   });
 
+  group('저장 실패', () {
+    PhraseAccount? shown() => container.read(phraseAccountProvider).value;
+
+    for (final before in const [
+      PhraseAccount.signedIn('가'),
+      PhraseAccount.expired('가'),
+    ]) {
+      final name = before.isExpired ? '만료' : '로그인';
+
+      Future<void> prepare() async {
+        await launch();
+        await addAs('가', '가의 분류');
+        if (before.isExpired) await account().expire();
+      }
+
+      test('$name 상태에서 로그아웃을 저장하지 못하면 되돌리고 다시 시도할 수 있다', () async {
+        await prepare();
+        store.failsToWriteAccount = true;
+        await expectLater(account().signOut(), throwsStateError);
+        expect(shown(), before);
+        store.failsToWriteAccount = false;
+        await account().signOut();
+        expect(shown(), const PhraseAccount.signedOut());
+        expect(await launch(), const PhraseAccount.signedOut());
+        expect(await store.readCategories('가'), isNotNull);
+      });
+
+      test('$name 상태에서 문구를 지우지 못하면 탈퇴할 계정을 잃지 않는다', () async {
+        await prepare();
+        store.failsToRemove = true;
+        await expectLater(account().withdraw('가'), throwsStateError);
+        expect(shown(), before);
+        // 앱을 다시 켜도 누구의 문구를 지워야 하는지 남아 있다.
+        expect(await launch(), before);
+        await account().withdraw('가');
+        expect(await store.readCategories('가'), isNull);
+        expect(await launch(), const PhraseAccount.signedOut());
+      });
+
+      test('$name 상태에서 탈퇴한 뒤 로그아웃을 저장하지 못하면 다시 저장한다', () async {
+        await prepare();
+        store.failsToWriteAccount = true;
+        await expectLater(account().withdraw('가'), throwsStateError);
+        expect(shown(), before);
+        store.failsToWriteAccount = false;
+        await account().withdraw('가');
+        expect(await store.readCategories('가'), isNull);
+        expect(await launch(), const PhraseAccount.signedOut());
+      });
+    }
+
+    test('탈퇴 처리 중 다른 계정으로 로그인하면 실패해도 새 로그인을 지킨다', () async {
+      for (final fails in [false, true]) {
+        await launch();
+        await addAs('가', '가의 분류$fails');
+        final removing = store.removing = Completer<void>();
+        store.failsToRemove = fails;
+        final withdrawn = expectLater(
+          account().withdraw('가'),
+          fails ? throwsStateError : completes,
+        );
+        final signedIn = account().signIn('나');
+        removing.complete();
+        await withdrawn;
+        await signedIn;
+        expect(shown(), const PhraseAccount.signedIn('나'));
+        expect(await launch(), const PhraseAccount.signedIn('나'));
+      }
+    });
+
+    test('저장된 계정을 읽는 동안 한 로그아웃을 저장하지 못하면 저장된 계정으로 돌아간다', () async {
+      await launch();
+      await account().signIn('가');
+      launch().ignore();
+      store.failsToWriteAccount = true;
+      await expectLater(account().signOut(), throwsStateError);
+      expect(
+        await container.read(phraseAccountProvider.future),
+        const PhraseAccount.signedIn('가'),
+      );
+      store.failsToWriteAccount = false;
+      await account().signOut();
+      expect(await launch(), const PhraseAccount.signedOut());
+    });
+
+    test('저장된 계정을 읽지 못했어도 다시 읽히면 탈퇴를 마칠 수 있다', () async {
+      await launch();
+      await addAs('가', '가의 분류');
+      final loading = launch();
+      store.failsToReadAccount = true;
+      await expectLater(loading, throwsStateError);
+      await expectLater(account().withdraw('가'), throwsStateError);
+      store.failsToReadAccount = false;
+      await account().withdraw('가');
+      expect(await store.readCategories('가'), isNull);
+      expect(await launch(), const PhraseAccount.signedOut());
+    });
+  });
+
   group('비동기 순서', () {
+    test('저장된 계정을 읽는 동안 온 탈퇴는 그 계정일 때만 로그아웃한다', () async {
+      for (final (saved, expected) in const [
+        ('가', PhraseAccount.signedOut()),
+        ('나', PhraseAccount.signedIn('나')),
+      ]) {
+        await launch();
+        await addAs('가', '가의 분류');
+        await account().signIn(saved);
+        final loading = launch();
+        final reading = store.readingAccount = Completer<void>();
+        final withdrawn = account().withdraw('가');
+        reading.complete();
+        await loading;
+        await withdrawn;
+        expect(container.read(phraseAccountProvider).value, expected);
+        expect(await store.readCategories('가'), isNull);
+        expect(await launch(), expected);
+      }
+    });
+
+    test('탈퇴가 계정을 읽는 동안 새로 로그인하면 로그아웃하지 않는다', () async {
+      await launch();
+      await addAs('가', '가의 분류');
+      launch().ignore();
+      final reading = store.readingAccount = Completer<void>();
+      final withdrawn = account().withdraw('가');
+      final signedIn = account().signIn('가');
+      reading.complete();
+      await withdrawn;
+      await signedIn;
+      expect(
+        container.read(phraseAccountProvider).value,
+        const PhraseAccount.signedIn('가'),
+      );
+      expect(await store.readCategories('가'), isNull);
+      expect(await launch(), const PhraseAccount.signedIn('가'));
+    });
+
     test('저장된 계정을 읽는 동안 로그인해도 예전 계정으로 돌아가지 않는다', () async {
       await launch();
       await account().signIn('가');
@@ -354,6 +517,119 @@ void main() {
       expect(find.text('분류1'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.text('둘째 계정'), findsOneWidget);
+    });
+
+    Future<ProviderContainer> openMy(
+      WidgetTester tester,
+      _SlowStore store,
+      PhraseAccount account,
+    ) async {
+      final repository = LocalPhraseRepository(store);
+      await repository.saveAccount(account);
+      await repository.save('12', [_named('내 분류')]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [phraseRepositoryProvider.overrideWithValue(repository)],
+          child: const ReplyApp(initialLocation: '/my'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      return containerOf(tester);
+    }
+
+    Future<void> leave(WidgetTester tester, String button) async {
+      await tester.tap(find.widgetWithText(TextButton, button));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .widgetWithText(TextButton, button == '로그아웃' ? '로그아웃' : '탈퇴하기')
+            .last,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    for (final (button, failure, message) in [
+      ('로그아웃', '계정 상태 저장', '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요'),
+      ('회원 탈퇴', '계정 상태 저장', '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요'),
+      ('회원 탈퇴', '문구 삭제', '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요'),
+    ]) {
+      testWidgets('$button 중 $failure에 실패하면 알리고 머문 뒤 다시 시도할 수 있다', (
+        tester,
+      ) async {
+        final store = _SlowStore();
+        await openMy(tester, store, const PhraseAccount.signedIn('12'));
+        store
+          ..failsToWriteAccount = failure == '계정 상태 저장'
+          ..failsToRemove = failure == '문구 삭제';
+        await leave(tester, button);
+        expect(splash, findsNothing);
+        expect(find.text(message), findsOneWidget);
+        expect(
+          tester.getRect(find.text(message)).bottom,
+          lessThan(tester.getRect(find.byType(ReplyBottomNavigation)).top),
+        );
+
+        store
+          ..failsToWriteAccount = false
+          ..failsToRemove = false;
+        // 안내가 버튼을 가리는 동안(2초)은 누를 수 없다.
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(find.text(message), findsNothing);
+        await leave(tester, button);
+        expect(splash, findsOneWidget);
+        expect(
+          await LocalPhraseRepository(store).fetchAccount(),
+          const PhraseAccount.signedOut(),
+        );
+        expect(
+          await store.readCategories('12'),
+          button == '로그아웃' ? isNotNull : isNull,
+        );
+      });
+    }
+
+    testWidgets('만료된 계정에서 탈퇴해도 그 계정의 문구를 지운다', (tester) async {
+      final store = _SlowStore();
+      await openMy(tester, store, const PhraseAccount.expired('12'));
+      await leave(tester, '회원 탈퇴');
+      expect(splash, findsOneWidget);
+      expect(await store.readCategories('12'), isNull);
+    });
+
+    testWidgets('기기에서 다 지운 뒤에 온보딩으로 간다', (tester) async {
+      final store = _SlowStore();
+      await openMy(tester, store, const PhraseAccount.signedIn('12'));
+      final removing = store.removing = Completer<void>();
+      await leave(tester, '회원 탈퇴');
+      expect(splash, findsNothing);
+      removing.complete();
+      await tester.pumpAndSettle();
+      expect(splash, findsOneWidget);
+    });
+
+    testWidgets('탈퇴를 확인하는 사이 계정이 바뀌면 새 계정은 그대로 둔다', (tester) async {
+      final store = _SlowStore();
+      final container = await openMy(
+        tester,
+        store,
+        const PhraseAccount.signedIn('12'),
+      );
+      await tester.tap(find.widgetWithText(TextButton, '회원 탈퇴'));
+      await tester.pumpAndSettle();
+      await container.read(phraseAccountProvider.notifier).signIn('34');
+      await LocalPhraseRepository(store).save('34', [_named('34의 분류')]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '탈퇴하기'));
+      await tester.pumpAndSettle();
+      expect(await store.readCategories('12'), isNull);
+      expect(await store.readCategories('34'), isNotNull);
+      expect(
+        await LocalPhraseRepository(store).fetchAccount(),
+        const PhraseAccount.signedIn('34'),
+      );
     });
 
     for (final (button, confirm, deleted) in [

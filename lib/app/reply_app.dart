@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
+import '../data/repositories/phrase_repository.dart';
 import '../data/services/keyboard_service.dart';
 import '../domain/models/feedback.dart';
 import '../domain/models/monthly_report.dart';
@@ -18,6 +19,7 @@ import '../ui/feedback/views/my_feedback_screen.dart';
 import '../ui/history/reply_detail_screen.dart';
 import '../ui/history/reply_history_screen.dart';
 import '../ui/history/reply_history_view_model.dart';
+import '../ui/history/widgets/reply_history_widgets.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
 import '../ui/onboarding/keyboard_guide_screen.dart';
@@ -126,14 +128,12 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
             builder: (context, ref, _) {
               // 조회 중이거나 실패하면 잘못된 건수 대신 비워 둔다.
               final count = ref.watch(replyCountProvider).value;
-              final accountId = ref
-                  .watch(phraseAccountProvider)
-                  .value
-                  ?.managedId;
-              final categories = accountId == null
+              final account = ref.watch(phraseAccountProvider).value;
+              final managedId = account?.managedId;
+              final categories = managedId == null
                   ? null
                   : ref
-                        .watch(phraseCategoriesViewModelProvider(accountId))
+                        .watch(phraseCategoriesViewModelProvider(managedId))
                         .value;
               return MyScreen(
                 historySummary: count == null ? '' : '$count건',
@@ -154,26 +154,21 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                   MyDestination.logout: () => showAccountConfirmation(
                     context,
                     AccountAction.logout,
-                    onConfirmed: () {
-                      ref
-                          .read(phraseAccountProvider.notifier)
-                          .signOut()
-                          .ignore();
-                      context.go('/onboarding');
-                    },
+                    onConfirmed: () => _leaveAccount(
+                      context,
+                      ref.read(phraseAccountProvider.notifier).signOut(),
+                      failure: '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요',
+                    ),
                   ),
                   MyDestination.withdrawal: () => showAccountConfirmation(
                     context,
                     AccountAction.withdrawal,
-                    onConfirmed: () {
-                      // 서버를 연동하면 탈퇴에 성공한 뒤에 부른다.
-                      final account = ref.read(phraseAccountProvider.notifier);
-                      (accountId == null
-                              ? account.signOut()
-                              : account.withdraw(accountId))
-                          .ignore();
-                      context.go('/onboarding');
-                    },
+                    // 서버를 연동하면 탈퇴에 성공한 뒤에 부른다.
+                    onConfirmed: () => _leaveAccount(
+                      context,
+                      _withdraw(ref, account?.id),
+                      failure: '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요',
+                    ),
                   ),
                   MyDestination.tone: () => context.push('/my/tone'),
                   MyDestination.templates: () => context.push('/my/phrases'),
@@ -391,6 +386,32 @@ void _enterSampleAccount(BuildContext context, String location) {
     listen: false,
   ).read(phraseAccountProvider.notifier).signIn(_sampleAccountId).ignore();
   context.go(location);
+}
+
+/// 만료된 계정도 지울 수 있게 관리할 수 있는 계정이 아니라 보여 주는 계정을 지운다.
+/// 확인 팝업을 열 때 계정을 읽지 못한 상태였으면 [accountId]가 없으므로 다시 읽는다.
+Future<void> _withdraw(WidgetRef ref, String? accountId) async {
+  final account = ref.read(phraseAccountProvider.notifier);
+  final id =
+      accountId ?? (await ref.read(phraseRepositoryProvider).fetchAccount()).id;
+  await (id == null ? account.signOut() : account.withdraw(id));
+}
+
+/// 기기에 저장하기까지 끝나면 온보딩으로 간다. 실패하면 알리고 화면에 머물러,
+/// 다시 시도할 수 있게 한다.
+Future<void> _leaveAccount(
+  BuildContext context,
+  Future<void> saved, {
+  required String failure,
+}) async {
+  final router = GoRouter.of(context);
+  try {
+    await saved;
+  } catch (_) {
+    if (context.mounted) showReplyToast(context, failure);
+    return;
+  }
+  router.go('/onboarding');
 }
 
 void _popOrGo(BuildContext context, String fallback) {
