@@ -43,8 +43,8 @@ final class DarkModeTests: XCTestCase {
       XCTAssertGreaterThan(contrast(resolve(.hint, .dark, over: track), track), 3)
       // 안내와 버튼의 면은 배경뿐 아니라 겹치는 자판과도 구분되어야 합니다.
       let solid = resolve(.solid, .dark, over: backdrop)
-      XCTAssertGreaterThan(contrast(solid, backdrop), 2)
-      XCTAssertGreaterThan(contrast(solid, card), 1.3)
+      XCTAssertGreaterThan(contrast(solid, backdrop), 2.5)
+      XCTAssertGreaterThan(contrast(solid, card), 1.5)
       // 자리 표시 막대는 라이트처럼 옅게 보입니다.
       let skeleton = contrast(resolve(.skeleton, .dark, over: card), card)
       XCTAssertGreaterThan(skeleton, 1.1)

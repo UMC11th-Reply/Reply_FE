@@ -30,8 +30,8 @@ extension Color {
   static let accentInk = Color(0x4A2FE8, dark: 0xD2CAFF)
   static let tagInk = Color(0x56565B, dark: 0xCCCED3)
   static let resultInk = Color(0x1A1A1A, dark: 0xFFFFFF)
-  /// 흰 글자를 올리는 안내와 버튼의 면입니다.
-  static let solid = Color(0x1A1A1A, dark: 0x696969)
+  /// 흰 글자를 올리는 안내와 버튼의 면입니다. 다크에서는 밝은 앱 위의 카드와 겹쳐도 구분되는 밝기입니다.
+  static let solid = Color(0x1A1A1A, dark: 0x757575)
   static let skeleton = Color(0xEDEEF0, dark: 0xFFFFFF, darkAlpha: 0.1)
 
   static let surface = Color(0xFFFFFF, dark: 0xFFFFFF, darkAlpha: 0.16)
