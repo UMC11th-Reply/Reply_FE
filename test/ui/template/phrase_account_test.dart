@@ -175,6 +175,34 @@ void main() {
       expect(await launch(), const PhraseAccount.signedIn('나'));
     });
 
+    test('저장된 계정을 읽는 동안 만료 처리와 로그인이 겹쳐도 새 계정을 만료시키지 않는다', () async {
+      await launch();
+      await account().signIn('가');
+      launch().ignore();
+      final expired = account().expire();
+      await account().signIn('나');
+      await expired;
+      expect(
+        container.read(phraseAccountProvider).value,
+        const PhraseAccount.signedIn('나'),
+      );
+      expect(await launch(), const PhraseAccount.signedIn('나'));
+    });
+
+    test('유효한 로그인 없이 켤 때마다 만료 처리해도 직전 상태를 지킨다', () async {
+      await launch();
+      await account().signIn('가');
+      for (var i = 0; i < 2; i++) {
+        await launch();
+        await account().expire();
+        expect(await launch(), const PhraseAccount.expired('가'));
+      }
+      await account().signOut();
+      await launch();
+      await account().expire();
+      expect(await launch(), const PhraseAccount.signedOut());
+    });
+
     test('계정을 바꾼 직후에는 이전 계정의 목록이 아니라 불러오는 중이다', () async {
       await launch();
       await addAs('가', '가의 분류');
@@ -337,10 +365,8 @@ void main() {
       ) async {
         final store = PhraseStore();
         final repository = LocalPhraseRepository(store);
-        await repository.saveAccount(
-          const PhraseAccount.signedIn('sample-user'),
-        );
-        await repository.save('sample-user', [_named('내 분류')]);
+        await repository.saveAccount(const PhraseAccount.signedIn('12'));
+        await repository.save('12', [_named('내 분류')]);
         await tester.pumpWidget(
           ProviderScope(
             overrides: [phraseRepositoryProvider.overrideWithValue(repository)],
@@ -360,14 +386,11 @@ void main() {
           await repository.fetchAccount(),
           const PhraseAccount.signedOut(),
         );
-        expect(
-          await store.readCategories('sample-user'),
-          deleted ? isNull : isNotNull,
-        );
+        expect(await store.readCategories('12'), deleted ? isNull : isNotNull);
         await containerOf(tester)
             .read(phraseAccountProvider.notifier)
-            .signIn('sample-user');
-        expect((await repository.fetch('sample-user')).length, deleted ? 4 : 1);
+            .signIn('12');
+        expect((await repository.fetch('12')).length, deleted ? 4 : 1);
       });
     }
   });

@@ -167,9 +167,10 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                     AccountAction.withdrawal,
                     onConfirmed: () {
                       // 서버를 연동하면 탈퇴에 성공한 뒤에 부른다.
-                      ref
-                          .read(phraseAccountProvider.notifier)
-                          .withdraw(_sampleAccountId)
+                      final account = ref.read(phraseAccountProvider.notifier);
+                      (accountId == null
+                              ? account.signOut()
+                              : account.withdraw(accountId))
                           .ignore();
                       context.go('/onboarding');
                     },

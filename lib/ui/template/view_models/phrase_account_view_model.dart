@@ -22,10 +22,14 @@ class PhraseAccountViewModel extends AsyncNotifier<PhraseAccount> {
   Future<void> signIn(String accountId) =>
       _change(PhraseAccount.signedIn(accountId));
 
-  /// 오래 쓰지 않아 자동으로 로그아웃됐을 때. 직전 계정의 문구를 계속 보여 준다.
+  /// 오래 쓰지 않아 자동으로 로그아웃됐거나, 앱을 켰는데 유효한 로그인이 없을 때.
+  /// 직전 계정의 문구를 계속 보여 준다. 직접 로그아웃한 상태면 그대로 둔다.
   Future<void> expire() async {
+    final changed = _changed;
     final id = (state.value ?? await future).id;
-    if (id != null) await _change(PhraseAccount.expired(id));
+    // 저장된 계정을 읽는 동안 새로 로그인했으면 그 계정을 만료시키지 않는다.
+    if (id == null || !identical(changed, _changed)) return;
+    await _change(PhraseAccount.expired(id));
   }
 
   /// 직접 로그아웃했을 때. 계정의 문구는 지우지 않고 숨긴다.
