@@ -20,6 +20,8 @@ class FakeAuthRepository extends AuthRepository {
   Completer<void>? gate;
   final requested = <SocialProvider>[];
   final started = <LoginResult>[];
+  final agreed = <Set<String>>[];
+  Object? termsError;
   var logouts = 0;
 
   @override
@@ -29,6 +31,12 @@ class FakeAuthRepository extends AuthRepository {
     await gate?.future;
     if (error case final error?) throw error;
     return result;
+  }
+
+  @override
+  Future<void> agreeToTerms(LoginResult login, Set<String> agreed) async {
+    if (termsError case final error?) throw error;
+    this.agreed.add(agreed);
   }
 
   @override

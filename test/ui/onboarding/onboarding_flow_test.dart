@@ -210,6 +210,32 @@ void main() {
     expect(find.byType(OnboardingStoreScreen), findsOneWidget);
   });
 
+  testWidgets('약관 동의를 저장해야 로그인하고, 실패하면 다시 시도할 수 있다', (tester) async {
+    await open(tester, '/onboarding/login');
+    auth.termsError = Exception();
+    Future<void> agree() async {
+      await tap(tester, '카카오로 계속하기');
+      await tap(tester, '서비스 이용약관 동의');
+      await tap(tester, '개인정보 수집 및 이용 동의');
+      await tap(tester, '동의하고 시작하기');
+    }
+
+    await agree();
+    expect(auth.started, isEmpty);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('로그인하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    auth.termsError = null;
+    await agree();
+    expect(auth.agreed, [
+      {'SERVICE', 'PRIVACY'},
+    ]);
+    expect(auth.started, hasLength(1));
+    expect(find.byType(OnboardingStoreScreen), findsOneWidget);
+  });
+
   testWidgets('로그인에 실패하면 알리고, 취소하면 조용히 돌아온다', (tester) async {
     await open(tester, '/onboarding/login');
     auth.error = Exception();

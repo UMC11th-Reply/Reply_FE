@@ -85,7 +85,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (login == null || !mounted || attempt != _attempt) return;
       _isNewMember |= login.isNewMember;
       if (!login.requiredTermsAgreed) {
-        if (!await showTermsAgreement(context)) return;
+        final agreed = await showTermsAgreement(context);
+        if (agreed == null) return;
+        await auth.agreeToTerms(login, agreed);
       }
       await auth.start(login);
       if (mounted) widget.onSignedIn(_isNewMember);
