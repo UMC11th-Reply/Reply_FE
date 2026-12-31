@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/data/repositories/phrase_repository.dart';
@@ -29,12 +30,46 @@ void main() {
     );
   }
 
-  test('처음 실행하면 예시 카테고리 4개를 저장하지 않고 보여 준다', () async {
+  test('처음 실행하면 확정된 문구 8개를 저장하지 않고 보여 준다', () async {
     final categories = await open().fetch();
+    expect(
+      {
+        for (final item in categories)
+          item.name: [for (final phrase in item.phrases) phrase.text],
+      },
+      {
+        '칭찬': ['맛있게 드셔 주셔서 감사해요! 또 찾아 주세요 :)', '좋은 리뷰 남겨 주셔서 힘이 나요. 감사합니다!'],
+        '불만': [
+          '불편을 드려 정말 죄송합니다. 말씀해 주신 부분은 바로 확인하겠습니다.',
+          '기대에 미치지 못해 죄송합니다. 더 나은 모습으로 보답하겠습니다.',
+        ],
+        '요구': [
+          '소중한 의견 감사합니다. 말씀해 주신 내용은 꼭 살펴보겠습니다.',
+          '좋은 제안 고맙습니다. 반영할 수 있는지 확인해 보겠습니다.',
+        ],
+        '재주문 감사': [
+          '다시 찾아 주셔서 정말 감사합니다. 늘 한결같이 준비하겠습니다.',
+          '또 들러 주셔서 힘이 납니다. 다음에도 잘 부탁드려요 :)',
+        ],
+      },
+    );
     expect(categories.map((item) => item.name), ['칭찬', '불만', '요구', '재주문 감사']);
-    expect(categories.map((item) => item.phrases.length), [5, 2, 1, 1]);
     expect(categories.every((item) => item.isValid), isTrue);
     expect(await PhraseStore().read(), isNull);
+  });
+
+  test('키보드에 넣어 둔 초기 문구와 이름, 내용, 순서가 같다', () {
+    final source = File(
+      'ios/ReplyKeyboard/Components/Sources/ReplyKeyboardUI/Phrases.swift',
+    ).readAsStringSync();
+    final defaults = source.substring(source.indexOf('static let defaults'));
+    final literals = RegExp('"([^"]*)"').allMatches(defaults).map((m) => m[1]);
+    expect(literals, [
+      for (final category in defaultPhraseCategories) ...[
+        category.name,
+        for (final phrase in category.phrases) phrase.text,
+      ],
+    ]);
   });
 
   test('저장한 카테고리와 문구를 순서까지 다시 읽는다', () async {

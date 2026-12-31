@@ -91,25 +91,24 @@ class LocalPhraseRepository implements PhraseRepository {
   }
 }
 
-/// 처음 보여 줄 문구. 확정된 문구가 정해지기 전까지 키보드의 예시
-/// (`PhraseCategory.examples`)를 그대로 쓴다.
+/// 처음 보여 줄 문구 (G105 초기 기본 문구). 키보드의 `PhraseCategory.defaults`와 같게 둔다.
 const defaultPhraseCategories = [
   PhraseCategory(
     id: 'praise',
     name: '칭찬',
     phrases: [
-      Phrase(id: 'praise-1', text: '맛있게 드셔 주셔서 감사합니다! 다음에도 정성껏 준비할게요.'),
-      Phrase(id: 'praise-2', text: '좋은 리뷰 남겨 주셔서 감사해요. 늘 같은 맛으로 보답하겠습니다.'),
-      Phrase(id: 'praise-3', text: '따뜻한 말씀 덕분에 힘이 납니다. 또 찾아주세요!'),
-      Phrase(id: 'praise-4', text: '사진까지 올려 주셔서 감사해요. 다음 주문도 맛있게 준비할게요.'),
-      Phrase(id: 'praise-5', text: '단골이 되어 주셔서 감사합니다. 늘 건강하세요!'),
+      Phrase(id: 'praise-1', text: '맛있게 드셔 주셔서 감사해요! 또 찾아 주세요 :)'),
+      Phrase(id: 'praise-2', text: '좋은 리뷰 남겨 주셔서 힘이 나요. 감사합니다!'),
     ],
   ),
   PhraseCategory(
     id: 'complaint',
     name: '불만',
     phrases: [
-      Phrase(id: 'complaint-1', text: '불편을 드려 죄송합니다. 말씀해 주신 부분을 꼼꼼히 확인하겠습니다.'),
+      Phrase(
+        id: 'complaint-1',
+        text: '불편을 드려 정말 죄송합니다. 말씀해 주신 부분은 바로 확인하겠습니다.',
+      ),
       Phrase(id: 'complaint-2', text: '기대에 미치지 못해 죄송합니다. 더 나은 모습으로 보답하겠습니다.'),
     ],
   ),
@@ -117,14 +116,16 @@ const defaultPhraseCategories = [
     id: 'request',
     name: '요구',
     phrases: [
-      Phrase(id: 'request-1', text: '소중한 의견 감사합니다. 말씀해 주신 내용을 잘 살펴보겠습니다.'),
+      Phrase(id: 'request-1', text: '소중한 의견 감사합니다. 말씀해 주신 내용은 꼭 살펴보겠습니다.'),
+      Phrase(id: 'request-2', text: '좋은 제안 고맙습니다. 반영할 수 있는지 확인해 보겠습니다.'),
     ],
   ),
   PhraseCategory(
     id: 'reorder',
     name: '재주문 감사',
     phrases: [
-      Phrase(id: 'reorder-1', text: '다시 찾아 주셔서 감사합니다! 이번에도 맛있게 드셨기를 바라요.'),
+      Phrase(id: 'reorder-1', text: '다시 찾아 주셔서 정말 감사합니다. 늘 한결같이 준비하겠습니다.'),
+      Phrase(id: 'reorder-2', text: '또 들러 주셔서 힘이 납니다. 다음에도 잘 부탁드려요 :)'),
     ],
   ),
 ];
