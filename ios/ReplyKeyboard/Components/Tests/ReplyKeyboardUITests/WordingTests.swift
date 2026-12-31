@@ -22,4 +22,24 @@ final class WordingTests: XCTestCase {
     convert.action()
     XCTAssertEqual(notices, ["AI 자동 변환은 준비 중이에요"])
   }
+
+  func testSituationPickerHasNoResetButton() {
+    let original = ReviewClassification(.serious, reason: .hygiene)
+    let changed = ReviewClassification(.partial, reason: .hygiene)
+    for (selection, canApply) in [(original, false), (changed, true)] {
+      var cancelled = 0
+      let picker = SituationPicker(
+        original: original, selection: selection,
+        update: { _ in XCTFail("선택을 바꾸는 버튼은 상황과 세부 원인 칩뿐입니다") },
+        cancel: { cancelled += 1 }, apply: canApply ? {} : nil)
+      let buttons = find(ToolbarIconButton.self, in: picker.body)
+      XCTAssertEqual(buttons.map(\.label), ["뒤로가기"])
+      buttons.forEach { $0.action() }
+      XCTAssertEqual(cancelled, 1)
+
+      let texts = find(String.self, in: picker.body)
+      XCTAssertEqual(texts.contains("이 상황으로 다시 만들기"), canApply)
+      XCTAssertFalse(texts.contains("다시 생성하기"))
+    }
+  }
 }
