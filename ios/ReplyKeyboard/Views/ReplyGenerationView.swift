@@ -101,6 +101,8 @@ struct InputModeButton: UIViewRepresentable {
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: "globe"), for: .normal)
+        // 글자 크기를 키워도 아이콘이 버튼 칸을 넘지 않게 크기를 고정합니다.
+        button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 17, weight: .regular, scale: .large), forImageIn: .normal)
         button.tintColor = .label
         button.accessibilityLabel = "다음 키보드"
         configure(button)
