@@ -4,7 +4,7 @@ import XCTest
 @testable import ReplyKeyboardUI
 
 final class ReplyToneTests: XCTestCase {
-  func testTonesMatchApp() {
+  func testTonesMatchAppAndServer() {
     XCTAssertEqual(ReplyTone.allCases, [.friendly, .polite, .simple, .cheerful, .personal])
     XCTAssertEqual(ReplyTone.allCases.map(\.title), ["친근함", "정중함", "담백함", "유쾌함", "내 말투"])
     XCTAssertEqual(
@@ -15,10 +15,10 @@ final class ReplyToneTests: XCTestCase {
       ])
   }
 
-  func testPersonalNeedsLearnedReplies() {
-    XCTAssertEqual(ReplyTone.available(personal: true), ReplyTone.allCases)
+  func testPersonalFollowsPersonalAvailable() {
+    XCTAssertEqual(ReplyTone.available(personalAvailable: true), ReplyTone.allCases)
     XCTAssertEqual(
-      ReplyTone.available(personal: false), [.friendly, .polite, .simple, .cheerful])
+      ReplyTone.available(personalAvailable: false), [.friendly, .polite, .simple, .cheerful])
   }
 
   /// 좁은 화면에서도 칩이 줄어들지 않고 마지막 칩까지 밀어서 볼 수 있어야 합니다.

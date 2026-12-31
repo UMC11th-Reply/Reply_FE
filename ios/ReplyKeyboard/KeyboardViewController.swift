@@ -118,7 +118,8 @@ final class KeyboardViewController: UIInputViewController {
     private var review = ""
     private var rating: Int?
     private let hasRepliesLeft = true // 예시 값입니다. 서버 API가 생기면 이번 달에 남은 답글이 있는지로 바꿉니다.
-    private let tones = ReplyTone.available(personal: true) // 예시 값입니다. 앱의 말투 관리와 연동하면 내 말투로 학습할 답글이 있는지로 바꿉니다.
+    private let personalAvailable = true // 예시 값입니다. 서버와 연동하면 말투 조회 응답의 personalAvailable을 그대로 씁니다.
+    private var tones: [ReplyTone] { ReplyTone.available(personalAvailable: personalAvailable) }
     private var notice: String?
     private var noticeTimer: Timer?
     private var composer = HangulComposer()

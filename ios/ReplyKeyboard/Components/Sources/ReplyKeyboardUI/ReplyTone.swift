@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 답글의 말투입니다. 종류와 순서는 앱의 말투 관리(`lib/domain/models/reply_tone.dart`)와 같습니다.
+/// 답글의 말투입니다. 종류와 순서는 앱의 말투 관리(`lib/domain/models/reply_tone.dart`), 서버의 `Tone`과 같습니다.
 public enum ReplyTone: CaseIterable {
   case friendly, polite, simple, cheerful, personal
 
@@ -24,9 +24,9 @@ public enum ReplyTone: CaseIterable {
     }
   }
 
-  /// 고를 수 있는 말투입니다. [내 말투]는 앱에 학습할 답글이 있을 때만 들어갑니다.
-  public static func available(personal: Bool) -> [ReplyTone] {
-    allCases.filter { $0 != .personal || personal }
+  /// 고를 수 있는 말투입니다. [내 말투]를 쓸 수 있는지는 키보드가 따로 판단하지 않고 받은 값을 따릅니다.
+  public static func available(personalAvailable: Bool) -> [ReplyTone] {
+    allCases.filter { $0 != .personal || personalAvailable }
   }
 }
 
