@@ -158,8 +158,12 @@ class _Repo implements NotificationRepository {
   Future<void> markRead(String id) =>
       _save((item) => item.id == id ? item.asRead() : item);
 
+  /// 서버와 같이 누른 순간까지 온 알림만 읽음으로 바꾼다.
   @override
-  Future<void> markAllRead() => _save((item) => item.asRead());
+  Future<void> markAllRead() {
+    final ids = {for (final item in items) item.id};
+    return _save((item) => ids.contains(item.id) ? item.asRead() : item);
+  }
 
   @override
   Future<void> delete(String id) =>
@@ -429,6 +433,26 @@ void main() {
     await t.pumpAndSettle();
     expect(t.widget<ReplyButton>(all).onPressed, isNull);
     expect(badge, findsNothing);
+  });
+
+  testWidgets('모두 읽음을 보내는 동안 새로 온 알림은 안 읽은 채로 둔다', (t) async {
+    final repo = _Repo([sample(1)])..gate = Completer<void>();
+    await launch(t, repo);
+    await open(t);
+    await t.tap(all);
+    await t.pump();
+    repo.items = [sample(0), ...repo.items];
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(find.text('알림 0'), findsOneWidget);
+    repo.gate!.complete();
+    await t.pumpAndSettle();
+    expect(badge, findsOneWidget);
+    expect(t.widget<ReplyButton>(all).onPressed, isNotNull);
+    await tap(t, all);
+    expect(badge, findsNothing);
+    expect(repo.items.any((item) => item.unread), isFalse);
   });
 
   for (final count in [0, 1, 4, 24]) {

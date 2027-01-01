@@ -49,8 +49,14 @@ class NotificationViewModel extends AsyncNotifier<List<AppNotification>> {
     (item) => item.id == id ? item.asRead() : item,
   );
 
-  Future<SaveResult> markAllRead() =>
-      _save((repository) => repository.markAllRead(), (item) => item.asRead());
+  Future<SaveResult> markAllRead() {
+    // 보내는 동안 새로 온 알림은 서버에서도 안 읽은 채라 바꾸지 않는다.
+    final ids = {...?state.value?.map((item) => item.id)};
+    return _save(
+      (repository) => repository.markAllRead(),
+      (item) => ids.contains(item.id) ? item.asRead() : item,
+    );
+  }
 
   Future<SaveResult> delete(String id) => _save(
     (repository) => repository.delete(id),
