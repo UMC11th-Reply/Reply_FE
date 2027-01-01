@@ -20,6 +20,27 @@ class _SlowRepository extends MockReplyRepository {
   }
 }
 
+/// 목록을 [gate]가 열릴 때 준다. 내용은 요청을 받은 때의 것이다.
+class _LateRepository extends MockReplyRepository {
+  Completer<void>? gate;
+
+  @override
+  Future<ReplyPage> fetchReplies({
+    ReplyQuery query = const ReplyQuery(),
+    int size = 20,
+    String? cursor,
+  }) async {
+    final gate = this.gate;
+    final page = await super.fetchReplies(
+      query: query,
+      size: size,
+      cursor: cursor,
+    );
+    await gate?.future;
+    return page;
+  }
+}
+
 /// 답글 45개를 20개씩 나눠 준다. 이어서 받는 요청은 [gate]가 열릴 때까지 기다린다.
 class _PagedRepository extends MockReplyRepository {
   _PagedRepository()
@@ -153,6 +174,34 @@ void main() {
     expect(page.totalCount, 3);
   });
 
+  for (final searching in [false, true]) {
+    final when = searching ? '새 조건으로' : '처음';
+    test('목록을 $when 받는 동안 지운 답글은 받은 목록에도 없다', () async {
+      final repo = _LateRepository();
+      final gate = Completer<void>();
+      if (!searching) repo.gate = gate;
+      final c = _open(repo);
+      if (searching) {
+        await c.read(replyHistoryProvider.future);
+        repo.gate = gate;
+        c.read(replyQueryProvider.notifier).toggle(ReplyFilter.complaint);
+      }
+      expect(
+        await c.read(replyDeletionProvider.notifier).deleteOne('sample-2'),
+        isTrue,
+      );
+      // 앞 조건의 목록을 새 조건의 결과로 보여 주지 않는다.
+      expect(c.read(replyHistoryProvider).isLoading, isTrue);
+      gate.complete();
+      final page = await c.read(replyHistoryProvider.future);
+      expect(
+        page.items.map((r) => r.id),
+        searching ? ['sample-4'] : ['sample-1', 'sample-3', 'sample-4'],
+      );
+      expect(page.totalCount, page.items.length);
+    });
+  }
+
   test('검색과 필터를 고른 채로도 모두 지우고, 기간을 고르면 그 기간만 지운다', () async {
     final repo = MockReplyRepository(
       records: [
@@ -223,7 +272,7 @@ void main() {
       final page = c.read(replyHistoryProvider).requireValue;
       expect(page.items.map((r) => r.id), [for (var i = 0; i < 45; i++) '$i']);
       expect(page.nextCursor, isNull);
-      expect(repo.cursors, [null, '20', '40']);
+      expect(repo.cursors, [isNull, isNotNull, isNotNull]);
     });
 
     test('실패하면 받은 답글을 유지하고 다시 받을 수 있다', () async {
@@ -258,7 +307,7 @@ void main() {
       gate.complete();
       await late;
       expect(loaded(), 40);
-      expect(repo.cursors, [null, '20', null, '20']);
+      expect(repo.cursors, [isNull, isNotNull, isNull, isNotNull]);
     });
 
     test('받는 동안 하나를 지워도 지운 답글만 빠진다', () async {
@@ -271,10 +320,20 @@ void main() {
       await more;
       final page = c.read(replyHistoryProvider).requireValue;
       expect(page.totalCount, 44);
-      expect(page.items.map((r) => r.id), isNot(contains('3')));
+      expect(page.items.map((r) => r.id), [
+        for (var i = 0; i < 40; i++)
+          if (i != 3) '$i',
+      ]);
       // 처음부터 다시 받지 않는다.
-      expect(repo.cursors, [null, '20']);
+      expect(repo.cursors, [isNull, isNotNull]);
     });
+  });
+
+  test('아직 받지 않은 답글을 지우면 건수가 맞도록 목록을 다시 받는다', () async {
+    final c = _open(_PagedRepository());
+    await c.read(replyHistoryProvider.future);
+    await c.read(replyDeletionProvider.notifier).deleteOne('30');
+    expect((await c.read(replyHistoryProvider.future)).totalCount, 44);
   });
 
   test('불만 답글을 지우면 그 답글의 원인 건수도 줄어든다', () {

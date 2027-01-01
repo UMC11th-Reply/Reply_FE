@@ -114,8 +114,13 @@ class ReplyHistory extends AsyncNotifier<ReplyPage> {
 
   /// 목록을 다시 받지 않고 지운 답글만 빼서 보던 자리를 유지한다.
   void remove(String id) {
-    final page = state.value;
-    if (page != null) state = AsyncData(page.without(id));
+    if (state case AsyncData(:final value, isLoading: false)
+        when value.items.any((record) => record.id == id)) {
+      state = AsyncData(value.without(id));
+    } else {
+      // 받는 중이거나 받은 답글에 없으면 건수를 맞출 수 없어 다시 받는다.
+      ref.invalidateSelf();
+    }
   }
 }
 
