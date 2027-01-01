@@ -388,6 +388,19 @@ void main() {
     expect(find.text('보낸 답글'), findsOneWidget);
     expect(find.byType(SituationTag), findsNothing);
     expect(find.text('고객님 리뷰'), findsNothing);
+
+    // 리뷰를 다음 줄에 두는 좁은 화면에서도 빈 줄을 남기지 않는다.
+    small(t);
+    await open(t, repo, const ReplyHistoryScreen());
+    await t.pumpAndSettle();
+    expect(find.text('다듬은 답글'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ReplyHistoryRow),
+        matching: find.text(''),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('로딩, 불러오기 실패와 재시도, 전체 삭제 실패 시 원본 유지', (t) async {
