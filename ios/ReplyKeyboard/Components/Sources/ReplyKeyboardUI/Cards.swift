@@ -38,7 +38,7 @@ public struct StrategyCard: View {
           Text(warning).labelStyle(12, 600, Color(rgb: 0xF59E0B))
         }
         if showsNotice {
-          Text("공지 포함").labelStyle(12, 600, .violet)
+          Text("공지 포함").labelStyle(12, 600, .accentInk)
         }
       }.frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14).padding(.vertical, 12).panel()
@@ -52,8 +52,8 @@ public struct GeneratingIndicator: View {
   public var body: some View {
     HStack(spacing: 6) {
       KeyboardIcon.polish.image.renderingMode(.template).resizable()
-        .frame(width: 18, height: 18).foregroundColor(.violet).accessibilityHidden(true)
-      Text(message).labelStyle(15, 500, .violet)
+        .frame(width: 18, height: 18).foregroundColor(.accent).accessibilityHidden(true)
+      Text(message).labelStyle(15, 500, .accent)
     }.padding(.vertical, 6)
   }
 }
@@ -62,9 +62,9 @@ public struct SkeletonCard: View {
   public init() {}
   public var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Capsule().fill(Color.fog).frame(height: 12)
+      Capsule().fill(Color.skeleton).frame(height: 12)
       GeometryReader { proxy in
-        Capsule().fill(Color.fog).frame(width: proxy.size.width * 0.62)
+        Capsule().fill(Color.skeleton).frame(width: proxy.size.width * 0.62)
       }.frame(height: 12)
     }.padding(14).panel().accessibilityHidden(true)
   }
@@ -83,7 +83,7 @@ public struct KeyboardScrollBar: View {
     GeometryReader { proxy in
       let height = proxy.size.height
       let thumb = min(height, max(12, height * fraction))
-      Capsule().fill(Color.white.opacity(0.55)).overlay(alignment: .top) {
+      Capsule().fill(Color.surface.opacity(0.55)).overlay(alignment: .top) {
         Capsule().fill(Color.hint).frame(height: thumb)
           .offset(y: (height - thumb) * progress)
       }
@@ -98,7 +98,7 @@ private struct ContentFrame: PreferenceKey {
 
 private struct ResultStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.background(configuration.isPressed ? Color.lavender : Color.white)
+    configuration.label.background(configuration.isPressed ? Color.lavender : .clear)
   }
 }
 
@@ -126,7 +126,7 @@ public struct ConvertResultCard: View {
 
   private var card: some View {
     Button(action: action) {
-      Text(text).labelStyle(16, 400, .primaryInk)
+      Text(text).labelStyle(16, 400, .resultInk)
         .fixedSize(horizontal: false, vertical: true)
         .padding(16).padding(.trailing, scroll && (!fitsContent || content.height > maxHeight) ? 12 : 0)
         .frame(maxWidth: .infinity, minHeight: scroll && !fitsContent ? maxHeight : 56, alignment: .topLeading)
@@ -156,6 +156,6 @@ public struct ConvertResultCard: View {
       } else {
         card
       }
-    }.background(Color.white).clipShape(RoundedRectangle(cornerRadius: 14))
+    }.background(Color.surface).clipShape(RoundedRectangle(cornerRadius: 14))
   }
 }

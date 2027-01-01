@@ -80,14 +80,16 @@ public struct MainToolbar: View {
 /// 툴바 아래쪽에 잠깐 보이는 안내입니다. 뒤쪽 버튼과 자판 입력을 막지 않습니다.
 public struct NoticeToast: View {
   let message: String?
+  @Environment(\.colorScheme) private var colorScheme
   public init(_ message: String?) { self.message = message }
 
   public var body: some View {
     if let message {
       Text(message).lineLimit(2).labelStyle(14, 500, .white).multilineTextAlignment(.center)
         .padding(.horizontal, 18).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.primaryInk))
-        .opacity(0.92).allowsHitTesting(false)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.solid))
+        // 다크에서는 뒤쪽의 흰 아이콘과 글자가 비치면 안내 글자가 흐려져 불투명하게 둡니다.
+        .opacity(colorScheme == .dark ? 1 : 0.92).allowsHitTesting(false)
         // 두 줄 안내는 Figma처럼 자판 첫 줄에 걸치게 내려 말투 버튼을 덜 가립니다.
         .offset(y: message.contains("\n") ? 45 : 0)
     }
@@ -144,8 +146,8 @@ public struct ConversionStatus: View {
   private func message(_ text: String) -> some View {
     HStack(spacing: 6) {
       KeyboardIcon.generate.image.renderingMode(.template).resizable()
-        .frame(width: 16, height: 16).foregroundColor(.violet).accessibilityHidden(true)
-      Text(text).labelStyle(14, 500, .violet)
+        .frame(width: 16, height: 16).foregroundColor(.accentInk).accessibilityHidden(true)
+      Text(text).labelStyle(14, 500, .accentInk)
     }.padding(.vertical, 9).frame(maxWidth: .infinity)
   }
 }
