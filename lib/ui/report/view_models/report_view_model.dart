@@ -53,7 +53,15 @@ final publishedReportsProvider = FutureProvider.autoDispose((ref) {
 /// 응답을 월별로 따로 보관하므로 늦은 응답이 다른 월의 화면을 덮지 않는다.
 final monthlyReportProvider = FutureProvider.autoDispose
     .family<MonthlyReport, YearMonth>((ref, month) {
-      ref.watch(replyRevisionProvider);
+      ref
+        ..watch(replyRevisionProvider)
+        // 리포트가 없던 달이 목록에 새로 나오면 다시 받는다.
+        ..watch(
+          publishedReportsProvider.select(
+            (reports) =>
+                reports.value?.any((report) => report.month == month) ?? false,
+          ),
+        );
       return ref.watch(reportRepositoryProvider).fetchReport(month);
     }, retry: (_, _) => null);
 

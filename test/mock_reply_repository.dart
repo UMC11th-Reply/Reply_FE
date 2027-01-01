@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:reply/data/repositories/reply_repository.dart';
 import 'package:reply/domain/models/reply_record.dart';
 
@@ -23,12 +21,19 @@ class MockReplyRepository implements ReplyRepository {
     final matches = _records
         .where((record) => _matches(record, query))
         .toList();
-    final start = int.parse(cursor ?? '0');
-    final end = min(start + size, matches.length);
+    // 서버와 같이 앞에서 준 답글을 지워도 이어지는 자리가 밀리지 않는다.
+    final after = cursor == null ? null : DateTime.parse(cursor);
+    final rest = [
+      for (final record in matches)
+        if (after == null || record.createdAt.isBefore(after)) record,
+    ];
+    final items = rest.take(size).toList();
     return ReplyPage(
-      items: matches.sublist(start, end),
+      items: items,
       totalCount: matches.length,
-      nextCursor: end < matches.length ? '$end' : null,
+      nextCursor: items.length < rest.length
+          ? items.last.createdAt.toIso8601String()
+          : null,
       causeCounts: _causeCounts(
         ReplyQuery(
           keyword: query.keyword,

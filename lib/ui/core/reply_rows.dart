@@ -78,7 +78,7 @@ class ReplyHistoryRow extends StatelessWidget {
                       spacing: ReplySpacing.s8,
                       children: [?situationTag, ?urgentTag, timestamp],
                     ),
-                    preview,
+                    if (review.isNotEmpty) preview,
                   ],
                 );
               }

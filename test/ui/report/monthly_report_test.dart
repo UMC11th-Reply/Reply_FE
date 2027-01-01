@@ -187,6 +187,27 @@ void main() {
     expect(find.byType(ReportSummaryCard), findsNothing);
   });
 
+  testWidgets('없던 리포트가 늦게 도착하면 앱으로 돌아올 때 보여 준다', (t) async {
+    final repo = FakeReportRepository(reports: [], now: january);
+    await open(t, repo);
+    Future<void> resume() async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+    }
+
+    await resume();
+    expect(find.text('12월 리포트가 없어요'), findsOneWidget);
+    // 새로 도착한 리포트가 없으면 보던 달을 다시 받지 않는다.
+    expect(repo.requested, [december]);
+
+    repo.reports[december] = sampleReport(december);
+    await resume();
+    expect(find.text('12월 리포트가 없어요'), findsNothing);
+    expect(find.text('38'), findsOneWidget);
+    expect(repo.read, {december});
+  });
+
   testWidgets('볼 수 없는 달로 열면 가장 최근 리포트를 보여 준다', (t) async {
     for (final month in const [YearMonth(2026, 1), YearMonth(2027, 3)]) {
       final repo = FakeReportRepository();
