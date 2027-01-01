@@ -39,7 +39,8 @@ final class KeyboardTests: XCTestCase {
     for width: CGFloat in [320, 390, 440] {
       for review in ["", String(repeating: "긴 리뷰 ", count: 200)] {
         let toolbar = ReviewToolbar(
-          review: review, rating: 5, picking: false, notice: "리뷰를 먼저 복사해 주세요",
+          review: review, rating: 5, picking: false, tones: ReplyTone.allCases,
+          notice: "리뷰를 먼저 복사해 주세요",
           onBack: {}, onPaste: {}, onRating: {}, onTone: { _ in })
         let size = UIHostingController(rootView: toolbar)
           .sizeThatFits(in: CGSize(width: width, height: 900))
