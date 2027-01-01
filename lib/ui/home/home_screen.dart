@@ -23,6 +23,7 @@ class HomeScreen extends ConsumerStatefulWidget {
     this.onReport,
     this.onNoticeEdit,
     this.onNoticeAdd,
+    this.onInquiry,
     this.onKeyboardSetup,
     this.onKeyboardGuide,
     this.notificationBadge,
@@ -33,6 +34,9 @@ class HomeScreen extends ConsumerStatefulWidget {
   final ValueChanged<YearMonth>? onReport;
   final VoidCallback? onNoticeEdit;
   final VoidCallback? onNoticeAdd;
+
+  /// 답변 알림에서 여는 문의.
+  final ValueChanged<String>? onInquiry;
 
   /// 키보드 꺼짐 배너에서 여는 키보드 설정 안내.
   final VoidCallback? onKeyboardSetup;
@@ -72,13 +76,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     widget.onNotification ??
                     () => showNotificationSheet(
                       context,
-                      onOpenReport: switch (widget.onReport) {
-                        final open? => (month) => open(
-                          YearMonth(month.year, month.month),
-                        ),
-                        null => null,
-                      },
+                      onOpenReport: widget.onReport,
                       onNoticeEdit: widget.onNoticeEdit,
+                      onOpenInquiry: widget.onInquiry,
                       onShowUsage: () {
                         final target = _usageKey.currentContext;
                         if (target != null && target.mounted) {

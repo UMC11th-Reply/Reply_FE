@@ -1,13 +1,15 @@
-import 'dart:math' as math;
+import 'monthly_report.dart';
 
+/// 이름은 서버 코드와 같다.
 enum NotificationType {
   monthlyReport,
   adReward,
-  noticeExpired,
   monthlyRefill,
   creditLow,
   creditExhausted,
+  noticeExpired,
   serviceNotice,
+  feedbackAnswer,
 }
 
 class AppNotification {
@@ -15,75 +17,60 @@ class AppNotification {
     required this.id,
     required this.type,
     required this.title,
-    required this.description,
     required this.occurredAt,
-    this.readAt,
+    required this.unread,
+    this.description,
     this.reportMonth,
+    this.feedbackId,
   });
 
   final String id;
   final NotificationType type;
   final String title;
-  final String description;
+  final String? description;
   final DateTime occurredAt;
-  final DateTime? readAt;
-  final DateTime? reportMonth;
+  final bool unread;
 
-  bool get unread => readAt == null;
+  /// 리포트 알림으로 여는 달.
+  final YearMonth? reportMonth;
 
-  AppNotification markRead(DateTime at) => AppNotification(
+  /// 답변 알림으로 여는 문의.
+  final String? feedbackId;
+
+  AppNotification asRead() => AppNotification(
     id: id,
     type: type,
     title: title,
     description: description,
     occurredAt: occurredAt,
-    readAt: readAt ?? at,
+    unread: false,
     reportMonth: reportMonth,
+    feedbackId: feedbackId,
   );
 }
 
-// 기기 시간대와 관계없이 한국 달력 날짜를 비교한다.
-DateTime koreaDate(DateTime instant) {
-  final kst = instant.toUtc().add(const Duration(hours: 9));
-  return DateTime.utc(kst.year, kst.month, kst.day);
-}
-
-enum NotificationGroup { today, previousWeek, older }
-
+/// 알림을 오늘과 이전으로 나누고 받은 때를 적는 기준.
+/// 기기 시간대와 관계없이 한국 날짜를 비교한다.
 class NotificationWindow {
-  NotificationWindow(this.now) : today = koreaDate(now);
+  NotificationWindow(this.now) : _today = _koreaDate(now);
 
-  static const recentDays = 7;
   final DateTime now;
-  final DateTime today;
+  final DateTime _today;
 
-  // 지난달에 같은 일자가 없으면 말일부터 포함한다.
-  late final DateTime _firstDate = DateTime.utc(
-    today.year,
-    today.month - 1,
-    math.min(today.day, DateTime.utc(today.year, today.month, 0).day),
-  );
-
-  NotificationGroup? groupOf(AppNotification item) {
-    final date = koreaDate(item.occurredAt);
-    if (item.occurredAt.isAfter(now) || date.isBefore(_firstDate)) return null;
-    final days = today.difference(date).inDays;
-    if (days == 0) return NotificationGroup.today;
-    // 오늘이 0일째이므로 최근 7일은 KST 기준 0~6일 전이다.
-    if (days < recentDays) return NotificationGroup.previousWeek;
-    return NotificationGroup.older;
+  static DateTime _koreaDate(DateTime instant) {
+    final korea = toKoreaTime(instant);
+    return DateTime.utc(korea.year, korea.month, korea.day);
   }
 
-  bool isRecentUnread(AppNotification item) {
-    if (!item.unread) return false;
-    final group = groupOf(item);
-    return group == NotificationGroup.today ||
-        group == NotificationGroup.previousWeek;
-  }
+  /// 기기 시계가 늦어 아직 오지 않은 시각으로 보여도 오늘 온 알림으로 본다.
+  bool isToday(AppNotification item) =>
+      !_koreaDate(item.occurredAt).isBefore(_today);
 
   String timeLabel(AppNotification item) {
-    final date = koreaDate(item.occurredAt);
-    if (date != today) return '${date.month}월 ${date.day}일';
+    if (!isToday(item)) {
+      final date = _koreaDate(item.occurredAt);
+      return '${date.month}월 ${date.day}일';
+    }
     final elapsed = now.difference(item.occurredAt);
     if (elapsed.inMinutes < 1) return '방금 전';
     if (elapsed.inHours < 1) return '${elapsed.inMinutes}분 전';

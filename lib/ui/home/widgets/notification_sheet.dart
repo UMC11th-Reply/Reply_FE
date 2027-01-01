@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/models/app_notification.dart';
+import '../../../domain/models/monthly_report.dart';
 import '../../core/reply_buttons.dart';
 import '../../core/reply_feedback.dart';
 import '../../core/reply_icon.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/notification_view_model.dart';
 import 'notification_item.dart';
+import 'swipe_to_delete.dart';
 
 class NotificationBadge extends ConsumerWidget {
   const NotificationBadge({super.key});
@@ -33,12 +35,18 @@ final _openSheets = <NavigatorState>{};
 
 Future<void> showNotificationSheet(
   BuildContext context, {
-  ValueChanged<DateTime>? onOpenReport,
+  ValueChanged<YearMonth>? onOpenReport,
   VoidCallback? onShowUsage,
   VoidCallback? onNoticeEdit,
+  ValueChanged<String>? onOpenInquiry,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   if (!_openSheets.add(navigator)) return;
+  // 홈을 켜 둔 동안 온 알림도 보여 준다.
+  ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).invalidate(notificationsProvider);
   final AppNotification? item;
   try {
     item = await showModalBottomSheet<AppNotification>(
@@ -61,10 +69,13 @@ Future<void> showNotificationSheet(
     _openSheets.remove(navigator);
   }
   if (!context.mounted || item == null) return;
-  final month = item.reportMonth;
   switch (item.type) {
     case NotificationType.monthlyReport:
+      final month = item.reportMonth;
       if (month != null && onOpenReport != null) return onOpenReport(month);
+    case NotificationType.feedbackAnswer:
+      final id = item.feedbackId;
+      if (id != null && onOpenInquiry != null) return onOpenInquiry(id);
     case NotificationType.noticeExpired:
       if (onNoticeEdit != null) return onNoticeEdit();
     case NotificationType.serviceNotice:
@@ -102,7 +113,10 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
   double _pull = 0;
   bool _startedAtBase = false;
   bool _saving = false;
-  bool _failed = false;
+  String? _error;
+
+  /// 밀어서 [삭제]가 나온 알림.
+  String? _swipedId;
 
   @override
   void dispose() {
@@ -126,25 +140,46 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
     );
   }
 
-  Future<void> _read([AppNotification? item]) async {
-    if (_saving || ModalRoute.isCurrentOf(context) != true) return;
-    setState(() {
-      _saving = true;
-      _failed = false;
-    });
-    final vm = ref.read(notificationsProvider.notifier);
-    final result = await (item == null ? vm.markAllRead() : vm.markRead(item));
-    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
-    if (item != null &&
-        item.type != NotificationType.serviceNotice &&
-        result == ReadResult.success) {
-      Navigator.pop(context, item);
+  Future<void> _read(AppNotification item) async {
+    final read =
+        !item.unread ||
+        await _save(
+          (notifications) => notifications.markRead(item.id),
+          '읽음 처리에 실패했어요. 다시 눌러 주세요.',
+        );
+    if (!read || !mounted || item.type == NotificationType.serviceNotice) {
       return;
     }
+    if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context, item);
+  }
+
+  void _readAll() => _save(
+    (notifications) => notifications.markAllRead(),
+    '읽음 처리에 실패했어요. 다시 눌러 주세요.',
+  );
+
+  void _delete(AppNotification item) => _save(
+    (notifications) => notifications.delete(item.id),
+    '삭제하지 못했어요. 다시 시도해 주세요.',
+  );
+
+  /// 성공했으면 true. 실패하면 [failure]를 보여 준다.
+  Future<bool> _save(
+    Future<SaveResult> Function(NotificationViewModel) request,
+    String failure,
+  ) async {
+    if (_saving || ModalRoute.isCurrentOf(context) != true) return false;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final result = await request(ref.read(notificationsProvider.notifier));
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return false;
     setState(() {
       _saving = false;
-      _failed = result == ReadResult.failed;
+      if (result == SaveResult.failed) _error = failure;
     });
+    return result == SaveResult.success;
   }
 
   @override
@@ -152,18 +187,16 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
     final data = ref.watch(notificationsProvider);
     final window = ref.watch(notificationWindowProvider);
     final items = data.value ?? const <AppNotification>[];
-    final groups = <NotificationGroup, List<AppNotification>>{};
-    for (final item in items) {
-      final group = window.groupOf(item);
-      if (group != null) (groups[group] ??= []).add(item);
-    }
+    // 최신순이라 오늘 온 알림이 앞에 있다.
+    final today = items.takeWhile(window.isToday).toList();
+    final earlier = items.skip(today.length).toList();
     final allowAll = !_saving && ref.watch(hasUnreadNotificationsProvider);
     final slivers = [
-      if (groups.isEmpty)
+      if (items.isEmpty)
         _status(data)
       else ...[
-        for (final entry in groups.entries)
-          _group(entry.value, entry.key, window),
+        if (today.isNotEmpty) _group('오늘', today, window),
+        if (earlier.isNotEmpty) _group('이전 알림', earlier, window),
         SliverToBoxAdapter(
           child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
         ),
@@ -188,15 +221,15 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
               _pull = 0;
             },
             child: _surface(maxHeight, top, allowAll, [
-              if (_failed)
+              if (_error case final error?)
                 Semantics(
                   liveRegion: true,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    child: Text(
-                      '읽음 처리에 실패했어요. 다시 눌러 주세요.',
-                      textAlign: TextAlign.center,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
                     ),
+                    child: Text(error, textAlign: TextAlign.center),
                   ),
                 ),
               Expanded(
@@ -293,7 +326,7 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
     child: _Header(
       progress: progress,
       onBack: _dismiss,
-      onReadAll: allowAll ? _read : null,
+      onReadAll: allowAll ? _readAll : null,
     ),
   );
 
@@ -322,8 +355,8 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
   );
 
   Widget _group(
+    String title,
     List<AppNotification> items,
-    NotificationGroup group,
     NotificationWindow window,
   ) => SliverList.builder(
     itemCount: items.length + 1,
@@ -332,12 +365,7 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
           child: Text(
-            switch (group) {
-              NotificationGroup.today => '오늘',
-              NotificationGroup.previousWeek =>
-                '이전 ${NotificationWindow.recentDays}일',
-              NotificationGroup.older => '오래된 알림',
-            },
+            title,
             style: ReplyTextStyles.bodySMedium.copyWith(
               color: ReplyColors.gray400,
             ),
@@ -345,11 +373,21 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
         );
       }
       final item = items[index - 1];
-      return NotificationItem(
+      final isSwiped = _swipedId == item.id;
+      void swipe(bool open) =>
+          setState(() => _swipedId = open ? item.id : null);
+      return SwipeToDelete(
         key: ValueKey(item.id),
-        item: item,
-        time: window.timeLabel(item),
-        onTap: _saving ? null : () => _read(item),
+        isSwiped: isSwiped,
+        onSwiped: swipe,
+        onDelete: () => _delete(item),
+        child: NotificationItem(
+          item: item,
+          time: window.timeLabel(item),
+          onTap: isSwiped
+              ? () => swipe(false)
+              : (_saving ? null : () => _read(item)),
+        ),
       );
     },
   );

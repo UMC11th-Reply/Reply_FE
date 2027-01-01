@@ -113,6 +113,8 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                 onReport: open,
                 onNoticeEdit: () => context.push('/notices'),
                 onNoticeAdd: () => context.push('/notices/new'),
+                onInquiry: (id) =>
+                    context.push('${CustomerSupportScreen.path}/inquiries/$id'),
                 onTicket: () => openAdReward(context),
                 onUsage: () => context.push('/usage'),
                 onKeyboardSetup: () => context.push('/keyboard-guide'),
