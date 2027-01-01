@@ -9,6 +9,7 @@ import '../data/repositories/phrase_repository.dart';
 import '../data/services/keyboard_service.dart';
 import '../domain/models/feedback.dart';
 import '../domain/models/monthly_report.dart';
+import '../domain/models/phrase_account.dart';
 import '../ui/core/reply_keyboard.dart';
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
@@ -152,26 +153,20 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                   MyDestination.history: () => context.push('/replies'),
                   MyDestination.blockedWords: () =>
                       context.push('/my/banned-words'),
-                  MyDestination.logout: () => showAccountConfirmation(
+                  MyDestination.logout: () => _confirmLeaving(
                     context,
                     AccountAction.logout,
-                    onConfirmed: () => _leaveAccount(
-                      context,
-                      (container) => container
-                          .read(phraseAccountProvider.notifier)
-                          .signOut(),
-                      failure: '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요',
-                    ),
+                    (container) => container
+                        .read(phraseAccountProvider.notifier)
+                        .signOut(),
+                    failure: '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요',
                   ),
-                  MyDestination.withdrawal: () => showAccountConfirmation(
+                  MyDestination.withdrawal: () => _confirmLeaving(
                     context,
                     AccountAction.withdrawal,
                     // ponytail: 탈퇴 API가 생기기 전까지는 로그아웃하고 기기의 문구만 지운다.
-                    onConfirmed: () => _leaveAccount(
-                      context,
-                      (container) => _withdraw(container, account?.id),
-                      failure: '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요',
-                    ),
+                    (container) => _withdraw(container, account?.id),
+                    failure: '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요',
                   ),
                   MyDestination.tone: () => context.push('/my/tone'),
                   MyDestination.templates: () => context.push('/my/phrases'),
@@ -377,18 +372,8 @@ final _onboardingRoutes = [
   ),
 ];
 
-/// 로그인 응답에 회원 번호가 없어 쓰는 임시 계정. 모든 로그인이 같은 문구를 쓰므로
-/// 머지하기 전에 실제 회원 번호로 바꿔야 한다.
-const _sampleAccountId = 'sample-user';
-
-void _openAfterLogin(BuildContext context, bool isNewMember) {
-  // 문구 계정을 저장하지 못해도 로그인은 막지 않는다.
-  ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(phraseAccountProvider.notifier).signIn(_sampleAccountId).ignore();
-  context.go(isNewMember ? '/onboarding/store' : '/');
-}
+void _openAfterLogin(BuildContext context, bool isNewMember) =>
+    context.go(isNewMember ? '/onboarding/store' : '/');
 
 /// 만료된 계정도 지울 수 있게 관리할 수 있는 계정이 아니라 보여 주는 계정을 지운다.
 /// 확인 팝업을 열 때 계정을 읽지 못한 상태였으면 [accountId]가 없으므로 다시 읽는다.
@@ -400,24 +385,35 @@ Future<void> _withdraw(ProviderContainer container, String? accountId) async {
   await (id == null ? account.signOut() : account.withdraw(id));
 }
 
-/// 로그인을 지우고 [savePhrases]로 기본 문구의 계정까지 정리하면 온보딩으로 간다.
-/// 실패하면 알리고 화면에 머물러, 처음부터 다시 시도할 수 있게 한다.
-Future<void> _leaveAccount(
+/// 확인을 받아 로그아웃이나 탈퇴를 하고 온보딩으로 간다. 실패하면 알리고 화면에 머물러,
+/// 다시 시도할 수 있게 한다.
+void _confirmLeaving(
   BuildContext context,
-  Future<void> Function(ProviderContainer container) savePhrases, {
+  AccountAction action,
+  Future<void> Function(ProviderContainer container) leave, {
   required String failure,
-}) async {
-  final router = GoRouter.of(context);
+}) {
   final container = ProviderScope.containerOf(context, listen: false);
-  try {
-    // 로그아웃하지 못했는데 문구만 지워지지 않도록 먼저 한다.
-    await container.read(authRepositoryProvider).logout();
-    await savePhrases(container);
-  } catch (_) {
-    if (context.mounted) showReplyToast(context, failure);
-    return;
-  }
-  router.go('/onboarding');
+  // 로그아웃하는 중에는 탈퇴할 계정을 알 수 없으므로 끝날 때까지 받지 않는다.
+  if (container.read(phraseAccountProvider.notifier).isBusy) return;
+  showAccountConfirmation(
+    context,
+    action,
+    onConfirmed: () async {
+      try {
+        await leave(container);
+      } catch (_) {
+        if (context.mounted) showReplyToast(context, failure);
+        return;
+      }
+      // 이미 다른 화면으로 갔거나 다른 계정으로 로그인했으면 옮기지 않는다.
+      if (context.mounted &&
+          container.read(phraseAccountProvider).value ==
+              const PhraseAccount.signedOut()) {
+        context.go('/onboarding');
+      }
+    },
+  );
 }
 
 void _popOrGo(BuildContext context, String fallback) {
@@ -460,8 +456,11 @@ class _ReplyAppState extends ConsumerState<ReplyApp> {
   @override
   void initState() {
     super.initState();
-    ref.read(authRepositoryProvider).onExpired = () =>
-        _router.go('/onboarding');
+    ref.read(authRepositoryProvider).onExpired = () {
+      // 저장하지 못해도 다음에 앱을 켤 때 다시 처리한다.
+      ref.read(phraseAccountProvider.notifier).expire().ignore();
+      _router.go('/onboarding');
+    };
   }
 
   @override

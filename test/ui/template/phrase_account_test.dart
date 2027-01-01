@@ -104,6 +104,7 @@ void main() {
     store = _SlowStore();
     container = ProviderContainer.test(
       overrides: [
+        authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
         phraseRepositoryProvider.overrideWithValue(
           LocalPhraseRepository(store),
         ),
@@ -588,12 +589,15 @@ void main() {
         await leave(tester, button);
         expect(splash, findsNothing);
         if (auth.failsToLogout) {
-          // 로그인이 남아 있으므로 문구와 계정도 그대로다.
+          // 로그인이 남아 있으므로 계정도 그대로다.
           expect(
             await LocalPhraseRepository(store).fetchAccount(),
             const PhraseAccount.signedIn('12'),
           );
-          expect(await store.readCategories('12'), isNotNull);
+          expect(
+            await store.readCategories('12'),
+            button == '로그아웃' ? isNotNull : isNull,
+          );
         }
         expect(find.text(message), findsOneWidget);
         expect(
@@ -611,7 +615,8 @@ void main() {
         expect(find.text(message), findsNothing);
         await leave(tester, button);
         expect(splash, findsOneWidget);
-        expect(auth.logouts, failure == '토큰 삭제' ? 1 : 2);
+        // 문구를 정리하지 못했으면 토큰은 건드리지 않는다.
+        expect(auth.logouts, 1);
         expect(
           await LocalPhraseRepository(store).fetchAccount(),
           const PhraseAccount.signedOut(),

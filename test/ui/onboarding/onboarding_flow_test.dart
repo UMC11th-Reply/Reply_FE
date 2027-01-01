@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/auth_repository.dart';
+import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/data/services/keyboard_service.dart';
 import 'package:reply/data/services/social_login_service.dart';
 import 'package:reply/domain/models/monthly_report.dart';
@@ -21,6 +22,7 @@ import 'package:reply/ui/settings/settings_screen.dart';
 
 import '../../auth_support.dart';
 import '../core/widget_support.dart';
+import '../template/phrase_test_support.dart';
 
 void main() {
   setUpAll(loadFont);
@@ -65,7 +67,10 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [authRepositoryProvider.overrideWithValue(auth)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(auth),
+          phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
+        ],
         child: ReplyApp(initialLocation: location),
       ),
     );

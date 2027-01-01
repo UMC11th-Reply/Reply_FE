@@ -8,6 +8,7 @@ import '../../data/services/social_login_service.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 import '../history/widgets/reply_history_widgets.dart';
+import '../template/view_models/phrase_account_view_model.dart';
 import 'keyboard_switch_screen.dart';
 import 'onboarding_check.dart';
 import 'reply_logo_tile.dart';
@@ -87,7 +88,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!login.requiredTermsAgreed) {
         if (!await showTermsAgreement(context)) return;
       }
-      await auth.start(login);
+      await ref.read(phraseAccountProvider.notifier).logIn(login);
       if (mounted) widget.onSignedIn(_isNewMember);
     } catch (_) {
       if (mounted && attempt == _attempt) {
