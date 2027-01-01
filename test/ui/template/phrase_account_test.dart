@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/repositories/auth_repository.dart';
 import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/data/services/phrase_store.dart';
 import 'package:reply/domain/models/phrase_account.dart';
@@ -22,6 +23,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../auth_support.dart';
 import '../core/widget_support.dart';
 import 'phrase_test_support.dart';
 
@@ -60,6 +62,17 @@ class _SlowStore extends PhraseStore {
     await writing?.future;
     if (failsToWrite) throw StateError('write');
     await super.writeCategories(accountId, value);
+  }
+}
+
+/// 로그아웃이 실패하는 시점을 테스트에서 정한다.
+class _Auth extends FakeAuthRepository {
+  bool failsToLogout = false;
+
+  @override
+  Future<void> logout() async {
+    if (failsToLogout) throw StateError('logout');
+    await super.logout();
   }
 }
 
@@ -519,6 +532,9 @@ void main() {
       expect(find.text('둘째 계정'), findsOneWidget);
     });
 
+    late _Auth auth;
+    setUp(() => auth = _Auth());
+
     Future<ProviderContainer> openMy(
       WidgetTester tester,
       _SlowStore store,
@@ -529,7 +545,10 @@ void main() {
       await repository.save('12', [_named('내 분류')]);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [phraseRepositoryProvider.overrideWithValue(repository)],
+          overrides: [
+            authRepositoryProvider.overrideWithValue(auth),
+            phraseRepositoryProvider.overrideWithValue(repository),
+          ],
           child: const ReplyApp(initialLocation: '/my'),
         ),
       );
@@ -551,6 +570,8 @@ void main() {
     }
 
     for (final (button, failure, message) in [
+      ('로그아웃', '토큰 삭제', '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요'),
+      ('회원 탈퇴', '토큰 삭제', '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요'),
       ('로그아웃', '계정 상태 저장', '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요'),
       ('회원 탈퇴', '계정 상태 저장', '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요'),
       ('회원 탈퇴', '문구 삭제', '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요'),
@@ -560,17 +581,27 @@ void main() {
       ) async {
         final store = _SlowStore();
         await openMy(tester, store, const PhraseAccount.signedIn('12'));
+        auth.failsToLogout = failure == '토큰 삭제';
         store
           ..failsToWriteAccount = failure == '계정 상태 저장'
           ..failsToRemove = failure == '문구 삭제';
         await leave(tester, button);
         expect(splash, findsNothing);
+        if (auth.failsToLogout) {
+          // 로그인이 남아 있으므로 문구와 계정도 그대로다.
+          expect(
+            await LocalPhraseRepository(store).fetchAccount(),
+            const PhraseAccount.signedIn('12'),
+          );
+          expect(await store.readCategories('12'), isNotNull);
+        }
         expect(find.text(message), findsOneWidget);
         expect(
           tester.getRect(find.text(message)).bottom,
           lessThan(tester.getRect(find.byType(ReplyBottomNavigation)).top),
         );
 
+        auth.failsToLogout = false;
         store
           ..failsToWriteAccount = false
           ..failsToRemove = false;
@@ -580,6 +611,7 @@ void main() {
         expect(find.text(message), findsNothing);
         await leave(tester, button);
         expect(splash, findsOneWidget);
+        expect(auth.logouts, failure == '토큰 삭제' ? 1 : 2);
         expect(
           await LocalPhraseRepository(store).fetchAccount(),
           const PhraseAccount.signedOut(),
@@ -645,7 +677,10 @@ void main() {
         await repository.save('12', [_named('내 분류')]);
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [phraseRepositoryProvider.overrideWithValue(repository)],
+            overrides: [
+              authRepositoryProvider.overrideWithValue(auth),
+              phraseRepositoryProvider.overrideWithValue(repository),
+            ],
             child: const ReplyApp(initialLocation: '/my'),
           ),
         );

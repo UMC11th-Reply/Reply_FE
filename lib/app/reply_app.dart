@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
+import '../data/repositories/auth_repository.dart';
 import '../data/repositories/phrase_repository.dart';
 import '../data/services/keyboard_service.dart';
 import '../domain/models/feedback.dart';
@@ -156,17 +157,19 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                     AccountAction.logout,
                     onConfirmed: () => _leaveAccount(
                       context,
-                      ref.read(phraseAccountProvider.notifier).signOut(),
+                      (container) => container
+                          .read(phraseAccountProvider.notifier)
+                          .signOut(),
                       failure: '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요',
                     ),
                   ),
                   MyDestination.withdrawal: () => showAccountConfirmation(
                     context,
                     AccountAction.withdrawal,
-                    // 서버를 연동하면 탈퇴에 성공한 뒤에 부른다.
+                    // ponytail: 탈퇴 API가 생기기 전까지는 로그아웃하고 기기의 문구만 지운다.
                     onConfirmed: () => _leaveAccount(
                       context,
-                      _withdraw(ref, account?.id),
+                      (container) => _withdraw(container, account?.id),
                       failure: '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요',
                     ),
                   ),
@@ -328,8 +331,6 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
   ],
 );
 
-/// 로그인 상태 저장과 실제 Apple·카카오 로그인은 서버 연동 때 연결한다.
-/// 그 전까지는 앱을 켤 때마다 온보딩부터 시작한다.
 final _onboardingRoutes = [
   GoRoute(
     path: '/onboarding',
@@ -363,50 +364,55 @@ final _onboardingRoutes = [
           completedSteps:
               int.tryParse(state.uri.queryParameters['done'] ?? '') ?? 0,
           onBack: () => _popOrGo(context, '/onboarding'),
-          onSignedIn: () => _enterSampleAccount(context, '/onboarding/store'),
+          onSignedIn: (isNew) => _openAfterLogin(context, isNew),
         ),
       ),
       GoRoute(
         path: 'welcome-back',
         builder: (context, state) => LoginScreen.returning(
-          onSignedIn: () => _enterSampleAccount(context, '/'),
+          onSignedIn: (isNew) => _openAfterLogin(context, isNew),
         ),
       ),
     ],
   ),
 ];
 
-/// 실제 로그인을 연동하기 전까지 쓰는 임시 계정. 연동하면 서버의 회원 번호로 바꾼다.
+/// 로그인 응답에 회원 번호가 없어 쓰는 임시 계정. 모든 로그인이 같은 문구를 쓰므로
+/// 머지하기 전에 실제 회원 번호로 바꿔야 한다.
 const _sampleAccountId = 'sample-user';
 
-void _enterSampleAccount(BuildContext context, String location) {
+void _openAfterLogin(BuildContext context, bool isNewMember) {
   // 문구 계정을 저장하지 못해도 로그인은 막지 않는다.
   ProviderScope.containerOf(
     context,
     listen: false,
   ).read(phraseAccountProvider.notifier).signIn(_sampleAccountId).ignore();
-  context.go(location);
+  context.go(isNewMember ? '/onboarding/store' : '/');
 }
 
 /// 만료된 계정도 지울 수 있게 관리할 수 있는 계정이 아니라 보여 주는 계정을 지운다.
 /// 확인 팝업을 열 때 계정을 읽지 못한 상태였으면 [accountId]가 없으므로 다시 읽는다.
-Future<void> _withdraw(WidgetRef ref, String? accountId) async {
-  final account = ref.read(phraseAccountProvider.notifier);
+Future<void> _withdraw(ProviderContainer container, String? accountId) async {
+  final account = container.read(phraseAccountProvider.notifier);
   final id =
-      accountId ?? (await ref.read(phraseRepositoryProvider).fetchAccount()).id;
+      accountId ??
+      (await container.read(phraseRepositoryProvider).fetchAccount()).id;
   await (id == null ? account.signOut() : account.withdraw(id));
 }
 
-/// 기기에 저장하기까지 끝나면 온보딩으로 간다. 실패하면 알리고 화면에 머물러,
-/// 다시 시도할 수 있게 한다.
+/// 로그인을 지우고 [savePhrases]로 기본 문구의 계정까지 정리하면 온보딩으로 간다.
+/// 실패하면 알리고 화면에 머물러, 처음부터 다시 시도할 수 있게 한다.
 Future<void> _leaveAccount(
   BuildContext context,
-  Future<void> saved, {
+  Future<void> Function(ProviderContainer container) savePhrases, {
   required String failure,
 }) async {
   final router = GoRouter.of(context);
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
-    await saved;
+    // 로그아웃하지 못했는데 문구만 지워지지 않도록 먼저 한다.
+    await container.read(authRepositoryProvider).logout();
+    await savePhrases(container);
   } catch (_) {
     if (context.mounted) showReplyToast(context, failure);
     return;
@@ -427,10 +433,10 @@ const _keyboardSwitch = '/onboarding/keyboard/switch';
 /// 앱을 켤 때 처음 보여 줄 화면.
 ///
 /// 키보드를 설정하는 동안 iOS가 앱을 종료했으면 하던 곳에서 이어간다.
-Future<String> findStartLocation() async {
+Future<String> findStartLocation({bool signedIn = false}) async {
   const keyboard = KeyboardService();
   final guide = await keyboard.takeResumeLocation();
-  if (guide == null) return '/onboarding';
+  if (guide == null) return signedIn ? '/' : '/onboarding';
   if (!await keyboard.isReplyEnabled()) return guide;
   return switch (Uri.parse(guide).path) {
     '/keyboard-guide' => '/',
@@ -439,17 +445,24 @@ Future<String> findStartLocation() async {
   };
 }
 
-class ReplyApp extends StatefulWidget {
+class ReplyApp extends ConsumerStatefulWidget {
   const ReplyApp({super.key, this.initialLocation = '/onboarding'});
 
   final String initialLocation;
 
   @override
-  State<ReplyApp> createState() => _ReplyAppState();
+  ConsumerState<ReplyApp> createState() => _ReplyAppState();
 }
 
-class _ReplyAppState extends State<ReplyApp> {
+class _ReplyAppState extends ConsumerState<ReplyApp> {
   late final _router = _createRouter(widget.initialLocation);
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(authRepositoryProvider).onExpired = () =>
+        _router.go('/onboarding');
+  }
 
   @override
   void dispose() {

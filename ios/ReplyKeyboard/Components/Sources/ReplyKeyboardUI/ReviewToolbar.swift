@@ -4,20 +4,23 @@ public struct ReviewToolbar: View {
   let review: String
   let rating: Int?
   let picking: Bool
+  let tones: [ReplyTone]
   let notice: String?
   let onBack: () -> Void
   let onPaste: () -> Void
   let onRating: () -> Void
-  let onTone: (String) -> Void
+  let onTone: (ReplyTone) -> Void
 
+  /// - Parameter tones: 리뷰를 붙여넣은 뒤 고를 수 있는 말투입니다.
   public init(
-    review: String, rating: Int?, picking: Bool, notice: String?,
+    review: String, rating: Int?, picking: Bool, tones: [ReplyTone], notice: String?,
     onBack: @escaping () -> Void, onPaste: @escaping () -> Void,
-    onRating: @escaping () -> Void, onTone: @escaping (String) -> Void
+    onRating: @escaping () -> Void, onTone: @escaping (ReplyTone) -> Void
   ) {
     self.review = review
     self.rating = rating
     self.picking = picking
+    self.tones = tones
     self.notice = notice
     self.onBack = onBack
     self.onPaste = onPaste
@@ -31,13 +34,11 @@ public struct ReviewToolbar: View {
         ToolbarIconButton(.back, label: "뒤로가기", action: onBack)
         ReviewPasteField(review: review, onPaste: onPaste)
         StarButton(rating: rating, action: onRating).fixedSize()
-      }
-      HStack(spacing: 6) {
-        ForEach(["정중하게", "친근하게", "짧게"], id: \.self) { tone in
-          CategoryTab(tone) { onTone(tone) }
-        }
-      }.disabled(review.isEmpty || picking).padding(.top, 1)
-    }.padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 1)
+      }.padding(.horizontal, 14)
+      ToneTabs(
+        available: review.isEmpty || picking ? [] : tones, spacing: 6, leading: 14, onTone: onTone
+      ).padding(.top, 1)
+    }.padding(.top, 5).padding(.bottom, 1)
       .overlay(alignment: .bottom) { NoticeToast(notice) }
   }
 }
