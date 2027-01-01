@@ -1,8 +1,9 @@
 import 'dart:math';
 
-import '../../domain/models/reply_record.dart';
-import 'reply_repository.dart';
+import 'package:reply/data/repositories/reply_repository.dart';
+import 'package:reply/domain/models/reply_record.dart';
 
+/// 서버의 답글 API처럼 찾고 나눠 주는 가짜 저장소.
 class MockReplyRepository implements ReplyRepository {
   MockReplyRepository({List<ReplyRecord>? records})
     : _records = List.of(records ?? recentSamples(DateTime.now()))

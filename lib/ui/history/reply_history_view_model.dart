@@ -56,6 +56,14 @@ class ReplyHistoryViewModel extends Notifier<ReplyQuery> {
     period: state.period,
   );
 
+  /// 리포트에서 고른 달과 원인의 불만 답글을 찾는다.
+  void showComplaints(ReviewCause cause, ReplyPeriod period) =>
+      state = ReplyQuery(
+        filters: const {ReplyFilter.complaint},
+        cause: cause,
+        period: period,
+      );
+
   /// [period]가 null이면 전체 기간을 본다.
   void showPeriod(ReplyPeriod? period) => state = ReplyQuery(
     keyword: state.keyword,

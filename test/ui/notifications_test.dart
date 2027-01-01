@@ -4,9 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
-import 'package:reply/data/repositories/mock_reply_repository.dart';
+import 'package:reply/data/clock.dart';
 import 'package:reply/data/repositories/notification_repository.dart';
-import 'package:reply/data/repositories/sample_replies_provider.dart';
 import 'package:reply/data/services/report_arrival_store.dart';
 import 'package:reply/domain/models/app_notification.dart';
 import 'package:reply/domain/models/monthly_report.dart';
@@ -25,6 +24,8 @@ import 'package:reply/ui/home/widgets/notification_sheet.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/report/views/monthly_report_screen.dart';
 
+import '../mock_reply_repository.dart';
+import '../report_support.dart';
 import 'core/widget_support.dart';
 
 final now = DateTime.utc(2026, 12, 25, 3);
@@ -115,6 +116,9 @@ Future<void> launch(
     ProviderScope(
       overrides: [
         clockProvider.overrideWithValue(() => now),
+        reportRepositoryProvider.overrideWithValue(
+          FakeReportRepository(now: () => now),
+        ),
         if (arrival != null)
           reportArrivalStoreProvider.overrideWithValue(arrival),
         notificationRepositoryProvider.overrideWithValue(repo),
@@ -753,14 +757,12 @@ void main() {
       expect((await repo.fetch()).single.unread, isFalse);
       expect(
         store.shown,
-        delayed ? isEmpty : equals([const YearMonth(2026, 11)]),
+        // 팝업으로 알린 달과 알림으로 연 달이다.
+        [if (!delayed) november, october],
       );
       expect(sheet, findsNothing);
       final screen = find.byType(MonthlyReportScreen);
-      expect(
-        t.widget<MonthlyReportScreen>(screen).initialMonth,
-        const YearMonth(2026, 10),
-      );
+      expect(t.widget<MonthlyReportScreen>(screen).initialMonth, october);
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(screen, findsNothing);

@@ -2,24 +2,18 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/repositories/mock_reply_repository.dart';
-import '../../../data/repositories/mock_report_repository.dart';
+import '../../../data/clock.dart';
+import '../../../data/repositories/api_report_repository.dart';
 import '../../../data/repositories/report_repository.dart';
-import '../../../data/repositories/sample_replies_provider.dart';
+import '../../../data/services/api_client.dart';
 import '../../../data/services/report_arrival_store.dart';
 import '../../../domain/models/monthly_report.dart';
 import '../../core/app_resume.dart';
 import '../../history/reply_history_view_model.dart';
 
-final reportRepositoryProvider = Provider<ReportRepository>((ref) {
-  final samples = ref.watch(sampleRepliesProvider);
-  return MockReportRepository(
-    replies: MockReplyRepository(records: samples.records),
-    entries: samples.entries,
-    texts: samples.texts,
-    now: ref.watch(clockProvider),
-  );
-});
+final reportRepositoryProvider = Provider<ReportRepository>(
+  (ref) => ApiReportRepository(ref.watch(apiClientProvider)),
+);
 
 /// 로그인과 가게 선택이 연결되기 전까지 쓰는 임시 값.
 final reportArrivalScopeProvider = Provider<ReportArrivalScope>(
@@ -41,15 +35,18 @@ void _recheckAt(Ref ref, DateTime deadline) {
   ref.onDispose(timer.cancel);
 }
 
-/// 한국 시간 기준 이번 달. 값이 바뀔 때만 리포트 목록을 다시 조회한다.
+/// 한국 시간 기준 이번 달.
 final reportMonthProvider = Provider.autoDispose<YearMonth>((ref) {
   final month = YearMonth.of(ref.watch(clockProvider)());
   _recheckAt(ref, month.next.start);
   return month;
 });
 
+/// 리포트는 1일 0시보다 늦게 만들어질 수 있어 앱으로 돌아올 때마다 다시 받는다.
 final publishedReportsProvider = FutureProvider.autoDispose((ref) {
-  ref.watch(reportMonthProvider);
+  ref
+    ..watch(reportMonthProvider)
+    ..watch(appResumeProvider);
   return ref.watch(reportRepositoryProvider).fetchPublishedReports();
 }, retry: (_, _) => null);
 
@@ -84,14 +81,7 @@ class ReportArrival {
   const ReportArrival(this._ref);
   final Ref _ref;
 
-  /// 앱으로 돌아왔을 때 앞선 조회가 실패했으면 목록을 새로 받는다.
-  void retryFailed() {
-    if (_ref.read(publishedReportsProvider).hasError) {
-      _ref.invalidate(publishedReportsProvider);
-    }
-  }
-
-  /// 아직 팝업으로 알리지 않은 최신 리포트의 월.
+  /// 아직 읽지 않았고 팝업으로 알리지도 않은 최신 리포트의 월.
   Future<YearMonth?> pending() async {
     // 홈 배너, 상세 화면과 같은 목록을 쓴다.
     final subscription = _ref.listen(
@@ -104,15 +94,21 @@ class ReportArrival {
     } finally {
       subscription.close();
     }
-    if (reports.isEmpty) return null;
-    final latest = reports.first.month;
+    final latest = reports.firstOrNull;
+    if (latest == null || !latest.isNew) return null;
     final shown = await _ref
         .read(reportArrivalStoreProvider)
-        .wasShown(_ref.read(reportArrivalScopeProvider), latest);
-    return shown ? null : latest;
+        .wasShown(_ref.read(reportArrivalScopeProvider), latest.month);
+    return shown ? null : latest.month;
   }
 
   Future<void> markShown(YearMonth month) => _ref
       .read(reportArrivalStoreProvider)
       .markShown(_ref.read(reportArrivalScopeProvider), month);
+
+  /// 화면에 보여 준 리포트는 읽은 것으로 남기고 도착 팝업도 띄우지 않는다.
+  Future<void> markRead(YearMonth month) => Future.wait([
+    _ref.read(reportRepositoryProvider).markRead(month),
+    markShown(month),
+  ]);
 }
