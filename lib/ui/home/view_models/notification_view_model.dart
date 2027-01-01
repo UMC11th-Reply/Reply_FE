@@ -50,7 +50,7 @@ class NotificationViewModel extends AsyncNotifier<List<AppNotification>> {
   );
 
   Future<SaveResult> markAllRead() {
-    // 보내는 동안 새로 온 알림은 서버에서도 안 읽은 채라 바꾸지 않는다.
+    // 보내는 동안 받은 알림은 누르기 전에 온 것인지 알 수 없어 바꾸지 않는다.
     final ids = {...?state.value?.map((item) => item.id)};
     return _save(
       (repository) => repository.markAllRead(),
@@ -70,13 +70,14 @@ class NotificationViewModel extends AsyncNotifier<List<AppNotification>> {
   ) async {
     if (_saving) return SaveResult.busy;
     _saving = true;
+    final before = state.value;
     try {
       await request(ref.read(notificationRepositoryProvider));
       if (!ref.mounted) return SaveResult.failed;
-      final loading = state.isLoading;
+      // 보내는 동안 받았거나 받고 있는 목록은 서버와 다를 수 있어 다시 받는다.
+      final stale = state.isLoading || !identical(state.value, before);
       state = AsyncData([for (final item in state.requireValue) ?change(item)]);
-      // 받고 있던 목록에는 이 변경이 없을 수 있어 다시 받는다.
-      if (loading) ref.invalidateSelf();
+      if (stale) ref.invalidateSelf();
       return SaveResult.success;
     } catch (_) {
       return SaveResult.failed;

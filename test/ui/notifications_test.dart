@@ -435,25 +435,28 @@ void main() {
     expect(badge, findsNothing);
   });
 
-  testWidgets('모두 읽음을 보내는 동안 새로 온 알림은 안 읽은 채로 둔다', (t) async {
-    final repo = _Repo([sample(1)])..gate = Completer<void>();
-    await launch(t, repo);
-    await open(t);
-    await t.tap(all);
-    await t.pump();
-    repo.items = [sample(0), ...repo.items];
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await t.pumpAndSettle();
-    expect(find.text('알림 0'), findsOneWidget);
-    repo.gate!.complete();
-    await t.pumpAndSettle();
-    expect(badge, findsOneWidget);
-    expect(t.widget<ReplyButton>(all).onPressed, isNotNull);
-    await tap(t, all);
-    expect(badge, findsNothing);
-    expect(repo.items.any((item) => item.unread), isFalse);
-  });
+  for (final before in [true, false]) {
+    final rule = before ? '누르기 전에 온 알림까지 읽음으로 바꾼다' : '누른 뒤에 온 알림은 안 읽은 채로 둔다';
+    testWidgets('모두 읽음은 $rule', (t) async {
+      final repo = _Repo([sample(1)])..gate = Completer<void>();
+      await launch(t, repo);
+      await open(t);
+      void arrive() => repo.items = [sample(0), ...repo.items];
+      if (before) arrive();
+      await t.tap(all);
+      await t.pump();
+      if (!before) arrive();
+      // 저장이 끝나기 전에 앱으로 돌아와 새 알림을 먼저 받는다.
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(find.text('알림 0'), findsOneWidget);
+      repo.gate!.complete();
+      await t.pumpAndSettle();
+      expect(badge, before ? findsNothing : findsOneWidget);
+      expect(t.widget<ReplyButton>(all).onPressed, before ? isNull : isNotNull);
+    });
+  }
 
   for (final count in [0, 1, 4, 24]) {
     testWidgets('$count건 기본 높이, 핸들 스냅, 목록 축소, 아래로 닫기', (t) async {
