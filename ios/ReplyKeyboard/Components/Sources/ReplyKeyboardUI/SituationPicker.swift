@@ -32,18 +32,17 @@ public struct ReviewClassification: Equatable {
 }
 
 public struct SituationPicker: View {
-  let original: ReviewClassification
   let selection: ReviewClassification
   let update: (ReviewClassification) -> Void
   let cancel: () -> Void
   let apply: (() -> Void)?
 
+  /// 초기화 버튼이 없어져 `original`은 쓰지 않습니다. 확장의 호출부와 함께 지울 때까지 받기만 합니다.
   public init(
-    original: ReviewClassification, selection: ReviewClassification,
+    original _: ReviewClassification, selection: ReviewClassification,
     update: @escaping (ReviewClassification) -> Void, cancel: @escaping () -> Void,
     apply: (() -> Void)?
   ) {
-    self.original = original
     self.selection = selection
     self.update = update
     self.cancel = cancel
@@ -57,9 +56,6 @@ public struct SituationPicker: View {
         HStack {
           ToolbarIconButton(.back, label: "뒤로가기", action: cancel)
           Spacer()
-          if selection != original {
-            ToolbarIconButton(.refresh, label: "처음 판단으로 초기화") { update(original) }
-          }
         }
       }.padding(.horizontal, 14).padding(.top, 9)
       GeometryReader { proxy in
@@ -88,7 +84,7 @@ public struct SituationPicker: View {
       }
       if let apply {
         Button(action: apply) {
-          Text("다시 생성하기").labelStyle(16, 600, .white)
+          Text("이 상황으로 다시 만들기").labelStyle(16, 600, .white)
             .frame(maxWidth: .infinity).frame(height: 44)
             .panel(.primaryInk, radius: 14, shadow: 0)
         }.buttonStyle(KeyPressStyle()).padding(.horizontal, 16).padding(.top, 8)

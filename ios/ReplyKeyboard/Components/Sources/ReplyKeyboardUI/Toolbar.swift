@@ -66,11 +66,11 @@ public struct MainToolbar: View {
         onNotice("기본 문구는 준비 중이에요")
       }
       ToolbarIconButton(
-        .polish, label: "AI 정중 변환", unavailable: onConvert == nil ? "준비 중" : conversionUnavailable
+        .polish, label: "AI 자동 변환", unavailable: onConvert == nil ? "준비 중" : conversionUnavailable
       ) {
         if let conversionUnavailable { onNotice(conversionUnavailable); return }
         if let onConvert { onConvert(); return }
-        onNotice("AI 정중 변환은 준비 중이에요")
+        onNotice("AI 자동 변환은 준비 중이에요")
       }
     }.padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 1)
       .overlay(alignment: .bottom) { NoticeToast(notice) }

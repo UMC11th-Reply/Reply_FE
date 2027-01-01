@@ -15,7 +15,7 @@ final class KeyboardTests: XCTestCase {
     }
     check(KoreanKeys(width: 393), width: 393, height: 217)
     check(KoreanKeys(width: 702, compact: true), width: 702, height: 172)
-    for notice in [nil, "AI 정중 변환은 준비 중이에요"] {
+    for notice in [nil, "AI 자동 변환은 준비 중이에요"] {
       check(
         MainToolbar(notice: notice, onGenerate: {}, onNotice: { _ in }), width: 320, height: 42)
     }
