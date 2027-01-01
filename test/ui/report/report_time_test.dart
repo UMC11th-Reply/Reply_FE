@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/repositories/mock_reply_repository.dart';
 import 'package:reply/data/repositories/sample_replies_provider.dart';
 import 'package:reply/data/services/report_arrival_store.dart';
 import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/history/reply_history_screen.dart';
+import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/home/widgets/recent_replies_section.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
@@ -36,6 +38,7 @@ class _Session {
     container = ProviderContainer(
       overrides: [
         clockProvider.overrideWithValue(() => now),
+        replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
         reportArrivalStoreProvider.overrideWithValue(
           _MemoryStore()..shown.addAll(shown),
         ),

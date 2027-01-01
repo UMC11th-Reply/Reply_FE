@@ -113,35 +113,38 @@ class _DetailState extends ConsumerState<ReplyDetailScreen> {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  SituationTag(record.situation),
-                  if (record.urgent) const SituationTag(ReplyFilter.urgent),
-                  Text(
-                    record.category,
-                    style: ReplyTextStyles.bodySMedium.copyWith(
-                      color: ReplyColors.gray600,
+                  if (record.situation case final situation?)
+                    SituationTag(situation),
+                  if (record.urgent) const SituationTag.urgent(),
+                  if (record.causes.isNotEmpty)
+                    Text(
+                      record.causes.map((cause) => cause.label).join(', '),
+                      style: ReplyTextStyles.bodySMedium.copyWith(
+                        color: ReplyColors.gray600,
+                      ),
                     ),
-                  ),
                 ],
               ),
               Text('${dayLabel(date)} ${timeLabel(date)}', style: muted),
             ],
           ),
         ),
-        _Panel(
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text('고객님 리뷰', style: label)),
-                if (record.rating != null)
-                  Text('별점 ${record.rating}점', style: muted),
-              ],
-            ),
-            Text(
-              record.review,
-              style: ReplyTextStyles.bodyM.copyWith(color: ReplyColors.black),
-            ),
-          ],
-        ),
+        if (record.review case final review?)
+          _Panel(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('고객님 리뷰', style: label)),
+                  if (record.rating != null)
+                    Text('별점 ${record.rating}점', style: muted),
+                ],
+              ),
+              Text(
+                review,
+                style: ReplyTextStyles.bodyM.copyWith(color: ReplyColors.black),
+              ),
+            ],
+          ),
         _Panel(
           children: [
             Text('보낸 답글', style: label),

@@ -17,7 +17,7 @@ class ReplyHistoryRow extends StatelessWidget {
   final String review;
   final String reply;
   final String time;
-  final Widget situationTag;
+  final Widget? situationTag;
   final bool urgent;
   final bool showDivider;
   final VoidCallback? onTap;
@@ -76,7 +76,7 @@ class ReplyHistoryRow extends StatelessWidget {
                   children: [
                     Wrap(
                       spacing: ReplySpacing.s8,
-                      children: [situationTag, ?urgentTag, timestamp],
+                      children: [?situationTag, ?urgentTag, timestamp],
                     ),
                     preview,
                   ],
@@ -89,14 +89,15 @@ class ReplyHistoryRow extends StatelessWidget {
               return Row(
                 spacing: ReplySpacing.s8,
                 children: [
-                  ConstrainedBox(
-                    constraints: metaConstraints,
-                    child: DefaultTextStyle.merge(
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      child: situationTag,
+                  if (situationTag case final tag?)
+                    ConstrainedBox(
+                      constraints: metaConstraints,
+                      child: DefaultTextStyle.merge(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        child: tag,
+                      ),
                     ),
-                  ),
                   ?urgentTag,
                   Expanded(child: preview),
                   ConstrainedBox(
