@@ -118,6 +118,8 @@ final class KeyboardViewController: UIInputViewController {
     private var review = ""
     private var rating: Int?
     private let hasRepliesLeft = true // 예시 값입니다. 서버 API가 생기면 이번 달에 남은 답글이 있는지로 바꿉니다.
+    private let personalAvailable = true // 예시 값입니다. 서버와 연동하면 말투 조회 응답의 personalAvailable을 그대로 씁니다.
+    private var tones: [ReplyTone] { ReplyTone.available(personalAvailable: personalAvailable) }
     private var notice: String?
     private var noticeTimer: Timer?
     private var composer = HangulComposer()
@@ -154,6 +156,7 @@ final class KeyboardViewController: UIInputViewController {
         visible = true
         // 진동은 클릭음처럼 전체 접근을 허용해야 납니다.
         keys.allowsHaptics = hasFullAccess
+        ai.signedIn = LoginTokenStore.read().tokens != nil
         restoreDraft()
     }
 
@@ -364,7 +367,7 @@ final class KeyboardViewController: UIInputViewController {
         case .phrases:
             toolbar.rootView = AnyView(
                 PhraseListView(
-                    tabs: PhraseTabs(PhraseCategory.examples), notice: notice,
+                    tabs: PhraseTabs(PhraseCategory.defaults), notice: notice,
                     onBack: { [weak self] in self?.returnToMain() },
                     onInsert: { [weak self] in self?.insertPhrase($0) },
                     onNotice: { [weak self] in self?.showNotice($0) },
@@ -375,7 +378,7 @@ final class KeyboardViewController: UIInputViewController {
         case .review:
             toolbar.rootView = AnyView(
                 ReviewToolbar(
-                    review: review, rating: rating, picking: ratingPicker != nil, notice: notice,
+                    review: review, rating: rating, picking: ratingPicker != nil, tones: tones, notice: notice,
                     onBack: { [weak self] in self?.returnToMain() },
                     onPaste: { [weak self] in self?.pasteReview() },
                     onRating: { [weak self] in self?.showRatingPicker() },
@@ -387,13 +390,9 @@ final class KeyboardViewController: UIInputViewController {
                 ? { [weak self] button in self?.configureGlobe(button) } : nil
             toolbar.rootView = AnyView(
                 ReplyGenerationView(
-                    flow: flow,
+                    flow: flow, tones: tones,
                     onBack: { [weak self] in self?.show(.review) },
-                    onTone: { [weak self] tone in
-                        guard let self, case .generation(var current) = self.screen else { return }
-                        current.generate(tone)
-                        self.show(.generation(current))
-                    },
+                    onTone: { [weak self] in self?.changeTone($0) },
                     onInsert: { [weak self] in self?.insertCandidate($0) },
                     onEdit: { [weak self] action in
                         guard let self, case .generation(var current) = self.screen,
@@ -430,14 +429,20 @@ final class KeyboardViewController: UIInputViewController {
         insert(phrase)
     }
 
-    private func startGeneration(_ name: String) {
-        guard let document = currentDocument, !review.isEmpty, let tone = ReplyTone(rawValue: name), checkRepliesLeft() else { return }
+    private func startGeneration(_ tone: ReplyTone) {
+        guard let document = currentDocument, !review.isEmpty, tones.contains(tone), checkRepliesLeft() else { return }
         finishComposition()
         clearNotice()
         showPage(.korean)
         let example = ReviewExample(review: review, rating: rating)
         let notices = ReplyNotice.matching(review)
         show(.generation(ReplyGeneration(example, tone: tone, document: document, notices: notices)))
+    }
+
+    private func changeTone(_ tone: ReplyTone) {
+        guard tones.contains(tone), case .generation(var flow) = screen else { return }
+        flow.generate(tone)
+        show(.generation(flow))
     }
 
     private func insertCandidate(_ reply: String) {

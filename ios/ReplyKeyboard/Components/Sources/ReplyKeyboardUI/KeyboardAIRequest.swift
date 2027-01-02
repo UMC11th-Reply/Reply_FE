@@ -3,7 +3,7 @@ import Foundation
 /// 정중 변환과 답글 생성이 공유하는 요청 조건과 응답 제한 시간입니다.
 public struct KeyboardAIRequest: Sendable {
   static let timeout: UInt64 = 10_000_000_000
-  public var signedIn = true  // 계정 연동 전 목 상태
+  public var signedIn = true
   private let response: @Sendable () async throws -> Void
 
   public init(response: @escaping @Sendable () async throws -> Void = {

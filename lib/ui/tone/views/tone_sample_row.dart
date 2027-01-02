@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 
 import '../../core/reply_inputs.dart';
+import '../../core/reply_text_limit.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/tone_view_model.dart';
 
@@ -49,9 +50,7 @@ class _ToneSampleRowState extends State<ToneSampleRow> {
     if (!_editing || _focus.hasFocus) return;
     setState(() => _editing = false);
     // 한글 조합 중 포커스를 잃으면 입력 길이 제한이 적용되기 전에 저장될 수 있다.
-    final text = _controller.text.characters
-        .take(ToneState.maxLength)
-        .toString();
+    final text = truncateReplyText(_controller.text, ToneState.maxLength);
     if (text != widget.sample.text) widget.onSave(text);
   }
 

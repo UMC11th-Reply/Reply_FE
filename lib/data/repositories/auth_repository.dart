@@ -22,7 +22,7 @@ class SignedOutException implements Exception {
 
 /// 로그인 상태를 관리한다.
 ///
-/// 재발급 토큰은 Keychain에 두고, 1시간짜리 accessToken은 메모리에만 둔다.
+/// 토큰은 키보드와 함께 쓰는 Keychain에 둔다. 키보드가 먼저 재발급해 바꿀 수 있다.
 class AuthRepository {
   /// [_dio]는 로그인 토큰을 붙이지 않는 통신이다.
   AuthRepository(this._dio, this._social);
@@ -58,8 +58,26 @@ class AuthRepository {
     );
   }
 
+  /// 약관 창에서 고른 값을 저장한다. [agreed]는 동의한 약관의 종류(SERVICE 등)다.
+  Future<void> agreeToTerms(LoginResult login, Set<String> agreed) async {
+    final active = await _send(
+      'GET',
+      '/api/v1/terms/active',
+      accessToken: login.accessToken,
+    );
+    await _post('/api/v1/members/me/terms-agreements', {
+      'agreements': [
+        for (final terms in active['items'] as List)
+          {'termsId': terms['id'], 'agreed': agreed.contains(terms['type'])},
+      ],
+    }, accessToken: login.accessToken);
+  }
+
   Future<void> start(LoginResult login) async {
-    await _store.write(login.refreshToken);
+    await _store.write(
+      accessToken: login.accessToken,
+      refreshToken: login.refreshToken,
+    );
     _accessToken = login.accessToken;
   }
 
@@ -72,21 +90,38 @@ class AuthRepository {
   }
 
   Future<String> _reissue() async {
-    final refreshToken = await _store.read();
+    final refreshToken = (await _store.read())?.refreshToken;
     if (refreshToken == null) throw const SignedOutException();
     try {
       final data = await _post('/api/v1/auth/token/reissue', {
         'refreshToken': refreshToken,
       });
-      await _store.write(data['refreshToken'] as String);
-      return _accessToken = data['accessToken'] as String;
+      final accessToken = data['accessToken'] as String;
+      await _store.write(
+        accessToken: accessToken,
+        refreshToken: data['refreshToken'] as String,
+      );
+      return _accessToken = accessToken;
     } on DioException catch (error) {
       // 인터넷이나 서버 문제로는 로그아웃하지 않는다.
       if (error.response?.statusCode != 401) rethrow;
+      final reissued = await _reissuedElsewhere(refreshToken);
+      if (reissued != null) return _accessToken = reissued;
       await _clear();
       onExpired?.call();
       throw const SignedOutException();
     }
+  }
+
+  /// 키보드가 [refreshToken]을 먼저 썼으면 키보드가 저장한 새 accessToken을 돌려준다.
+  Future<String?> _reissuedElsewhere(String refreshToken) async {
+    // ponytail: 키보드가 응답을 받아 저장할 때까지 1초만 기다린다. 더 늦으면 다시 로그인해야 한다.
+    for (final wait in const [Duration.zero, Duration(seconds: 1)]) {
+      await Future<void>.delayed(wait);
+      final saved = await _store.read();
+      if (saved?.refreshToken != refreshToken) return saved?.accessToken;
+    }
+    return null;
   }
 
   /// 기기에서 바로 로그아웃하고, 서버의 토큰은 뒤에서 지운다.
@@ -96,10 +131,9 @@ class AuthRepository {
     } catch (_) {
       // 재발급에 실패해도 로그아웃한다.
     }
-    final refreshToken = await _store.read();
-    final accessToken = _accessToken;
+    final saved = await _store.read();
     await _clear();
-    if (refreshToken != null) unawaited(_revoke(accessToken, refreshToken));
+    if (saved != null) unawaited(_revoke(saved));
   }
 
   Future<void> _clear() async {
@@ -107,22 +141,20 @@ class AuthRepository {
     await _store.clear();
   }
 
-  Future<void> _revoke(String? accessToken, String refreshToken) async {
+  Future<void> _revoke(LoginTokens saved) async {
     Future<void> send(String access, String refresh) => _post(
       '/api/v1/auth/logout',
       {'refreshToken': refresh},
       accessToken: access,
     );
     try {
-      if (accessToken != null) {
-        try {
-          return await send(accessToken, refreshToken);
-        } on DioException catch (error) {
-          if (error.response?.statusCode != 401) rethrow;
-        }
+      try {
+        return await send(saved.accessToken, saved.refreshToken);
+      } on DioException catch (error) {
+        if (error.response?.statusCode != 401) rethrow;
       }
       final data = await _post('/api/v1/auth/token/reissue', {
-        'refreshToken': refreshToken,
+        'refreshToken': saved.refreshToken,
       });
       await send(data['accessToken'] as String, data['refreshToken'] as String);
     } catch (_) {
@@ -134,11 +166,19 @@ class AuthRepository {
     String path,
     Map<String, dynamic> body, {
     String? accessToken,
+  }) => _send('POST', path, body: body, accessToken: accessToken);
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    String? accessToken,
   }) async {
-    final response = await _dio.post<Map<String, dynamic>>(
+    final response = await _dio.request<Map<String, dynamic>>(
       path,
       data: body,
       options: Options(
+        method: method,
         headers: {
           if (accessToken != null) 'Authorization': 'Bearer $accessToken',
         },

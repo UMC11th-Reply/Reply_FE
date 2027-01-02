@@ -1,20 +1,6 @@
 import Foundation
 import ReplyKeyboardUI
 
-enum ReplyTone: String, CaseIterable {
-    case polite = "정중하게"
-    case friendly = "친근하게"
-    case brief = "짧게"
-
-    var progress: String {
-        switch self {
-        case .polite: return "정중한 답글 준비 중..."
-        case .friendly: return "친근한 답글 준비 중..."
-        case .brief: return "짧은 답글 준비 중..."
-        }
-    }
-}
-
 /// 별점과 예시 키워드로 최초 분류를 정합니다.
 enum ReviewExample {
     case complaint, praise
@@ -38,12 +24,16 @@ enum ReviewExample {
         if self == .praise {
             let groupOrder = notices.contains(.groupOrder)
             switch tone {
-            case .polite:
-                body = [groupOrder ? "맛있게 드셔 주셔서 감사합니다. 단체 주문도 가능합니다." : "맛있게 드셔 주셔서 감사합니다."]
             case .friendly:
                 body = [groupOrder ? "맛있게 드셔 주셔서 감사해요! 단체 주문도 가능해요." : "맛있게 드셔 주셔서 감사해요!"]
-            case .brief:
+            case .polite:
+                body = [groupOrder ? "맛있게 드셔 주셔서 감사합니다. 단체 주문도 가능합니다." : "맛있게 드셔 주셔서 감사합니다."]
+            case .simple:
                 body = [groupOrder ? "감사합니다! 단체 주문도 가능합니다." : "감사합니다!"]
+            case .cheerful:
+                body = [groupOrder ? "맛있게 드셨다니 신나요 😊 단체 주문도 환영해요!" : "맛있게 드셨다니 신나요 😊"]
+            case .personal:
+                body = [groupOrder ? "맛있게 드셔 주셔서 감사해요 :) 단체 주문도 가능해요." : "맛있게 드셔 주셔서 감사해요 :)"]
             }
         } else {
             body = replies(for: tone)
@@ -51,32 +41,49 @@ enum ReviewExample {
         return body
     }
 
+    /// 불만 답글은 개선 약속, 상황 설명, 연락 안내 순서이고 환불이나 보상을 약속하지 않습니다.
     private func replies(for tone: ReplyTone) -> [String] {
         switch (self, tone) {
-        case (.complaint, .polite):
-            return [
-                "고객님, 음식에서 머리카락이 나와 많이 불쾌하셨을 텐데 진심으로 사과드립니다. 가게로 연락 주시면 바로 조치해 드리겠습니다.",
-                "불편한 경험을 드려 정말 죄송합니다. 위생모 착용과 조리 과정을 바로 다시 점검해 같은 일이 없도록 하겠습니다.",
-                "기대하고 주문하셨을 텐데 실망을 드려 죄송합니다. 배달앱 고객센터로 환불을 요청해 주시면 확인 후 안내드리겠습니다.",
-            ]
         case (.complaint, .friendly):
             return [
-                "많이 놀라셨을 텐데 정말 죄송해요. 가게로 연락 주시면 주문 내역을 확인하고 바로 도와드릴게요.",
-                "식사에 불편을 드려 죄송해요. 위생모 착용부터 포장까지 하나씩 다시 살펴볼게요.",
-                "기대하셨을 텐데 실망을 드려 죄송해요. 배달앱에서 환불을 요청해 주시면 확인하고 안내드릴게요.",
+                "식사에 불편을 드려 정말 죄송해요. 위생모 착용부터 포장까지 하나씩 다시 살펴서 같은 일이 없도록 할게요.",
+                "음식에서 머리카락이 나와 많이 놀라셨을 텐데 죄송해요. 조리할 때 위생모를 쓰고 있었는데 마지막 확인이 부족했어요. 앞으로 더 꼼꼼히 살필게요.",
+                "불편을 드려 죄송해요. 가게로 연락 주시면 자세히 듣고 도와드릴게요.",
             ]
-        case (.complaint, .brief):
+        case (.complaint, .polite):
             return [
-                "불편을 드려 죄송합니다. 가게로 연락 주시면 바로 확인하겠습니다.",
-                "죄송합니다. 조리와 포장 위생을 다시 점검하겠습니다.",
-                "죄송합니다. 배달앱을 통해 환불 절차를 안내드리겠습니다.",
+                "불편한 경험을 드려 정말 죄송합니다. 위생모 착용과 조리 과정을 바로 다시 점검해 같은 일이 없도록 하겠습니다.",
+                "음식에서 머리카락이 나와 많이 불쾌하셨을 텐데 죄송합니다. 조리할 때 위생모를 쓰고 있었지만 마지막 확인이 부족했습니다. 앞으로 더 꼼꼼히 살피겠습니다.",
+                "불편 드려 죄송합니다. 가게로 연락 주시면 자세히 듣고 도와드리겠습니다.",
             ]
-        case (.praise, .polite):
-            return ["두부까지 맛있게 드셔 주셔서 감사합니다. 샌드위치와 샐러드도 늘 신선하게 준비하겠습니다."]
+        case (.complaint, .simple):
+            return [
+                "죄송합니다. 조리와 포장 위생을 다시 점검하겠습니다.",
+                "죄송합니다. 위생모를 쓰고 조리했지만 마지막 확인이 부족했습니다.",
+                "불편을 드려 죄송합니다. 가게로 연락 주시면 바로 확인하겠습니다.",
+            ]
+        case (.complaint, .cheerful):
+            return [
+                "즐거운 식사 시간에 불편을 드려 정말 죄송해요! 위생모부터 조리 과정까지 싹 다시 점검해서 다음에는 기분 좋은 한 끼로 준비할게요.",
+                "머리카락 때문에 많이 속상하셨죠? 정말 죄송해요! 위생모를 쓰고 조리했는데 마지막 확인이 부족했어요. 앞으로는 두 번, 세 번 살필게요.",
+                "불편을 드려 정말 죄송해요! 가게로 연락 주시면 귀 기울여 듣고 도와드릴게요.",
+            ]
+        case (.complaint, .personal):
+            return [
+                "불편을 드려 죄송해요. 위생모 착용이랑 조리 과정을 다시 점검해서 같은 일 없게 할게요.",
+                "머리카락이 나와서 많이 불쾌하셨죠, 죄송해요. 위생모는 쓰고 있었는데 마지막 확인이 부족했어요. 더 꼼꼼히 볼게요.",
+                "죄송해요. 가게로 연락 주시면 자세히 듣고 도와드릴게요.",
+            ]
         case (.praise, .friendly):
             return ["두부까지 맛있게 드셔 주셔서 감사해요! 샌드위치도 마음에 드셨다니 다행이에요. 또 들러 주세요."]
-        case (.praise, .brief):
+        case (.praise, .polite):
+            return ["두부까지 맛있게 드셔 주셔서 감사합니다. 샌드위치와 샐러드도 늘 신선하게 준비하겠습니다."]
+        case (.praise, .simple):
             return ["맛있게 드셔 주셔서 감사합니다. 또 들러 주세요!"]
+        case (.praise, .cheerful):
+            return ["두부의 매력을 알아봐 주셨군요 😊 샌드위치랑 샐러드도 신선하게 준비해 둘게요. 또 놀러 오세요!"]
+        case (.praise, .personal):
+            return ["두부까지 맛있게 드셔 주셔서 감사해요 :) 샌드위치도 늘 같은 맛으로 준비할게요. 또 들러 주세요!"]
         }
     }
 }
@@ -156,27 +163,69 @@ private extension ReplyGeneration {
     func revisedReplies() -> [String] {
         let reasons = classification.orderedReasons.map { $0.rawValue }.joined(separator: "·")
         let topic = reasons.isEmpty ? "말씀해 주신 내용" : reasons + " 관련 의견"
-        let thanks = tone == .friendly ? "소중한 리뷰 감사해요!" : "소중한 리뷰 감사합니다."
-        let check = tone == .friendly ? "꼼꼼히 확인할게요." : "꼼꼼히 확인하겠습니다."
         switch classification.situation {
-        case .praise:
-            return [tone == .brief ? "칭찬 감사합니다! 또 찾아주세요." : "\(thanks) \(topic) 덕분에 힘이 납니다. 다음에도 정성껏 준비하겠습니다."]
-        case .request:
-            return [tone == .brief ? "요청하신 내용을 확인하겠습니다." : "\(thanks) \(topic)을 참고해 요청하신 사항을 \(check)"]
-        case .partial, .serious, .abusive:
-            let opening: String
-            switch classification.situation {
-            case .partial: opening = "아쉬운 부분을 알려주셔서 감사합니다."
-            case .serious: opening = "큰 불편을 드려 진심으로 죄송합니다."
-            default: opening = "정확한 안내를 위해 주문 내역 확인이 필요합니다."
-            }
-            if tone == .brief {
-                return [opening, "\(topic)을 확인하겠습니다.", "주문 정보를 알려주시면 확인 후 안내드리겠습니다."]
-            }
+        case .praise: return [praiseReply(topic)]
+        case .request: return [requestReply(topic)]
+        case .partial: return complaintReplies(topic, opening: "아쉬운 부분을 알려주셔서 \(formal ? "감사합니다" : "감사해요").")
+        case .serious: return complaintReplies(topic, opening: "큰 불편을 드려 진심으로 \(formal ? "죄송합니다" : "죄송해요").")
+        case .abusive: return complaintReplies(topic, opening: "정확한 안내를 위해 주문 내역 확인이 \(formal ? "필요합니다" : "필요해요").")
+        }
+    }
+
+    var formal: Bool { tone == .polite || tone == .simple }
+
+    func praiseReply(_ topic: String) -> String {
+        switch tone {
+        case .friendly: return "소중한 리뷰 감사해요! \(topic) 덕분에 힘이 나요. 다음에도 정성껏 준비할게요."
+        case .polite: return "소중한 리뷰 감사합니다. \(topic) 덕분에 힘이 납니다. 다음에도 정성껏 준비하겠습니다."
+        case .simple: return "칭찬 감사합니다! 또 찾아주세요."
+        case .cheerful: return "기분 좋은 리뷰 감사해요 😊 \(topic) 덕분에 오늘도 힘이 솟아요. 또 놀러 오세요!"
+        case .personal: return "리뷰 남겨 주셔서 감사해요 :) \(topic) 덕분에 힘이 나요. 또 들러 주세요!"
+        }
+    }
+
+    func requestReply(_ topic: String) -> String {
+        switch tone {
+        case .friendly: return "소중한 리뷰 감사해요! \(topic)을 참고해 요청하신 사항을 꼼꼼히 확인할게요."
+        case .polite: return "소중한 리뷰 감사합니다. \(topic)을 참고해 요청하신 사항을 꼼꼼히 확인하겠습니다."
+        case .simple: return "요청하신 내용을 확인하겠습니다."
+        case .cheerful: return "좋은 의견 감사해요 😊 \(topic)을 참고해 요청하신 사항을 얼른 살펴볼게요!"
+        case .personal: return "리뷰 남겨 주셔서 감사해요 :) \(topic)을 참고해서 요청하신 사항을 확인해 볼게요."
+        }
+    }
+
+    /// 최초 답글과 같이 개선 약속, 상황 설명, 연락 안내 순서입니다.
+    func complaintReplies(_ topic: String, opening: String) -> [String] {
+        switch tone {
+        case .friendly:
             return [
-                "\(opening) \(topic)을 \(check)",
-                "\(thanks) \(topic)을 담당자와 공유하고 개선할 부분을 살펴보겠습니다.",
-                "\(opening) 가게로 주문 정보를 알려주시면 상황을 확인한 뒤 안내드리겠습니다.",
+                "\(opening) \(topic)을 꼼꼼히 살펴서 부족한 부분을 고칠게요.",
+                "\(topic)은 주문부터 전달까지 하나씩 확인하고 있어요. 놓친 부분이 없는지 잘 살펴볼게요.",
+                "\(opening) 가게로 연락 주시면 자세히 듣고 도와드릴게요.",
+            ]
+        case .polite:
+            return [
+                "\(opening) \(topic)을 담당자와 공유하고 부족한 부분을 개선하겠습니다.",
+                "\(topic)은 주문부터 전달까지의 과정을 하나씩 확인하고 있습니다. 놓친 부분이 없는지 꼼꼼히 살피겠습니다.",
+                "\(opening) 가게로 연락 주시면 자세히 듣고 도와드리겠습니다.",
+            ]
+        case .simple:
+            return [
+                "\(topic)을 확인하고 개선하겠습니다.",
+                "\(topic)은 준비 과정을 확인하고 있습니다.",
+                "\(opening) 가게로 연락 주시면 확인하겠습니다.",
+            ]
+        case .cheerful:
+            return [
+                "\(opening) \(topic)을 싹 점검해서 더 나아진 모습을 보여 드릴게요!",
+                "\(topic)은 주문부터 전달까지 하나하나 되짚어 보고 있어요. 놓친 부분이 없는지 두 번, 세 번 살필게요!",
+                "\(opening) 가게로 연락 주시면 귀 기울여 듣고 도와드릴게요!",
+            ]
+        case .personal:
+            return [
+                "\(opening) \(topic)을 다시 점검해서 부족한 부분은 고칠게요.",
+                "\(topic)은 준비 과정부터 다시 확인하고 있어요. 더 꼼꼼히 볼게요.",
+                "\(opening) 가게로 연락 주시면 듣고 도와드릴게요.",
             ]
         }
     }

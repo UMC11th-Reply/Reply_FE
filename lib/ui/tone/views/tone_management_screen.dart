@@ -9,6 +9,7 @@ import '../../core/reply_buttons.dart';
 import '../../core/reply_feedback.dart';
 import '../../core/reply_inputs.dart';
 import '../../core/reply_navigation.dart';
+import '../../core/reply_text_limit.dart';
 import '../../core/reply_tokens.dart';
 import '../view_models/tone_view_model.dart';
 import 'tone_sample_row.dart';
@@ -319,7 +320,7 @@ class _ToneManagementScreenState extends ConsumerState<ToneManagementScreen> {
                 final text = value.text.trim();
                 final valid =
                     text.isNotEmpty &&
-                    value.text.characters.length <= ToneState.maxLength;
+                    replyTextLength(value.text) <= ToneState.maxLength;
                 return ReplyButton.pill(
                   label: '추가',
                   type: ReplyPillType.dark,

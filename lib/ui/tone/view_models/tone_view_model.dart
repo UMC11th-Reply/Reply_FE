@@ -1,7 +1,7 @@
-import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:reply/data/repositories/tone_repository.dart';
 import 'package:reply/domain/models/reply_tone.dart';
+import 'package:reply/ui/core/reply_text_limit.dart';
 
 final toneRepositoryProvider = Provider<ToneRepository>(
   (ref) => const MockToneRepository(),
@@ -83,7 +83,7 @@ class ToneViewModel extends Notifier<ToneState> {
   SampleResult _save(String input, {int? id}) {
     final text = input.trim();
     final samples = state.manualReplies;
-    if (text.isEmpty || input.characters.length > ToneState.maxLength) {
+    if (text.isEmpty || replyTextLength(input) > ToneState.maxLength) {
       return SampleResult.invalid;
     }
     if (samples.any((item) => item.id != id && item.text == text)) {

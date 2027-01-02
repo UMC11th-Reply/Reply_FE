@@ -100,7 +100,16 @@ class _NoticeListState extends State<_NoticeList> {
   static const _corner = Radius.circular(18);
   static const _offOpacity = 0.45;
 
-  String? _swipedId;
+  int? _swipedId;
+
+  // 지운 공지의 번호를 새 공지가 다시 쓸 수 있어 밀어 둔 상태를 남기지 않는다.
+  @override
+  void didUpdateWidget(_NoticeList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.board.notices.any((notice) => notice.id == _swipedId)) {
+      _swipedId = null;
+    }
+  }
 
   Future<void> _apply(Future<bool?> change) async {
     final done = await change;
@@ -112,7 +121,7 @@ class _NoticeListState extends State<_NoticeList> {
     );
   }
 
-  Future<void> _delete(String id) async {
+  Future<void> _delete(int id) async {
     if (!await widget.confirmDelete() || !mounted) return;
     await _apply(widget.viewModel.remove(id));
   }

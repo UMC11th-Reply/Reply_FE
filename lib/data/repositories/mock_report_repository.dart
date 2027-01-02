@@ -1,6 +1,6 @@
 import '../../domain/models/monthly_report.dart';
 import '../../domain/models/reply_record.dart';
-import 'reply_repository.dart';
+import 'mock_reply_repository.dart';
 import 'report_repository.dart';
 
 /// 답글 기록 1건과 그 기록에 연결된 합성 분석 결과. 실제 AI 분석이 아니다.
@@ -30,9 +30,9 @@ class MockReportEntry {
   ReportSituation get reportSituation =>
       situation ??
       switch (record.situation) {
-        ReplyFilter.praise => ReportSituation.praise,
-        ReplyFilter.request => ReportSituation.request,
-        ReplyFilter.severe => ReportSituation.severe,
+        ReviewSituation.praise => ReportSituation.praise,
+        ReviewSituation.request => ReportSituation.request,
+        ReviewSituation.severe => ReportSituation.severe,
         _ => ReportSituation.complaint,
       };
 }
@@ -50,7 +50,7 @@ class MockReportRepository implements ReportRepository {
 
   static const visibleMonths = 3;
 
-  final ReplyRepository replies;
+  final MockReplyRepository replies;
 
   /// 삭제 전 원본. 분석 결과를 찾고 처음 이용한 달과 삭제 여부를 확인할 때 쓴다.
   final List<MockReportEntry> entries;
@@ -84,7 +84,7 @@ class MockReportRepository implements ReportRepository {
       throw const ReportNotFound();
     }
     // 최근 3건이나 검색 결과가 아니라 남아 있는 전체 기록을 센다.
-    final records = await replies.fetchReplies();
+    final records = replies.records;
     final alive = {for (final record in records) record.id};
     final analyses = {for (final entry in entries) entry.record.id: entry};
     List<MockReportEntry> entriesOf(YearMonth target) => [
@@ -147,7 +147,7 @@ class MockReportRepository implements ReportRepository {
         for (final entry in quotes.take(2))
           PraiseQuote(
             replyId: entry.record.id,
-            review: entry.record.review,
+            review: entry.record.review ?? '',
             createdAt: entry.record.createdAt,
             rating: entry.record.rating,
           ),

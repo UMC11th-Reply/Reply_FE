@@ -17,7 +17,9 @@ class _Server implements HttpClientAdapter {
   var offline = false;
   var signedOut = false;
   final calls = <String>[];
+  void Function()? onReissue;
   Map<String, dynamic>? loginBody;
+  Map<String, dynamic>? termsBody;
 
   @override
   Future<ResponseBody> fetch(
@@ -44,7 +46,21 @@ class _Server implements HttpClientAdapter {
           'isNewMember': true,
           'requiredTermsAgreed': false,
         });
+      case '/api/v1/terms/active':
+        return _reply(authorized ? 200 : 401, const {
+          'items': [
+            {'id': 4, 'type': 'SERVICE', 'required': true},
+            {'id': 5, 'type': 'PRIVACY', 'required': true},
+            {'id': 6, 'type': 'MARKETING', 'required': false},
+          ],
+        });
+      case '/api/v1/members/me/terms-agreements':
+        termsBody = body;
+        return _reply(authorized ? 200 : 401, const {
+          'requiredTermsAgreed': true,
+        });
       case '/api/v1/auth/token/reissue':
+        onReissue?.call();
         if (signedOut || body!['refreshToken'] != 'r$number') {
           return _reply(401, null);
         }
@@ -103,12 +119,12 @@ void main() {
 
   setUp(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    String? saved;
+    Object? saved;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(TokenStore.channel, (call) async {
           switch (call.method) {
             case 'write':
-              saved = call.arguments as String;
+              saved = call.arguments;
             case 'clear':
               saved = null;
           }
@@ -137,6 +153,18 @@ void main() {
     expect(await auth.hasSession(), isFalse);
     await auth.start(login);
     expect(await open().hasSession(), isTrue);
+  });
+
+  test('시행 중인 약관마다 동의 여부를 보낸다', () async {
+    final login = await auth.signIn(SocialProvider.kakao);
+    await auth.agreeToTerms(login!, {'SERVICE', 'PRIVACY'});
+    expect(server.termsBody, {
+      'agreements': [
+        {'termsId': 4, 'agreed': true},
+        {'termsId': 5, 'agreed': true},
+        {'termsId': 6, 'agreed': false},
+      ],
+    });
   });
 
   test('로그인 창을 닫으면 서버에 보내지 않는다', () async {
@@ -184,6 +212,21 @@ void main() {
     expect(expirations, 1);
     expect(await auth.hasSession(), isFalse);
   });
+
+  for (final delay in [0, 300]) {
+    test('키보드가 먼저 재발급했으면 로그아웃하지 않는다 (${delay}ms 뒤 저장)', () async {
+      await signIn();
+      server.number = 2;
+      Future<void> keyboardSaves() =>
+          const TokenStore().write(accessToken: 'a2', refreshToken: 'r2');
+      // 앱이 이전 토큰을 읽은 뒤에 키보드가 새 토큰을 저장한다.
+      server.onReissue = () =>
+          Future<void>.delayed(Duration(milliseconds: delay), keyboardSaves);
+      expect((await api.get<dynamic>('/api/v1/thing')).statusCode, 200);
+      expect(expirations, 0);
+      expect((await const TokenStore().read())!.refreshToken, 'r2');
+    });
+  }
 
   test('인터넷이 끊겨 재발급하지 못하면 로그인을 유지한다', () async {
     await signIn();

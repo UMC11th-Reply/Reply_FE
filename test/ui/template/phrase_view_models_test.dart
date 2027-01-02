@@ -4,12 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/domain/models/phrase_category.dart';
+import 'package:reply/ui/template/view_models/phrase_account_view_model.dart';
 import 'package:reply/ui/template/view_models/phrase_categories_view_model.dart';
 import 'package:reply/ui/template/view_models/phrase_category_form_view_model.dart';
 
 import 'phrase_test_support.dart';
 
+NotifierProvider<PhraseCategoryFormViewModel, PhraseCategoryFormState> _formOf(
+  String? id,
+) => phraseCategoryFormViewModelProvider((
+  accountId: testAccountId,
+  categoryId: id,
+));
+
 void main() {
+  final categoriesProvider = phraseCategoriesViewModelProvider(testAccountId);
   late FakePhraseRepository repository;
   late ProviderContainer container;
 
@@ -18,24 +27,24 @@ void main() {
     container = ProviderContainer.test(
       overrides: [phraseRepositoryProvider.overrideWithValue(repository)],
     );
-    await container.read(phraseCategoriesViewModelProvider.future);
+    await container.read(phraseAccountProvider.future);
+    await container.read(categoriesProvider.future);
   }
 
   PhraseCategoriesViewModel list() =>
-      container.read(phraseCategoriesViewModelProvider.notifier);
+      container.read(categoriesProvider.notifier);
   List<PhraseCategory> shown() =>
-      container.read(phraseCategoriesViewModelProvider).requireValue;
+      container.read(categoriesProvider).requireValue;
   List<String> ids() => [for (final item in shown()) item.id];
 
   /// 화면처럼 폼을 열어 둔다.
   PhraseCategoryFormViewModel open(String? id) {
-    final provider = phraseCategoryFormViewModelProvider(id);
+    final provider = _formOf(id);
     container.listen(provider, (_, _) {});
     return container.read(provider.notifier);
   }
 
-  PhraseCategoryFormState form(String? id) =>
-      container.read(phraseCategoryFormViewModelProvider(id));
+  PhraseCategoryFormState form(String? id) => container.read(_formOf(id));
 
   group('카테고리 목록', () {
     test('추가는 맨 뒤에, 수정은 그 자리에 저장한다', () async {
@@ -114,7 +123,7 @@ void main() {
       container = ProviderContainer.test(
         overrides: [phraseRepositoryProvider.overrideWithValue(repository)],
       );
-      final provider = phraseCategoriesViewModelProvider;
+      final provider = categoriesProvider;
       container.listen(provider, (_, _) {});
       await expectLater(
         container.read(provider.future),

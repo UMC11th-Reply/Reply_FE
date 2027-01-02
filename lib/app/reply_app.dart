@@ -5,9 +5,11 @@ import 'package:go_router/go_router.dart';
 import 'package:reply/ui/tone/views/tone_management_screen.dart';
 
 import '../data/repositories/auth_repository.dart';
+import '../data/repositories/phrase_repository.dart';
 import '../data/services/keyboard_service.dart';
 import '../domain/models/feedback.dart';
 import '../domain/models/monthly_report.dart';
+import '../domain/models/phrase_account.dart';
 import '../ui/core/reply_keyboard.dart';
 import '../ui/core/reply_navigation.dart';
 import '../ui/core/reply_theme.dart';
@@ -19,6 +21,7 @@ import '../ui/feedback/views/my_feedback_screen.dart';
 import '../ui/history/reply_detail_screen.dart';
 import '../ui/history/reply_history_screen.dart';
 import '../ui/history/reply_history_view_model.dart';
+import '../ui/history/widgets/reply_history_widgets.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
 import '../ui/onboarding/keyboard_guide_screen.dart';
@@ -39,7 +42,9 @@ import '../ui/store/views/notice_list_screen.dart';
 import '../ui/store/views/reward_policy_screen.dart';
 import '../ui/store/views/store_menu_screen.dart';
 import '../ui/store/views/store_profile_screen.dart';
+import '../ui/template/view_models/phrase_account_view_model.dart';
 import '../ui/template/view_models/phrase_categories_view_model.dart';
+import '../ui/template/views/phrase_account_gate.dart';
 import '../ui/template/views/phrase_category_form_screen.dart';
 import '../ui/template/views/phrase_category_list_screen.dart';
 import '../ui/usage/views/ad_reward_dialog.dart';
@@ -82,7 +87,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
     GoRoute(
       path: '/notices/:id',
       builder: (context, state) =>
-          NoticeFormScreen(noticeId: state.pathParameters['id']),
+          NoticeFormScreen(noticeId: int.tryParse(state.pathParameters['id']!)),
     ),
     GoRoute(path: '/usage', builder: (context, state) => const UsageScreen()),
     ShellRoute(
@@ -125,14 +130,13 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
             builder: (context, ref, _) {
               // 조회 중이거나 실패하면 잘못된 건수 대신 비워 둔다.
               final count = ref.watch(replyCountProvider).value;
-              Future<void> signOut() async {
-                await ref.read(authRepositoryProvider).logout();
-                if (context.mounted) context.go('/onboarding');
-              }
-
-              final categories = ref
-                  .watch(phraseCategoriesViewModelProvider)
-                  .value;
+              final account = ref.watch(phraseAccountProvider).value;
+              final managedId = account?.managedId;
+              final categories = managedId == null
+                  ? null
+                  : ref
+                        .watch(phraseCategoriesViewModelProvider(managedId))
+                        .value;
               return MyScreen(
                 historySummary: count == null ? '' : '$count건',
                 templateSummary: categories == null
@@ -149,16 +153,20 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                   MyDestination.history: () => context.push('/replies'),
                   MyDestination.blockedWords: () =>
                       context.push('/my/banned-words'),
-                  MyDestination.logout: () => showAccountConfirmation(
+                  MyDestination.logout: () => _confirmLeaving(
                     context,
                     AccountAction.logout,
-                    onConfirmed: signOut,
+                    (container) => container
+                        .read(phraseAccountProvider.notifier)
+                        .signOut(),
+                    failure: '로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요',
                   ),
-                  MyDestination.withdrawal: () => showAccountConfirmation(
+                  MyDestination.withdrawal: () => _confirmLeaving(
                     context,
                     AccountAction.withdrawal,
-                    // ponytail: 탈퇴 API가 생기기 전까지는 로그아웃만 한다.
-                    onConfirmed: signOut,
+                    // ponytail: 탈퇴 API가 생기기 전까지는 로그아웃하고 기기의 문구만 지운다.
+                    (container) => _withdraw(container, account?.id),
+                    failure: '탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요',
                   ),
                   MyDestination.tone: () => context.push('/my/tone'),
                   MyDestination.templates: () => context.push('/my/phrases'),
@@ -174,7 +182,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
       builder: (context, state) => KeyboardGuideScreen(
         location: state.matchedLocation,
         resumed: state.uri.queryParameters.containsKey('resumed'),
-        onSkip: () => _popOrGo(context, '/'),
+        onBack: () => _popOrGo(context, '/'),
         onEnabled: () => _popOrGo(context, '/'),
       ),
     ),
@@ -258,6 +266,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
           builder: (context, state) => KeyboardGuideScreen(
             location: state.matchedLocation,
             resumed: state.uri.queryParameters.containsKey('resumed'),
+            onBack: () => _popOrGo(context, '/my/settings'),
             onSkip: () => _popOrGo(context, '/my/settings'),
             onEnabled: () => _popOrGo(context, '/my/settings'),
           ),
@@ -289,20 +298,30 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
     ),
     GoRoute(
       path: '/my/phrases',
-      builder: (context, state) =>
-          PhraseCategoryListScreen(onBack: () => _popOrGo(context, '/my')),
+      builder: (context, state) => PhraseAccountGate(
+        builder: (accountId) => PhraseCategoryListScreen(
+          accountId: accountId,
+          onBack: () => _popOrGo(context, '/my'),
+        ),
+      ),
     ),
     GoRoute(
       path: '/my/phrases/new',
-      builder: (context, state) => PhraseCategoryFormScreen(
-        onClose: () => _popOrGo(context, '/my/phrases'),
+      builder: (context, state) => PhraseAccountGate(
+        builder: (accountId) => PhraseCategoryFormScreen(
+          accountId: accountId,
+          onClose: () => _popOrGo(context, '/my/phrases'),
+        ),
       ),
     ),
     GoRoute(
       path: '/my/phrases/:id',
-      builder: (context, state) => PhraseCategoryFormScreen(
-        categoryId: state.pathParameters['id'],
-        onClose: () => _popOrGo(context, '/my/phrases'),
+      builder: (context, state) => PhraseAccountGate(
+        builder: (accountId) => PhraseCategoryFormScreen(
+          accountId: accountId,
+          categoryId: state.pathParameters['id'],
+          onClose: () => _popOrGo(context, '/my/phrases'),
+        ),
       ),
     ),
   ],
@@ -321,6 +340,7 @@ final _onboardingRoutes = [
         builder: (context, state) => KeyboardGuideScreen(
           location: state.matchedLocation,
           resumed: state.uri.queryParameters.containsKey('resumed'),
+          onBack: () => _popOrGo(context, '/onboarding'),
           onSkip: () => context.push('/onboarding/login'),
           onEnabled: () => context.push(_keyboardSwitch),
         ),
@@ -329,8 +349,8 @@ final _onboardingRoutes = [
             path: 'switch',
             builder: (context, state) => KeyboardSwitchScreen(
               onBack: () => _popOrGo(context, '/onboarding/keyboard'),
-              onSkip: () => context.push('/onboarding/login?done=1'),
-              onDone: () => context.push('/onboarding/login?done=2'),
+              onDone: (switched) =>
+                  context.push('/onboarding/login?done=${switched ? 2 : 1}'),
             ),
           ),
         ],
@@ -357,6 +377,60 @@ final _onboardingRoutes = [
 void _openAfterLogin(BuildContext context, bool isNewMember) =>
     context.go(isNewMember ? '/onboarding/store' : '/');
 
+/// 만료된 계정도 지울 수 있게 관리할 수 있는 계정이 아니라 보여 주는 계정을 지운다.
+/// 확인 팝업을 열 때 계정을 읽지 못한 상태였으면 [accountId]가 없으므로 다시 읽는다.
+/// 로그인했지만 회원을 모르면 먼저 확인하고, 확인하지 못하면 탈퇴하지 않는다.
+Future<void> _withdraw(ProviderContainer container, String? accountId) async {
+  final account = container.read(phraseAccountProvider.notifier);
+  var id =
+      accountId ??
+      (await container.read(phraseRepositoryProvider).fetchAccount()).id;
+  if (id == null &&
+      (container.read(phraseAccountProvider).value?.isUnknown ?? false)) {
+    // 기다리는 동안 다른 회원이 로그인했으면 그 회원을 탈퇴시키지 않는다.
+    id = await account.identify();
+    if (id == null) throw StateError('탈퇴할 회원을 확인하지 못했습니다.');
+  }
+  await (id == null ? account.signOut() : account.withdraw(id));
+}
+
+/// 확인을 받아 로그아웃이나 탈퇴를 하고 온보딩으로 간다. 실패하면 알리고 화면에 머물러,
+/// 다시 시도할 수 있게 한다.
+void _confirmLeaving(
+  BuildContext context,
+  AccountAction action,
+  Future<void> Function(ProviderContainer container) leave, {
+  required String failure,
+}) {
+  final container = ProviderScope.containerOf(context, listen: false);
+  // 로그아웃하는 중에는 탈퇴할 계정을 알 수 없으므로 끝날 때까지 받지 않는다.
+  if (container.read(phraseAccountProvider.notifier).isBusy) return;
+  // 기다리는 동안 홈 탭으로 옮겨도 결과를 처리한다.
+  final router = GoRouter.of(context);
+  showAccountConfirmation(
+    context,
+    action,
+    onConfirmed: () async {
+      try {
+        await leave(container);
+      } catch (_) {
+        final current = router.routerDelegate.navigatorKey.currentContext;
+        if (current != null && current.mounted) {
+          showReplyToast(current, failure);
+        }
+        return;
+      }
+      // 이미 온보딩으로 갔거나 다른 계정으로 로그인했으면 옮기지 않는다.
+      final location = router.routerDelegate.currentConfiguration.uri.path;
+      if (!location.startsWith('/onboarding') &&
+          container.read(phraseAccountProvider).value ==
+              const PhraseAccount.signedOut()) {
+        router.go('/onboarding');
+      }
+    },
+  );
+}
+
 void _popOrGo(BuildContext context, String fallback) {
   if (context.canPop()) {
     context.pop();
@@ -374,6 +448,8 @@ Future<String> findStartLocation({bool signedIn = false}) async {
   const keyboard = KeyboardService();
   final guide = await keyboard.takeResumeLocation();
   if (guide == null) return signedIn ? '/' : '/onboarding';
+  // 로그인하지 않았으면 홈이나 설정으로 이어가지 않는다.
+  if (!signedIn && !guide.startsWith('/onboarding')) return '/onboarding';
   if (!await keyboard.isReplyEnabled()) return guide;
   return switch (Uri.parse(guide).path) {
     '/keyboard-guide' => '/',
@@ -397,8 +473,11 @@ class _ReplyAppState extends ConsumerState<ReplyApp> {
   @override
   void initState() {
     super.initState();
-    ref.read(authRepositoryProvider).onExpired = () =>
-        _router.go('/onboarding');
+    ref.read(authRepositoryProvider).onExpired = () {
+      // 저장하지 못해도 다음에 앱을 켤 때 다시 처리한다.
+      ref.read(phraseAccountProvider.notifier).expire().ignore();
+      _router.go('/onboarding');
+    };
   }
 
   @override
