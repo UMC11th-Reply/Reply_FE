@@ -65,8 +65,10 @@ class _ReportState extends ConsumerState<MonthlyReportScreen> {
             ReplyTopBar(title: '월별 리포트', onBack: widget.onBack),
             Expanded(
               child: published.when(
+                // 앱으로 돌아와 다시 받는 동안이나 받지 못했을 때는 보던 리포트를 그대로 둔다.
                 skipLoadingOnReload: true,
                 skipLoadingOnRefresh: false,
+                skipError: true,
                 loading: () => const _Loading(),
                 error: (_, _) => _Page(
                   children: [
