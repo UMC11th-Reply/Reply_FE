@@ -396,6 +396,8 @@ void _confirmLeaving(
   final container = ProviderScope.containerOf(context, listen: false);
   // 로그아웃하는 중에는 탈퇴할 계정을 알 수 없으므로 끝날 때까지 받지 않는다.
   if (container.read(phraseAccountProvider.notifier).isBusy) return;
+  // 기다리는 동안 홈 탭으로 옮겨도 결과를 처리한다.
+  final router = GoRouter.of(context);
   showAccountConfirmation(
     context,
     action,
@@ -403,14 +405,18 @@ void _confirmLeaving(
       try {
         await leave(container);
       } catch (_) {
-        if (context.mounted) showReplyToast(context, failure);
+        final current = router.routerDelegate.navigatorKey.currentContext;
+        if (current != null && current.mounted) {
+          showReplyToast(current, failure);
+        }
         return;
       }
-      // 이미 다른 화면으로 갔거나 다른 계정으로 로그인했으면 옮기지 않는다.
-      if (context.mounted &&
+      // 이미 온보딩으로 갔거나 다른 계정으로 로그인했으면 옮기지 않는다.
+      final location = router.routerDelegate.currentConfiguration.uri.path;
+      if (!location.startsWith('/onboarding') &&
           container.read(phraseAccountProvider).value ==
               const PhraseAccount.signedOut()) {
-        context.go('/onboarding');
+        router.go('/onboarding');
       }
     },
   );
@@ -433,6 +439,8 @@ Future<String> findStartLocation({bool signedIn = false}) async {
   const keyboard = KeyboardService();
   final guide = await keyboard.takeResumeLocation();
   if (guide == null) return signedIn ? '/' : '/onboarding';
+  // 로그인하지 않았으면 홈이나 설정으로 이어가지 않는다.
+  if (!signedIn && !guide.startsWith('/onboarding')) return '/onboarding';
   if (!await keyboard.isReplyEnabled()) return guide;
   return switch (Uri.parse(guide).path) {
     '/keyboard-guide' => '/',

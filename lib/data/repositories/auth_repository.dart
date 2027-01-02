@@ -64,6 +64,21 @@ class AuthRepository {
     );
   }
 
+  /// 약관 창에서 고른 값을 저장한다. [agreed]는 동의한 약관의 종류(SERVICE 등)다.
+  Future<void> agreeToTerms(LoginResult login, Set<String> agreed) async {
+    final active = await _send(
+      'GET',
+      '/api/v1/terms/active',
+      accessToken: login.accessToken,
+    );
+    await _post('/api/v1/members/me/terms-agreements', {
+      'agreements': [
+        for (final terms in active['items'] as List)
+          {'termsId': terms['id'], 'agreed': agreed.contains(terms['type'])},
+      ],
+    }, accessToken: login.accessToken);
+  }
+
   Future<void> start(LoginResult login) async {
     await _store.write(login.refreshToken);
     _accessToken = login.accessToken;
@@ -140,11 +155,19 @@ class AuthRepository {
     String path,
     Map<String, dynamic> body, {
     String? accessToken,
+  }) => _send('POST', path, body: body, accessToken: accessToken);
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    String? accessToken,
   }) async {
-    final response = await _dio.post<Map<String, dynamic>>(
+    final response = await _dio.request<Map<String, dynamic>>(
       path,
       data: body,
       options: Options(
+        method: method,
         headers: {
           if (accessToken != null) 'Authorization': 'Bearer $accessToken',
         },
