@@ -98,7 +98,7 @@ public struct ContextTag: View {
   }
 
   public var body: some View {
-    Text(title).labelStyle(14, danger ? 600 : 500, Color(rgb: danger ? 0xE5484D : 0x56565B))
+    Text(title).labelStyle(14, danger ? 600 : 500, danger ? Color(rgb: 0xE5484D) : .tagInk)
       .padding(.horizontal, 10).frame(height: 30)
       .panel(danger ? Color(rgb: 0xFDECEC) : .surface, radius: 8, shadow: 0)
   }

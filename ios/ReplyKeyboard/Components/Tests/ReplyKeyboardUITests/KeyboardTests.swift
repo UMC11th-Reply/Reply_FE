@@ -15,7 +15,7 @@ final class KeyboardTests: XCTestCase {
     }
     check(KoreanKeys(width: 393), width: 393, height: 217)
     check(KoreanKeys(width: 702, compact: true), width: 702, height: 172)
-    for notice in [nil, "AI 정중 변환은 준비 중이에요"] {
+    for notice in [nil, "AI 자동 변환은 준비 중이에요"] {
       check(
         MainToolbar(notice: notice, onGenerate: {}, onNotice: { _ in }), width: 320, height: 42)
     }
@@ -39,7 +39,8 @@ final class KeyboardTests: XCTestCase {
     for width: CGFloat in [320, 390, 440] {
       for review in ["", String(repeating: "긴 리뷰 ", count: 200)] {
         let toolbar = ReviewToolbar(
-          review: review, rating: 5, picking: false, notice: "리뷰를 먼저 복사해 주세요",
+          review: review, rating: 5, picking: false, tones: ReplyTone.allCases,
+          notice: "리뷰를 먼저 복사해 주세요",
           onBack: {}, onPaste: {}, onRating: {}, onTone: { _ in })
         let size = UIHostingController(rootView: toolbar)
           .sizeThatFits(in: CGSize(width: width, height: 900))
