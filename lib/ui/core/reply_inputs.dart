@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'reply_buttons.dart';
 import 'reply_icon.dart';
+import 'reply_text_limit.dart';
 import 'reply_tokens.dart';
 
 bool _exceedsLimit(int count, int? limit) =>
@@ -97,7 +98,7 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
   }
 
   void _submit(String value) {
-    if (_exceedsLimit(value.characters.length, widget.maxLength)) return;
+    if (_exceedsLimit(replyTextLength(value), widget.maxLength)) return;
     if (widget._kind != _FieldKind.standard && value.isEmpty) return;
     widget.onSubmitted?.call(value);
   }
@@ -110,7 +111,7 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
       final search = widget._kind == _FieldKind.search;
       final focused = _focus.hasFocus;
       final value = widget.controller.text;
-      final count = value.characters.length;
+      final count = replyTextLength(value);
       final limit = widget.maxLength;
       final radius = search ? ReplyRadius.r12 : ReplyRadius.r14;
       final double height = search ? 44 : 52;
@@ -130,12 +131,8 @@ class _ReplyInputFieldState extends State<ReplyInputField> {
         maxLines: widget.maxLines,
         inputFormatters: [
           ...widget.inputFormatters,
-          if (limit != null)
-            LengthLimitingTextInputFormatter(
-              limit,
-              maxLengthEnforcement:
-                  MaxLengthEnforcement.truncateAfterCompositionEnds,
-            ),
+          if (limit != null && limit != TextField.noMaxLength)
+            ReplyLengthFormatter(limit),
         ],
         cursorColor: ReplyColors.main500,
         cursorWidth: 2,
@@ -277,8 +274,7 @@ class ReplyPhraseRow extends StatelessWidget {
   final FocusNode? focusNode;
 
   bool _canSubmit(String value) =>
-      value.trim().isNotEmpty &&
-      !_exceedsLimit(value.characters.length, _limit);
+      value.trim().isNotEmpty && !_exceedsLimit(replyTextLength(value), _limit);
 
   void _submitPhrase() {
     final text = _controller!.text;

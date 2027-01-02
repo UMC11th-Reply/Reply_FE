@@ -115,3 +115,51 @@ class ReplyMenuRow extends StatelessWidget {
     onTap: onTap,
   );
 }
+
+/// My_Components / Toggle Row (1620:18379). 좌우 여백까지 포함한다.
+class ReplySwitchRow extends StatelessWidget {
+  const ReplySwitchRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.description,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile.adaptive(
+    minTileHeight: 0,
+    minVerticalPadding: description == null
+        ? ReplySpacing.s16
+        : ReplySpacing.s14,
+    // iOS 스위치의 안쪽 여백 4를 더해 오른쪽 끝을 20에 맞춘다.
+    contentPadding: const EdgeInsets.only(
+      left: ReplySpacing.s20,
+      right: ReplySpacing.s16,
+    ),
+    title: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: ReplySpacing.s2,
+      children: [
+        Text(
+          label,
+          style: ReplyTextStyles.bodyMMedium.copyWith(color: ReplyColors.black),
+        ),
+        if (description case final description?)
+          Text(
+            description,
+            style: ReplyTextStyles.caption.copyWith(color: ReplyColors.gray400),
+          ),
+      ],
+    ),
+    value: value,
+    onChanged: onChanged,
+    activeTrackColor: ReplyColors.main500,
+    inactiveTrackColor: ReplyColors.gray200,
+  );
+}

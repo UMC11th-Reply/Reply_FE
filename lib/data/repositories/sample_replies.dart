@@ -131,8 +131,8 @@ List<MockReportEntry> _monthEntries(
       key:
           value - quotes.values.where((quote) => quote.$2.contains(key)).length,
   };
-  MockReportEntry entry(ReplyFilter situation, int index, {int? group}) {
-    final isPraise = situation == ReplyFilter.praise;
+  MockReportEntry entry(ReviewSituation situation, int index, {int? group}) {
+    final isPraise = situation == ReviewSituation.praise;
     final quote = isPraise && index < quoteList.length
         ? quoteList[index]
         : null;
@@ -146,7 +146,7 @@ List<MockReportEntry> _monthEntries(
               );
     final issue = group == null ? <String>[] : _share(issues, group, unhappy);
     final bad = group == null ? <String>[] : _share(badMenus, group, unhappy);
-    final wanted = situation == ReplyFilter.request
+    final wanted = situation == ReviewSituation.request
         ? _share(requests, index, request)
         : <String>[];
     final day = quote?.key ?? 1 + index % 28;
@@ -157,24 +157,19 @@ List<MockReportEntry> _monthEntries(
           Duration(days: day - 1, hours: 12, minutes: index),
         ),
         situation: situation,
-        category: isPraise
-            ? '맛'
-            : issue.isNotEmpty
-            ? issue.first
-            : '기타',
-        urgent: situation == ReplyFilter.severe,
+        urgent: situation == ReviewSituation.severe,
         rating: switch (situation) {
-          ReplyFilter.praise => 5,
-          ReplyFilter.request => 4,
-          ReplyFilter.complaint => 3,
+          ReviewSituation.praise => 5,
+          ReviewSituation.request => 4,
+          ReviewSituation.complaint => 3,
           _ => 1,
         },
         review:
             quote?.value.$1 ??
             _review(good: good, issues: issue, bad: bad, requests: wanted),
         reply: switch (situation) {
-          ReplyFilter.praise => '맛있게 드셔 주셔서 감사해요. 다음에도 정성껏 준비할게요.',
-          ReplyFilter.request => '말씀해 주셔서 감사해요. 다음 주문 때 꼭 챙겨 드릴게요.',
+          ReviewSituation.praise => '맛있게 드셔 주셔서 감사해요. 다음에도 정성껏 준비할게요.',
+          ReviewSituation.request => '말씀해 주셔서 감사해요. 다음 주문 때 꼭 챙겨 드릴게요.',
           _ => '불편을 드려 죄송합니다. 말씀해 주신 부분을 바로 확인할게요.',
         },
       ),
@@ -187,12 +182,12 @@ List<MockReportEntry> _monthEntries(
   }
 
   return [
-    for (var i = 0; i < praise; i++) entry(ReplyFilter.praise, i),
+    for (var i = 0; i < praise; i++) entry(ReviewSituation.praise, i),
     for (var i = 0; i < complaint; i++)
-      entry(ReplyFilter.complaint, i, group: i),
+      entry(ReviewSituation.complaint, i, group: i),
     for (var i = 0; i < severe; i++)
-      entry(ReplyFilter.severe, i, group: complaint + i),
-    for (var i = 0; i < request; i++) entry(ReplyFilter.request, i),
+      entry(ReviewSituation.severe, i, group: complaint + i),
+    for (var i = 0; i < request; i++) entry(ReviewSituation.request, i),
   ];
 }
 

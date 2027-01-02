@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,12 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/clock.dart';
+import 'package:reply/data/repositories/mock_reply_repository.dart';
 import 'package:reply/data/repositories/notice_repository.dart';
 import 'package:reply/domain/models/store_notice.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
+import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/report/widgets/report_sections.dart';
 import 'package:reply/ui/store/views/notice_edit_row.dart';
@@ -81,7 +85,7 @@ Future<void> _open(
       GoRoute(
         path: '/notices/:id',
         builder: (_, state) =>
-            NoticeFormScreen(noticeId: state.pathParameters['id']),
+            NoticeFormScreen(noticeId: int.parse(state.pathParameters['id']!)),
       ),
     ],
   );
@@ -90,6 +94,7 @@ Future<void> _open(
     ProviderScope(
       overrides: [
         noticeRepositoryProvider.overrideWithValue(repository),
+        replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
         clockProvider.overrideWithValue(() => _now),
       ],
       child: MaterialApp.router(
@@ -135,7 +140,7 @@ const _dayOff = '12월 2일은 가게 정비로 하루 쉬어요.';
 const _ended = '10월에는 텀블러를 가져오시면 할인해 드려요.';
 
 StoreNotice _notice(
-  String id, {
+  int id, {
   bool isPinned = false,
   NoticeInsertion insertion = NoticeInsertion.whenRelated,
   DateTime? start,
@@ -189,7 +194,7 @@ void main() {
     expect(find.text('마지막 수정 11월 22일'), findsOneWidget);
   });
 
-  testWidgets('시작하는 날을 뒤로 잡으면 예정 공지가 되고 홈에 나오지 않는다', (tester) async {
+  testWidgets('시작하는 날을 뒤로 잡으면 예정 공지가 되고 홈에도 상태를 보여 준다', (tester) async {
     await _open(tester, repository, location: '/notices/new', extra: '예정 공지');
     await _tap(tester, find.text('11월 22일 (일)'));
     await _tap(tester, find.text('25'));
@@ -204,8 +209,8 @@ void main() {
     expect(find.text('예정'), findsOneWidget);
     _router.go('/');
     await tester.pumpAndSettle();
-    expect(find.text(_cookie), findsOneWidget);
-    expect(find.text('예정 공지'), findsNothing);
+    expect(find.text('예정 공지'), findsOneWidget);
+    expect(find.text('예정'), findsOneWidget);
   });
 
   testWidgets('이미 시작한 공지는 시작하는 날을 그대로 두고 수정한다', (tester) async {
@@ -225,7 +230,10 @@ void main() {
     await _open(tester, repository);
     await _tap(tester, find.text(_dayOff));
     await _tap(tester, find.text('맨 위에 고정하기'));
-    expect(find.text('노출 기간'), findsNothing);
+    expect(find.text('노출 기간'), findsOneWidget);
+    expect(find.text('12월 2일 (수)'), findsNothing, reason: '칸을 비운다');
+    await _tap(tester, find.text('끝나는 날'));
+    expect(find.text('선택 완료'), findsNothing, reason: '눌러도 열리지 않는다');
     await _tap(tester, find.text('맨 위에 고정하기'));
     expect(find.text('12월 2일 (수)'), findsOneWidget, reason: '고정을 풀면 날짜가 돌아온다');
     await _tap(tester, find.text('맨 위에 고정하기'));
@@ -242,18 +250,18 @@ void main() {
     await repository.save(
       NoticeBoard(
         notices: [
-          for (final id in ['a', 'b', 'c']) _notice(id, isPinned: true),
-          _notice('d'),
+          for (final id in [1, 2, 3]) _notice(id, isPinned: true),
+          _notice(4),
         ],
       ),
     );
     await _open(tester, repository);
-    await _tap(tester, find.text('공지 d'));
+    await _tap(tester, find.text('공지 4'));
     await _tap(tester, find.text('맨 위에 고정하기'));
     expect(find.textContaining('고정은 최대 3개까지 할 수 있어요'), findsOneWidget);
     expect(find.text('11월 30일 (월)'), findsOneWidget);
     await _tap(tester, find.byTooltip('뒤로가기'));
-    await _tap(tester, find.text('공지 a'));
+    await _tap(tester, find.text('공지 1'));
     await _tap(tester, find.text('맨 위에 고정하기'));
     await _tap(tester, find.text('맨 위에 고정하기'));
     expect(
@@ -268,10 +276,10 @@ void main() {
     await repository.save(
       NoticeBoard(
         notices: [
-          _notice('a'),
-          _notice('b'),
+          _notice(1),
+          _notice(2),
           _notice(
-            'c',
+            3,
             insertion: NoticeInsertion.everyReply,
             start: DateTime(2026, 9, 20),
             end: DateTime(2026, 9, 27),
@@ -280,20 +288,20 @@ void main() {
       ),
     );
     await _open(tester, repository);
-    await _tap(tester, find.text('공지 a'));
+    await _tap(tester, find.text('공지 1'));
     expect(_selectedInsertion(tester), '관련 있을 때만');
     await _tap(tester, find.text('모든 답글에'));
     await _tap(tester, find.text('변경 사항 저장'));
     expect(find.text('모든 답글에'), findsNWidgets(2));
 
-    await _tap(tester, find.text('공지 b'));
+    await _tap(tester, find.text('공지 2'));
     await _tap(tester, find.text('모든 답글에'));
     expect(find.textContaining('1개만 설정할 수 있어요'), findsOneWidget);
     expect(_selectedInsertion(tester), '관련 있을 때만');
     await tester.pumpAndSettle(const Duration(seconds: 3));
     await _tap(tester, find.byTooltip('뒤로가기'));
 
-    await _tap(tester, find.text('공지 c'));
+    await _tap(tester, find.text('공지 3'));
     await _tap(tester, find.text('9월 27일 (일)'));
     await _tap(tester, find.text('23'));
     await _tap(tester, find.text('24'));
@@ -329,7 +337,7 @@ void main() {
         notices: [
           for (var i = 0; i < 10; i++)
             _notice(
-              '$i',
+              i,
               start: DateTime(2026, 9, 1),
               end: DateTime(2026, 9, 2 + i),
             ),
@@ -347,7 +355,7 @@ void main() {
 
   testWidgets('10번째 공지를 등록하면 목록으로 돌아온다', (tester) async {
     await repository.save(
-      NoticeBoard(notices: [for (var i = 0; i < 9; i++) _notice('$i')]),
+      NoticeBoard(notices: [for (var i = 0; i < 9; i++) _notice(i)]),
     );
     await _open(tester, repository);
     await _tap(tester, find.text('+ 공지 추가하기'));
@@ -397,12 +405,12 @@ void main() {
       await repository.save(
         NoticeBoard(
           notices: [
-            for (final id in ['a', 'b', 'c']) _notice(id, isPinned: true),
-            _notice('d'),
+            for (final id in [1, 2, 3]) _notice(id, isPinned: true),
+            _notice(4),
           ],
         ),
       );
-      await _open(tester, repository, location: '/notices/d');
+      await _open(tester, repository, location: '/notices/4');
       await _tap(tester, find.text('맨 위에 고정하기'));
       final button = find.widgetWithText(ReplyButton, '변경 사항 저장');
       expect(
@@ -414,6 +422,29 @@ void main() {
       expect(find.byType(NoticeFormScreen), findsNothing);
     });
   }
+
+  testWidgets('기기 시각이 뒤로 가도 나중에 등록한 공지가 홈의 맨 위에 온다', (tester) async {
+    await _open(tester, repository);
+    for (final content in ['먼저', '나중']) {
+      _router.push('/notices/new', extra: content);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('맨 위에 고정하기'));
+      await _tap(tester, find.text('등록하기'));
+      _now = _today.subtract(const Duration(hours: 1));
+    }
+    expect((await repository.fetch()).newestFirst.first.content, '나중');
+  });
+
+  testWidgets('추천 문구는 DB와 같은 방법으로 40자까지만 채운다', (tester) async {
+    await _open(
+      tester,
+      repository,
+      location: '/notices/new',
+      extra: '${'가' * 39}❤️',
+    );
+    expect(find.text('39/40'), findsOneWidget);
+    expect(find.text('가' * 39), findsOneWidget);
+  });
 
   testWidgets('추천 문구는 채워서 열고 저장하기 전에는 목록에 넣지 않는다', (tester) async {
     const text = '음료는 한 번 더 밀봉해서 보내 드려요.';
@@ -444,6 +475,29 @@ void main() {
     expect(find.text('아직 등록한 공지가 없어요'), findsOneWidget);
     await _tap(tester, find.text('+ 공지 추가하기'));
     expect(find.text('공지 추가'), findsOneWidget);
+  });
+
+  testWidgets('밀어서 삭제한 뒤 새로 등록한 공지는 닫힌 채로 보인다', (tester) async {
+    await _open(tester, repository);
+    final notices = (await repository.fetch()).notices;
+    final last = notices.reduce((a, b) => a.id > b.id ? a : b);
+    await tester.ensureVisible(find.text(last.content));
+    await tester.fling(find.text(last.content), const Offset(-200, 0), 800);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('삭제'));
+    await _tap(tester, find.text('삭제하기'));
+
+    unawaited(_router.push('/notices/new', extra: '새 공지'));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('맨 위에 고정하기'));
+    await _tap(tester, find.text('등록하기'));
+    expect(_contents(tester), contains('새 공지'));
+    expect(
+      tester
+          .widgetList<NoticeEditRow>(find.byType(NoticeEditRow))
+          .any((row) => row.isSwiped),
+      isFalse,
+    );
   });
 
   testWidgets('천천히 밀면 절반을 넘겼을 때만 삭제가 남고, 되돌리면 사라진다', (tester) async {
@@ -556,8 +610,12 @@ void main() {
     expect(find.text('아직 등록한 공지가 없어요'), findsNothing);
     repository.failFetch = false;
     await _tap(tester, find.text('다시 시도'));
-    expect(find.text(_pinned), findsOneWidget);
-    expect(find.text(_cookie), findsOneWidget);
+    // 최근에 등록한 3개만 보여 주고, 그 안의 고정 공지를 맨 위에 둔다.
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top(_pinned), lessThan(top(_dayOff)));
+    expect(top(_dayOff), lessThan(top(_cookie)));
+    expect(find.text(_ended), findsNothing);
+    expect(find.text('진행 중'), findsNWidgets(3));
     expect(find.text('11월 22일 ~ 12월 2일'), findsOneWidget);
     await _tap(tester, find.text('전체보기').first);
     expect(_contents(tester), [_pinned, _cookie, _dayOff, _ended]);
@@ -579,13 +637,32 @@ void main() {
     );
   });
 
+  testWidgets('홈은 최근 3개 안의 고정 공지만 맨 위에 두고, 모든 답글에 넣는 공지를 표시한다', (tester) async {
+    await repository.save(
+      NoticeBoard(
+        notices: [
+          const StoreNotice(id: 1, content: '오래된 고정', isPinned: true),
+          _notice(2, isPinned: true, insertion: NoticeInsertion.everyReply),
+          _notice(3),
+          _notice(4),
+        ],
+      ),
+    );
+    await _open(tester, repository, location: '/');
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('공지 2'), lessThan(top('공지 4')));
+    expect(top('공지 4'), lessThan(top('공지 3')));
+    expect(find.text('오래된 고정'), findsNothing, reason: '최근 3개 밖이다');
+    expect(find.text('모든 답글에'), findsOneWidget);
+  });
+
   testWidgets('끝난 공지만 남으면 홈에서 흐리게 보여 준다', (tester) async {
     await repository.save(
       NoticeBoard(
         notices: [
           for (var day = 1; day <= 4; day++)
             _notice(
-              '$day',
+              day,
               start: DateTime(2026, 11),
               end: DateTime(2026, 11, day),
             ),
@@ -594,7 +671,7 @@ void main() {
     );
     await _open(tester, repository, location: '/');
     expect(find.text('공지 4'), findsOneWidget);
-    expect(find.text('공지 1'), findsNothing, reason: '최근에 끝난 3개만');
+    expect(find.text('공지 1'), findsNothing, reason: '최근에 등록한 3개만');
     expect(find.text('종료'), findsNWidgets(3));
     expect(find.text('11월 1일 ~ 11월 4일'), findsOneWidget);
     expect(
@@ -604,7 +681,7 @@ void main() {
     expect(find.byType(NoticeEmptyCard), findsNothing);
   });
 
-  testWidgets('홈은 끝난 공지를 빼고, 넣기를 끄면 안내 문구를 보여 준다', (tester) async {
+  testWidgets('날짜가 지나면 홈의 상태가 바뀌고, 넣기를 끄면 안내 문구를 보여 준다', (tester) async {
     _now = DateTime(2026, 11, 30, 23, 59);
     await _open(tester, repository, location: '/');
     expect(find.text(_cookie), findsOneWidget);
@@ -614,18 +691,18 @@ void main() {
       ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
       ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text(_cookie), findsNothing);
-    expect(find.text(_pinned), findsOneWidget);
+    expect(find.text(_cookie), findsOneWidget);
+    expect(find.text('종료'), findsOneWidget);
 
     await _tap(tester, find.text('전체보기').first);
     expect(_contents(tester), [_pinned, _dayOff, _cookie, _ended]);
     await _tap(tester, find.byType(NoticeSwitch));
     await _tap(tester, find.byTooltip('뒤로가기'));
-    expect(find.text(_pinned), findsNothing);
+    expect(find.text(_cookie), findsNothing);
     expect(find.text('지금은 답글에 공지를 넣지 않고 있어요'), findsOneWidget);
     expect(find.textContaining("'답글에 공지 넣기'를 켜면"), findsOneWidget);
     await _tap(tester, find.text('답글에 공지 넣기 켜기'));
-    expect(find.text(_pinned), findsOneWidget);
+    expect(find.text(_cookie), findsOneWidget);
   });
 
   testWidgets('화면을 연 뒤 날짜가 바뀌면 지난 날짜로 저장하지 않는다', (tester) async {
@@ -712,16 +789,16 @@ void main() {
       NoticeBoard(
         notices: [
           _notice(
-            'a',
+            1,
             insertion: NoticeInsertion.everyReply,
             end: DateTime(2026, 11, 22),
           ),
-          _notice('b'),
+          _notice(2),
         ],
       ),
     );
     await _open(tester, repository);
-    await _tap(tester, find.text('공지 b'));
+    await _tap(tester, find.text('공지 2'));
     _now = DateTime(2026, 11, 23);
     await _tap(tester, find.text('모든 답글에'));
     expect(find.textContaining('1개만 설정할 수 있어요'), findsNothing);

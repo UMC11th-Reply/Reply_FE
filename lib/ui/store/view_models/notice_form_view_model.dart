@@ -1,14 +1,15 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/clock.dart';
 import '../../../domain/models/store_notice.dart';
+import '../../core/reply_text_limit.dart';
 import 'notice_board_view_model.dart';
 
 const noticeMaxLength = 40;
 
 /// id가 null이면 새 공지다. recommended는 월별 리포트가 넘긴 추천 문구다.
-typedef NoticeFormArgs = ({String? id, String recommended});
+typedef NoticeFormArgs = ({int? id, String recommended});
 
 typedef NoticePeriod = ({DateTime start, DateTime end});
 
@@ -66,7 +67,7 @@ class NoticeFormState {
   }
 
   bool get canSave {
-    final length = content.trim().characters.length;
+    final length = replyTextLength(content.trim());
     return !isSaving &&
         length > 0 &&
         length <= noticeMaxLength &&
@@ -112,7 +113,7 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
     return NoticeFormState(
       content:
           notice?.content ??
-          _args.recommended.characters.take(noticeMaxLength).toString(),
+          truncateReplyText(_args.recommended, noticeMaxLength),
       insertion: notice?.insertion ?? NoticeInsertion.whenRelated,
       isPinned: notice?.isPinned ?? false,
       startDate: notice?.startDate ?? today,
@@ -192,9 +193,7 @@ class NoticeFormViewModel extends Notifier<NoticeFormState> {
     return _run(
       (board) => board.upsert(
         StoreNotice(
-          id:
-              _args.id ??
-              'notice-${ref.read(clockProvider)().microsecondsSinceEpoch}',
+          id: _args.id ?? _board?.nextId ?? 1,
           // 답글 끝에 한 줄로 붙도록 줄바꿈을 띄어쓰기로 바꾼다.
           content: state.content.trim().replaceAll(RegExp(r'\s*\n\s*'), ' '),
           insertion: state.insertion,

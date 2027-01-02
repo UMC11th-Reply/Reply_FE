@@ -4,6 +4,7 @@ import '../../data/services/keyboard_service.dart';
 import '../core/reply_buttons.dart';
 import '../core/reply_feedback.dart';
 import '../core/reply_icon.dart';
+import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 import 'reply_logo_tile.dart';
 
@@ -13,7 +14,8 @@ class KeyboardGuideScreen extends StatefulWidget {
     super.key,
     required this.location,
     this.resumed = false,
-    required this.onSkip,
+    required this.onBack,
+    this.onSkip,
     required this.onEnabled,
   });
 
@@ -22,7 +24,12 @@ class KeyboardGuideScreen extends StatefulWidget {
 
   /// 설정에 다녀오는 동안 앱이 종료돼 다시 열린 경우.
   final bool resumed;
-  final VoidCallback onSkip;
+
+  /// 첫 장에서 뒤로 갈 때 부른다.
+  final VoidCallback onBack;
+
+  /// 없으면 건너뛰기를 보여 주지 않는다.
+  final VoidCallback? onSkip;
   final VoidCallback onEnabled;
 
   @override
@@ -89,6 +96,17 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
         minimum: const EdgeInsets.only(bottom: 32),
         child: Column(
           children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: ReplySpacing.s6),
+                child: ReplyBarButton(
+                  ReplyGlyph.back,
+                  '뒤로가기',
+                  _page == 0 ? widget.onBack : () => setState(() => _page--),
+                ),
+              ),
+            ),
             _Progress(step: _page + 1),
             Expanded(
               child: LayoutBuilder(
@@ -129,13 +147,13 @@ class _KeyboardGuideScreenState extends State<KeyboardGuideScreen> {
                 ),
               ),
             ),
-            if (_page != 1)
+            if (_page == 2)
               ReplyButton.simple(
-                label: _page == 0 ? '건너뛰기' : '다시 보기',
-                onPressed: _page == 0
-                    ? widget.onSkip
-                    : () => setState(() => _page = 0),
-              ),
+                label: '다시 보기',
+                onPressed: () => setState(() => _page = 0),
+              )
+            else if (widget.onSkip case final onSkip?)
+              ReplyButton.simple(label: '건너뛰기', onPressed: onSkip),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SizedBox(
@@ -188,7 +206,7 @@ class _Progress extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     label: '3단계 중 $step단계',
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
       child: Row(
         spacing: ReplySpacing.s6,
         children: [

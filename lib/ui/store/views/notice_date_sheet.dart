@@ -15,12 +15,16 @@ enum NoticeDateEdge { start, end }
 /// 노출 기간을 고르는 시트 (13:13359). 고르지 않고 닫으면 null을 돌려준다.
 ///
 /// edge는 누른 입력칸이다. 그 날짜부터 고르기 시작한다.
+/// past를 켜면 오늘부터가 아니라 오늘까지의 날짜를 고른다 (1618:17582).
 Future<NoticePeriod?> showNoticeDateSheet(
   BuildContext context, {
   required DateTime today,
   required NoticeDateEdge edge,
   DateTime? start,
   DateTime? end,
+  String title = '노출 기간 선택',
+  String confirmLabel = '선택 완료',
+  bool past = false,
 }) => showModalBottomSheet<NoticePeriod>(
   context: context,
   isScrollControlled: true,
@@ -30,8 +34,15 @@ Future<NoticePeriod?> showNoticeDateSheet(
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
   ),
-  builder: (_) =>
-      NoticeDateSheet(today: today, edge: edge, start: start, end: end),
+  builder: (_) => NoticeDateSheet(
+    today: today,
+    edge: edge,
+    start: start,
+    end: end,
+    title: title,
+    confirmLabel: confirmLabel,
+    past: past,
+  ),
 );
 
 class NoticeDateSheet extends StatefulWidget {
@@ -39,6 +50,9 @@ class NoticeDateSheet extends StatefulWidget {
     super.key,
     required this.today,
     required this.edge,
+    required this.title,
+    required this.confirmLabel,
+    required this.past,
     this.start,
     this.end,
   });
@@ -46,6 +60,9 @@ class NoticeDateSheet extends StatefulWidget {
   final NoticeDateEdge edge;
   final DateTime? start;
   final DateTime? end;
+  final String title;
+  final String confirmLabel;
+  final bool past;
 
   @override
   State<NoticeDateSheet> createState() => _NoticeDateSheetState();
@@ -65,11 +82,12 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
   void initState() {
     super.initState();
     final date = _edge == NoticeDateEdge.start ? _start : _end ?? _start;
-    final shown = date == null || date.isBefore(widget.today)
-        ? widget.today
-        : date;
+    final shown = date == null || _isBlocked(date) ? widget.today : date;
     _month = DateTime(shown.year, shown.month);
   }
+
+  bool _isBlocked(DateTime date) =>
+      widget.past ? date.isAfter(widget.today) : date.isBefore(widget.today);
 
   /// 시작하는 날을 고르면 이어서 끝나는 날을 고른다.
   /// 끝나는 날로 시작하는 날보다 앞을 누르면 그날을 새 시작하는 날로 본다.
@@ -93,8 +111,7 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
   Widget build(BuildContext context) {
     final start = _start;
     final end = _end;
-    final canFinish =
-        start != null && end != null && !end.isBefore(widget.today);
+    final canFinish = start != null && end != null && !_isBlocked(end);
     return SingleChildScrollView(
       padding: EdgeInsets.only(
         bottom: max(MediaQuery.paddingOf(context).bottom, _bottomInset),
@@ -116,7 +133,7 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
             ),
           ),
           Text(
-            '노출 기간 선택',
+            widget.title,
             textAlign: TextAlign.center,
             style: ReplyTextStyles.titleSBold.copyWith(
               color: ReplyColors.black,
@@ -177,7 +194,7 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
                   ),
                 ),
                 ReplyButton.primary(
-                  label: '선택 완료',
+                  label: widget.confirmLabel,
                   onPressed: canFinish
                       ? () => Navigator.pop(context, (start: start, end: end))
                       : null,
@@ -191,9 +208,9 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
   }
 
   Widget _monthBar() {
-    final canGoBack = _month.isAfter(
-      DateTime(widget.today.year, widget.today.month),
-    );
+    final thisMonth = DateTime(widget.today.year, widget.today.month);
+    final canGoBack = widget.past || _month.isAfter(thisMonth);
+    final canGoForward = !widget.past || _month.isBefore(thisMonth);
     return Row(
       children: [
         _MonthButton(
@@ -217,7 +234,7 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
         _MonthButton(
           glyph: ReplyGlyph.chevron,
           label: '다음 달',
-          onPressed: () => _moveMonth(1),
+          onPressed: canGoForward ? () => _moveMonth(1) : null,
         ),
       ],
     );
@@ -283,7 +300,7 @@ class _NoticeDateSheetState extends State<NoticeDateSheet> {
         _ => null,
       },
       isToday: date == widget.today,
-      onPressed: date.isBefore(widget.today) ? null : () => _select(date),
+      onPressed: _isBlocked(date) ? null : () => _select(date),
     );
   }
 }

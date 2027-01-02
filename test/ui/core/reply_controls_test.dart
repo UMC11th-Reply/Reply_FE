@@ -164,9 +164,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(height(), 81);
     expect(find.text('입력'), findsNothing);
-    await tester.enterText(input, '한👩‍💻글자');
+    await tester.enterText(input, '한👍글자');
     await tester.pump();
-    expect(c.text, '한👩‍💻글');
+    expect(c.text, '한👍글');
     expect(find.text('3/3'), findsOneWidget);
     FocusManager.instance.primaryFocus!.unfocus();
     await tester.pumpAndSettle();
@@ -284,12 +284,32 @@ void main() {
       expect(calls, isEmpty);
       expect(c.text, composing.text);
       if (action != '완료') expect(c.value.composing, composing.composing);
-      await tester.enterText(field, '한👩‍💻글');
+      await tester.enterText(field, '한👍글');
       await tester.pump();
       await submit();
-      expect(calls, ['한👩‍💻글']);
+      expect(calls, ['한👍글']);
     });
   }
+
+  testWidgets('글자 수는 DB처럼 코드 포인트로 세고 이모지를 자르지 않는다', (tester) async {
+    final c = TextEditingController();
+    addTearDown(c.dispose);
+    await mount(
+      tester,
+      ReplyInputField(controller: c, placeholder: '입력', maxLength: 5),
+    );
+    Future<void> type(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+    }
+
+    await type('가❤️');
+    expect(find.text('3/5'), findsOneWidget);
+    await type('가❤️나❤️다');
+    expect(c.text, '가❤️나', reason: '반쪽만 남기지 않는다');
+    await type('가나❤️❤️');
+    expect(c.text, '가❤️나', reason: '한 글자가 넘치면 앞의 값을 그대로 둔다');
+  });
 
   testWidgets('확인 버튼이 다시 그려지기 전에 바뀐 값도 제출 직전에 검사한다', (tester) async {
     final controller = TextEditingController(text: '가');

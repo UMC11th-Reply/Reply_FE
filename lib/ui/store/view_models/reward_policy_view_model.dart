@@ -1,8 +1,8 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/store_repository.dart';
 import '../../../domain/models/store_info.dart';
+import '../../core/reply_text_limit.dart';
 import 'store_draft_view_model.dart';
 
 class RewardPolicyViewModel extends StoreDraftViewModel<RewardPolicy> {
@@ -23,7 +23,7 @@ class RewardPolicyViewModel extends StoreDraftViewModel<RewardPolicy> {
 
   @override
   bool isValid(RewardPolicy value) =>
-      value.policy.characters.length <= rewardPolicyMaxLength &&
+      replyTextLength(value.policy) <= rewardPolicyMaxLength &&
       value.contact.length <= storeContactMaxLength;
 
   void changePolicy(String policy) =>

@@ -13,6 +13,7 @@ import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/usage/views/ad_reward_dialog.dart';
 import 'package:reply/ui/usage/views/usage_calendar.dart';
+import 'package:reply/ui/usage/views/usage_hero_card.dart';
 import 'package:reply/ui/usage/views/usage_screen.dart';
 
 import '../core/widget_support.dart';
@@ -111,6 +112,15 @@ void main() {
       expect(label.style?.color, isLow ? ReplyColors.error : ReplyColors.white);
       await tap(tester, find.text('$remaining회'));
       expect(find.byType(UsageScreen), findsOneWidget);
+      final hero = tester.widget<ColoredBox>(
+        find
+            .descendant(
+              of: find.byType(UsageHeroCard),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      expect(hero.color, isLow ? ReplyColors.error : ReplyColors.main500);
     });
   }
 

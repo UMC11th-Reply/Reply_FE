@@ -19,17 +19,20 @@ class StoreContactFormatter extends TextInputFormatter {
   ) {
     final digits = _digitsOf(newValue.text);
     final text = _format(digits);
-    final keptCount = _digitsOf(text).length;
-    // 다 채운 번호 가운데에 더 적으면 끝 숫자가 밀려나지 않게 막는다.
-    if (oldValue.selection.isCollapsed &&
-        _digitsOf(oldValue.text).length == keptCount &&
-        digits.length > keptCount) {
-      return oldValue;
-    }
     final cursor = newValue.selection.extentOffset;
     final digitsBefore = cursor < 0
         ? digits.length
         : _digitsOf(newValue.text.substring(0, cursor)).length;
+    // 가운데에 더 적어 끝 숫자가 밀려나면 막는다. 지우는 것은 막지 않는다.
+    final isCut = digits.length > _digitsOf(text).length;
+    final selection = oldValue.selection;
+    final selected = selection.isValid
+        ? selection.textInside(oldValue.text)
+        : '';
+    final isInserted =
+        digits.length >
+        _digitsOf(oldValue.text).length - _digitsOf(selected).length;
+    if (isCut && isInserted && digitsBefore < digits.length) return oldValue;
     return TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(

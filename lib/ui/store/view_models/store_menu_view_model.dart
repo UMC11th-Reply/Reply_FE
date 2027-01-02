@@ -1,11 +1,11 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/store_repository.dart';
 import '../../../domain/models/store_info.dart';
+import '../../core/reply_text_limit.dart';
 import 'store_draft_view_model.dart';
 
 const menuNameMaxLength = 20;
@@ -28,7 +28,7 @@ class StoreMenuViewModel extends StoreDraftViewModel<List<String>> {
     final name = input.trim();
     final menus = state.value?.value ?? const <String>[];
     if (name.isEmpty) return MenuAddResult.empty;
-    if (name.characters.length > menuNameMaxLength) {
+    if (replyTextLength(name) > menuNameMaxLength) {
       return MenuAddResult.tooLong;
     }
     if (menus.length >= storeMenuMaxCount) return MenuAddResult.full;

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/auth_repository.dart';
+import 'package:reply/data/repositories/member_repository.dart';
+import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/data/services/keyboard_service.dart';
 import 'package:reply/data/services/social_login_service.dart';
 import 'package:reply/domain/models/monthly_report.dart';
@@ -22,6 +24,7 @@ import 'package:reply/ui/settings/settings_screen.dart';
 
 import '../../auth_support.dart';
 import '../core/widget_support.dart';
+import '../template/phrase_test_support.dart';
 
 void main() {
   setUpAll(loadFont);
@@ -66,7 +69,13 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [authRepositoryProvider.overrideWithValue(auth)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(auth),
+          memberRepositoryProvider.overrideWithValue(
+            const FakeMemberRepository(),
+          ),
+          phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
+        ],
         child: ReplyApp(initialLocation: location),
       ),
     );
@@ -128,6 +137,8 @@ void main() {
     await keyboard(tester, 'keyboardChanged', false);
     expect(find.text('조금 더 길게 눌러 주세요'), findsOneWidget);
     await keyboard(tester, 'keyboardChanged', true);
+    expect(find.text('모든 준비가 끝났어요!'), findsNothing);
+    await tap(tester, '다음');
     expect(find.text('모든 준비가 끝났어요!'), findsOneWidget);
     await tap(tester, '로그인하고 시작하기');
     expect(find.text('완료'), findsNWidgets(2));
@@ -145,35 +156,58 @@ void main() {
     expect(find.textContaining('새 가게'), findsWidgets);
   });
 
-  testWidgets('처음부터 Reply 키보드면 글자를 입력해야 준비가 끝난다', (tester) async {
+  testWidgets('Reply 키보드면 지구본 안내를 숨기고, 다른 키보드로 바꾸면 다시 보인다', (tester) async {
+    const tip = '지구본을 길게 눌러 Reply를 골라 주세요';
     await open(tester, '/onboarding/keyboard/switch');
     await tester.tap(find.byType(TextField));
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await tester.pumpAndSettle();
+    expect(find.text(tip), findsOneWidget);
     // 입력칸을 누르면 두 알림이 모두 올 수 있다.
     await keyboard(tester, 'keyboardChanged', true);
     await keyboard(tester, 'keyboardShown', true);
-    expect(find.text('모든 준비가 끝났어요!'), findsNothing);
-    expect(find.text('Reply 키보드예요. 글자를 입력해 보세요'), findsOneWidget);
+    expect(find.text(tip), findsNothing);
 
-    await tester.enterText(find.byType(TextField), 'ㅇ');
-    await tester.pumpAndSettle();
-    expect(find.text('모든 준비가 끝났어요!'), findsOneWidget);
-  });
-
-  testWidgets('Reply에서 다른 키보드로 바꿨다가 돌아오면 준비가 끝난다', (tester) async {
-    await open(tester, '/onboarding/keyboard/switch');
-    await tester.tap(find.byType(TextField));
-    await tester.pumpAndSettle();
-    await keyboard(tester, 'keyboardShown', true);
     await keyboard(tester, 'keyboardChanged', false);
     expect(find.text('조금 더 길게 눌러 주세요'), findsNothing);
-    await tester.enterText(find.byType(TextField), 'ㅇ');
-    await tester.pumpAndSettle();
-    expect(find.text('모든 준비가 끝났어요!'), findsNothing);
+    expect(find.text(tip), findsOneWidget);
+    await keyboard(tester, 'keyboardChanged', false);
+    expect(find.text('조금 더 길게 눌러 주세요'), findsOneWidget);
+  });
 
-    await keyboard(tester, 'keyboardChanged', true);
-    expect(find.text('모든 준비가 끝났어요!'), findsOneWidget);
+  testWidgets('키보드를 바꾸지 않아도 다음으로 로그인까지 갈 수 있다', (tester) async {
+    await open(tester, '/onboarding/keyboard/switch');
+    expect(find.text('건너뛰기'), findsNothing);
+    await tap(tester, '다음');
+    await tap(tester, '로그인하고 시작하기');
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('완료'), findsOneWidget);
+  });
+
+  testWidgets('키보드 안내는 한 장씩 뒤로 가고 2장에서도 건너뛸 수 있다', (tester) async {
+    await open(tester, '/onboarding');
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    await tap(tester, '시작하기');
+    await tap(tester, '다음');
+    await tap(tester, '다음');
+    expect(find.text('설정 열기'), findsOneWidget);
+    Future<void> back() async {
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pumpAndSettle();
+    }
+
+    await back();
+    expect(find.textContaining('스위치 두 개를'), findsOneWidget);
+    await back();
+    expect(find.textContaining("설정에서 '키보드'를"), findsOneWidget);
+    await back();
+    expect(find.byType(SplashScreen), findsOneWidget);
+
+    await tap(tester, '시작하기');
+    await tap(tester, '다음');
+    await tap(tester, '건너뛰기');
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 
   testWidgets('처음 로그인한 뒤 가게 정보 입력을 건너뛰면 홈으로 간다', (tester) async {
@@ -358,7 +392,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SplashScreen), fails ? findsNothing : findsOneWidget);
       expect(
-        find.text('로그아웃하지 못했어요. 다시 시도해 주세요.'),
+        find.text('로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요'),
         fails ? findsOneWidget : findsNothing,
       );
     });
@@ -514,7 +548,9 @@ void main() {
     await open(tester, '/');
     await tap(tester, '키보드 설정을 확인해 주세요');
     expect(find.byType(KeyboardGuideScreen), findsOneWidget);
-    await tap(tester, '건너뛰기');
+    expect(find.text('건너뛰기'), findsNothing);
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
     expect(find.text('키보드 설정을 확인해 주세요'), findsOneWidget);
 
     enabled = true;
@@ -545,7 +581,7 @@ void main() {
   testWidgets('작은 화면과 큰 글자에서도 주요 버튼을 누를 수 있다', (tester) async {
     for (final (location, button) in [
       ('/onboarding/keyboard', '다음'),
-      ('/onboarding/keyboard/switch', '건너뛰기'),
+      ('/onboarding/keyboard/switch', '다음'),
       ('/onboarding/login?done=2', '카카오로 계속하기'),
       ('/onboarding/welcome-back', '카카오로 계속하기'),
     ]) {

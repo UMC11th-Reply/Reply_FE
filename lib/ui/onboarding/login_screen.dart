@@ -8,6 +8,7 @@ import '../../data/services/social_login_service.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 import '../history/widgets/reply_history_widgets.dart';
+import '../template/view_models/phrase_account_view_model.dart';
 import 'keyboard_switch_screen.dart';
 import 'onboarding_check.dart';
 import 'reply_logo_tile.dart';
@@ -100,7 +101,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         // 저장하는 동안 화면을 나갔으면 로그인을 그만둔 것으로 본다.
         if (!mounted) return;
       }
-      await auth.start(login);
+      await ref.read(phraseAccountProvider.notifier).logIn(login);
       if (mounted) widget.onSignedIn(_newMembers.contains(provider));
     } catch (_) {
       if (mounted && attempt == _attempt) {

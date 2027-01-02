@@ -7,7 +7,24 @@ import '../../core/reply_feedback.dart';
 import '../../core/reply_keyboard.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
+import '../../history/widgets/reply_history_widgets.dart';
 import '../view_models/store_draft_view_model.dart';
+
+Future<bool> confirmDiscardStoreChanges(BuildContext context) async {
+  FocusScope.of(context).unfocus();
+  final leave = await showDialog<bool>(
+    context: context,
+    builder: (context) => ReplyDialog(
+      title: '저장하지 않고 나갈까요?',
+      description: '바꾼 내용은 저장되지 않아요',
+      confirmLabel: '나가기',
+      cancelLabel: '계속 수정하기',
+      onConfirm: () => Navigator.pop(context, true),
+      onCancel: () => Navigator.pop(context, false),
+    ),
+  );
+  return leave == true;
+}
 
 /// 마이에서 여는 가게 정보 화면의 공통 틀. 불러오기, 저장, 나가기 확인을 맡는다.
 class StoreFormScaffold<T> extends StatelessWidget {
@@ -19,6 +36,7 @@ class StoreFormScaffold<T> extends StatelessWidget {
     required this.onSave,
     required this.builder,
     this.hasPendingInput = false,
+    this.savedMessage,
   });
 
   final String title;
@@ -30,9 +48,14 @@ class StoreFormScaffold<T> extends StatelessWidget {
   /// 입력칸에 적었지만 아직 값에 넣지 않은 내용이 있으면 true.
   final bool hasPendingInput;
 
+  /// 저장하고 돌아간 화면에 띄울 토스트.
+  final String? savedMessage;
+
   Future<void> _save(BuildContext context) async {
     FocusScope.of(context).unfocus();
-    if (await onSave() && context.mounted) _leave(context);
+    if (!await onSave() || !context.mounted) return;
+    if (savedMessage case final message?) showReplyToast(context, message);
+    _leave(context);
   }
 
   void _leave(BuildContext context) {
@@ -47,19 +70,8 @@ class StoreFormScaffold<T> extends StatelessWidget {
     final value = draft.value;
     if (value != null && value.isSaving) return;
     if (value != null && (value.isDirty || hasPendingInput)) {
-      FocusScope.of(context).unfocus();
-      final leave = await showDialog<bool>(
-        context: context,
-        builder: (context) => ReplyDialog(
-          title: '저장하지 않고 나갈까요?',
-          description: '바꾼 내용은 저장되지 않아요',
-          confirmLabel: '나가기',
-          cancelLabel: '계속 수정하기',
-          onConfirm: () => Navigator.pop(context, true),
-          onCancel: () => Navigator.pop(context, false),
-        ),
-      );
-      if (leave != true || !context.mounted) return;
+      final leave = await confirmDiscardStoreChanges(context);
+      if (!leave || !context.mounted) return;
     }
     _leave(context);
   }
