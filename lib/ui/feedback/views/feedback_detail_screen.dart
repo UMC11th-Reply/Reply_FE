@@ -55,20 +55,24 @@ class FeedbackDetailScreen extends ConsumerWidget {
                           '앱 버전 ${env.version} · ${env.device}',
                           style: ReplyTextStyles.bodyS,
                         ),
-                      if (draft.images.isNotEmpty)
+                      if (entry.imageUrls.isNotEmpty)
                         Wrap(
                           spacing: ReplySpacing.s8,
                           runSpacing: ReplySpacing.s8,
                           children: [
-                            for (final bytes in draft.images)
+                            for (final url in entry.imageUrls)
                               ClipRRect(
                                 borderRadius: ReplyRadius.r12,
-                                child: Image.memory(
-                                  bytes,
+                                child: Image.network(
+                                  url,
                                   width: 72,
                                   height: 72,
                                   fit: BoxFit.cover,
                                   semanticLabel: '첨부한 스크린샷',
+                                  errorBuilder: (_, _, _) => const ColoredBox(
+                                    color: ReplyColors.gray200,
+                                    child: SizedBox.square(dimension: 72),
+                                  ),
                                 ),
                               ),
                           ],

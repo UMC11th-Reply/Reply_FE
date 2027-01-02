@@ -28,3 +28,8 @@ T? fromCode<T extends Enum>(List<T> values, Object? code) {
   final name = (code as String?)?.replaceAll('_', '').toLowerCase();
   return values.where((value) => value.name.toLowerCase() == name).firstOrNull;
 }
+
+/// 이름이 같은 서버 코드. missingStore는 MISSING_STORE다.
+String toCode(Enum value) => value.name
+    .replaceAllMapped(RegExp('[A-Z]'), (match) => '_${match[0]}')
+    .toUpperCase();

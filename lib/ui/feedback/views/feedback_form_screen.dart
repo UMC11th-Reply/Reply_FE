@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../domain/models/feedback.dart';
 import '../../core/reply_buttons.dart';
 import '../../core/reply_tokens.dart';
+import '../../history/widgets/reply_history_widgets.dart';
 import '../view_models/feedback_view_model.dart';
 import '../widgets/feedback_attachments.dart';
 import '../widgets/feedback_choices.dart';
@@ -27,15 +29,19 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
   FeedbackReason? _reason;
   Reproduction? _reproduction;
   bool _picking = false;
-  String? _error;
   String? _requestId;
 
   void _edit([VoidCallback? update]) {
     setState(() {
       update?.call();
       _requestId = null;
-      _error = null;
     });
+  }
+
+  void _toast(String message) {
+    if (mounted && ModalRoute.isCurrentOf(context) == true) {
+      showReplyToast(context, message, aboveButton: true);
+    }
   }
 
   FeedbackDraft get _draft => FeedbackDraft(
@@ -61,27 +67,23 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() {
-      _picking = true;
-      _error = null;
-    });
+    setState(() => _picking = true);
     try {
       final image = await ref.read(screenshotPickerProvider)();
       if (mounted && image != null && ModalRoute.isCurrentOf(context) == true) {
         _edit(() => _images.add(image));
       }
     } catch (error) {
-      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
-      final denied =
-          error is PlatformException &&
-          const {
-            'photo_access_denied',
-            'photo_access_restricted',
-            'photo_access_denied_without_prompt',
-          }.contains(error.code);
-      _error = denied
-          ? '사진 접근이 제한되어 있어요. 설정에서 사진 권한을 확인해 주세요.'
-          : '사진을 첨부하지 못했어요. 다시 선택해 주세요.';
+      _toast(switch (error) {
+        FormatException() => 'JPG, PNG, HEIC 사진만, 한 장에 10MB까지 올릴 수 있어요',
+        PlatformException(
+          code: 'photo_access_denied' ||
+              'photo_access_restricted' ||
+              'photo_access_denied_without_prompt',
+        ) =>
+          '사진 접근이 제한되어 있어요. 설정에서 사진 권한을 확인해 주세요.',
+        _ => '사진을 첨부하지 못했어요. 다시 선택해 주세요.',
+      });
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -93,9 +95,7 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() => _error = null);
-    final requestId = _requestId ??= DateTime.now().microsecondsSinceEpoch
-        .toString();
+    final requestId = _requestId ??= const Uuid().v4();
     try {
       final sent = await ref
           .read(feedbackSubmissionProvider.notifier)
@@ -104,9 +104,7 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
         context.pop(true);
       }
     } catch (_) {
-      if (mounted && ModalRoute.isCurrentOf(context) == true) {
-        setState(() => _error = '전송하지 못했어요. 다시 보내 주세요.');
-      }
+      _toast('보내지 못했어요. 다시 시도해 주세요');
     }
   }
 
@@ -134,25 +132,12 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
       busy: busy,
       footer: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_error case final error?)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  error,
-                  style: ReplyTextStyles.caption.copyWith(
-                    color: ReplyColors.error,
-                  ),
-                ),
-              ),
-            ReplyButton.primary(
-              label: sending ? '보내는 중' : '보내기',
-              onPressed: !busy && _draft.valid ? _submit : null,
-            ),
-          ],
+        child: SizedBox(
+          width: double.infinity,
+          child: ReplyButton.primary(
+            label: sending ? '보내는 중' : '보내기',
+            onPressed: !busy && _draft.valid ? _submit : null,
+          ),
         ),
       ),
       child: AbsorbPointer(

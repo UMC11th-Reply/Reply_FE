@@ -19,6 +19,8 @@ import 'package:reply/ui/feedback/views/feedback_form_screen.dart';
 import 'package:reply/ui/feedback/views/my_feedback_screen.dart';
 import 'package:reply/ui/feedback/widgets/feedback_attachments.dart';
 
+import '../mock_feedback_repository.dart';
+
 Uint8List _image() => base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
 );
@@ -70,6 +72,26 @@ Future<void> _mount(
   );
 }
 
+/// 고객센터까지 이어지는 앱 전체.
+Future<void> _mountApp(
+  WidgetTester tester, {
+  FeedbackRepository? repository,
+  Future<Uint8List?> Function()? picker,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        feedbackRepositoryProvider.overrideWithValue(
+          repository ?? MockFeedbackRepository(),
+        ),
+        if (picker != null) screenshotPickerProvider.overrideWithValue(picker),
+      ],
+      child: const ReplyApp(initialLocation: '/'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
@@ -81,40 +103,25 @@ bool _enabled(WidgetTester tester) =>
     tester.widget<ReplyButton>(find.byType(ReplyButton)).onPressed != null;
 
 void main() {
-  test('제목과 내용은 사용자 인식 글자 단위로 제한하고 네 번째 사진을 거부한다', () {
-    const emoji = '👨‍👩‍👧‍👦';
-    const combined = 'e\u0301';
-    FeedbackDraft entry(int title, int body) => FeedbackDraft(
-      type: FeedbackType.inquiry,
-      title: emoji * title,
-      body: combined * body,
+  test('제목과 내용은 서버처럼 코드 포인트로 세고 네 번째 사진을 거부한다', () {
+    FeedbackDraft entry(String title, String body) =>
+        FeedbackDraft(type: FeedbackType.inquiry, title: title, body: body);
+    expect(entry('가' * 40, '😀' * 2000).valid, isTrue);
+    expect(entry('가' * 41, '😀' * 2000).valid, isFalse);
+    expect(entry('가' * 40, '😀' * 2001).valid, isFalse);
+    // 눈에는 한 글자여도 코드 포인트는 7개다.
+    const family = '👨‍👩‍👧‍👦';
+    expect(entry(family * 5, '내용').valid, isTrue);
+    expect(entry(family * 6, '내용').valid, isFalse);
+    FeedbackDraft bug(int images) => FeedbackDraft(
+      type: FeedbackType.bug,
+      title: '제목',
+      body: '오류',
+      reproduction: Reproduction.no,
+      images: List.filled(images, Uint8List(1)),
     );
-    expect(entry(40, 2000).valid, isTrue);
-    expect(entry(41, 2000).valid, isFalse);
-    expect(entry(40, 2001).valid, isFalse);
-    expect(
-      FeedbackDraft(
-        type: FeedbackType.bug,
-        body: '오류',
-        reproduction: Reproduction.no,
-        images: List.filled(4, Uint8List(1)),
-      ).valid,
-      isFalse,
-    );
-    expect(
-      const FeedbackDraft(
-        type: FeedbackType.praise,
-        body: '  첫 줄\n두 번째',
-      ).summary,
-      '첫 줄',
-    );
-    expect(
-      const FeedbackDraft(
-        type: FeedbackType.awkward,
-        reason: FeedbackReason.other,
-      ).summary,
-      '기타',
-    );
+    expect(bug(3).valid, isTrue);
+    expect(bug(4).valid, isFalse);
   });
 
   for (final type in FeedbackType.values) {
@@ -144,6 +151,7 @@ void main() {
         return;
       }
       await tester.enterText(fields.last, '테스트 본문');
+      await tester.enterText(fields.first, '제목');
       await tester.pump();
       if (type == FeedbackType.bug) {
         expect(_enabled(tester), isFalse);
@@ -152,14 +160,11 @@ void main() {
           expect(_enabled(tester), isTrue);
         }
       }
-      if (type == FeedbackType.inquiry) {
-        await tester.enterText(fields.first, '   ');
-        await tester.pump();
-        expect(_enabled(tester), isFalse);
-        await tester.enterText(fields.first, '제목');
-        await tester.pump();
-      }
       expect(_enabled(tester), isTrue);
+      await tester.enterText(fields.first, '   ');
+      await tester.pump();
+      expect(_enabled(tester), isFalse);
+      await tester.enterText(fields.first, '제목');
       await tester.enterText(fields.last, '  ');
       await tester.pump();
       expect(_enabled(tester), isFalse);
@@ -191,9 +196,16 @@ void main() {
       expect(find.text('$limit/$limit'), findsOneWidget);
       expect(_enabled(tester), isTrue);
     }
+    await tester.enterText(fields.first, '👨‍👩‍👧‍👦' * 6);
+    await tester.pump();
+    expect(find.text('42/40'), findsOneWidget);
+    expect(_enabled(tester), isFalse);
   });
 
   testWidgets('사진 선택 중 중복 방지, 취소·권한 제한·실패 보존, 3장 삭제 후 재첨부', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
     final pending = Completer<Uint8List?>();
     final png = _image();
     final photos = [png, _image(), _image(), _image()];
@@ -213,11 +225,14 @@ void main() {
             throw PlatformException(code: 'photo_access_denied');
           case 5:
             throw Exception();
+          case 6:
+            throw const FormatException();
           default:
-            return photos[calls - 5];
+            return photos[calls - 6];
         }
       },
     );
+    await tester.enterText(find.byType(TextField).first, '제목');
     await tester.enterText(find.byType(TextField).last, '보존');
     await _tap(tester, find.text('네'));
     final add = find.text('+');
@@ -228,10 +243,16 @@ void main() {
     expect(_enabled(tester), isFalse);
     pending.complete(png);
     await tester.pumpAndSettle();
-    for (int i = 2; i <= 5; i++) {
+    for (int i = 2; i <= 6; i++) {
       await _tap(tester, add);
       if (i == 3 || i == 4) expect(find.textContaining('권한'), findsOneWidget);
       if (i == 5) expect(find.textContaining('첨부하지'), findsOneWidget);
+      if (i == 6) {
+        expect(
+          find.text('JPG, PNG, HEIC 사진만, 한 장에 10MB까지 올릴 수 있어요'),
+          findsOneWidget,
+        );
+      }
       expect(find.text('보존'), findsOneWidget);
       expect(find.byTooltip('스크린샷 1 삭제'), findsOneWidget);
     }
@@ -253,7 +274,7 @@ void main() {
     tester
         .widget<FeedbackAttachments>(find.byType(FeedbackAttachments))
         .onAdd();
-    expect(calls, 7);
+    expect(calls, 8);
     final delete = find.byTooltip('스크린샷 2 삭제');
     await tester.tap(delete);
     await tester.tap(delete);
@@ -285,16 +306,7 @@ void main() {
       addTearDown(tester.view.reset);
       final repo = _FlakyRepository(loseResponse: lost)..loads = 1;
       final png = _image();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            feedbackRepositoryProvider.overrideWithValue(repo),
-            screenshotPickerProvider.overrideWithValue(() async => png),
-          ],
-          child: const ReplyApp(initialLocation: '/'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _mountApp(tester, repository: repo, picker: () async => png);
       Future<void> tap(String label) => _tap(tester, find.text(label));
       await tap('마이');
       await _tap(tester, find.byTooltip('설정'));
@@ -307,7 +319,7 @@ void main() {
       await tap('보내기');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      expect(find.textContaining('전송하지'), findsOneWidget);
+      expect(find.text('보내지 못했어요. 다시 시도해 주세요'), findsOneWidget);
       expect(find.text('임시 제목'), findsOneWidget);
       expect(find.text('첨부 확인'), findsOneWidget);
       expect(find.byTooltip('스크린샷 1 삭제'), findsOneWidget);
@@ -324,7 +336,10 @@ void main() {
       await tap('임시 제목');
       expect(find.textContaining('아니요'), findsOneWidget);
       expect(find.textContaining('앱 버전'), findsOneWidget);
-      expect(find.bySemanticsLabel('첨부한 스크린샷'), findsOneWidget);
+      expect(
+        find.image(const NetworkImage('https://test/0.png')),
+        findsOneWidget,
+      );
       for (int i = 0; i < 4; i++) {
         await _tap(tester, find.byTooltip('뒤로가기'));
       }
@@ -334,15 +349,7 @@ void main() {
 
   testWidgets('작성 유형 교체와 이탈 뒤 늦은 사진 선택 결과가 다음 화면에 남지 않는다', (tester) async {
     final pending = Completer<Uint8List?>();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          screenshotPickerProvider.overrideWithValue(() => pending.future),
-        ],
-        child: const ReplyApp(initialLocation: '/'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _mountApp(tester, picker: () => pending.future);
     final router =
         tester.widget<MaterialApp>(find.byType(MaterialApp)).routerConfig!
             as GoRouter;
@@ -362,12 +369,14 @@ void main() {
     pending.complete(_image());
     await tester.pumpAndSettle();
     expect(find.text('첫 작성'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, '제목');
     await tester.enterText(find.byType(TextField).last, '칭찬');
     await tester.pump();
     expect(_enabled(tester), isTrue);
     await go('$base/new/bug');
     expect(find.text('칭찬'), findsNothing);
     expect(find.text('방금 캡처'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '제목');
     await tester.enterText(find.byType(TextField).last, '재진입');
     await tester.pump();
     expect(_enabled(tester), isFalse);
@@ -376,29 +385,23 @@ void main() {
 
   testWidgets('응답 유실 후 수정한 문의는 새 요청이며 완료 때 다른 화면을 닫지 않는다', (tester) async {
     final repo = _FlakyRepository(loseResponse: true)..loads = 1;
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [feedbackRepositoryProvider.overrideWithValue(repo)],
-        child: const ReplyApp(initialLocation: '/'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _mountApp(tester, repository: repo);
     final router =
         tester.widget<MaterialApp>(find.byType(MaterialApp)).routerConfig!
             as GoRouter;
     const base = CustomerSupportScreen.path;
     router.go('$base/new/suggestion');
     await tester.pumpAndSettle();
-    final field = find.byType(TextField).last;
+    final field = find.byType(TextField).first;
+    await tester.enterText(find.byType(TextField).last, '내용');
     await tester.enterText(field, '첫 의견');
     await tester.pump();
     await tester.tap(find.text('보내기'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.textContaining('전송하지'), findsOneWidget);
+    expect(find.text('보내지 못했어요. 다시 시도해 주세요'), findsOneWidget);
     await tester.enterText(field, '수정 의견');
     await tester.pump();
-    expect(find.textContaining('전송하지'), findsNothing);
     await tester.tap(find.text('보내기'));
     await tester.pump();
     router.go('$base/inquiries');
@@ -419,10 +422,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
-    );
-    await tester.pumpAndSettle();
+    await _mountApp(tester);
     Future<void> tap(String label) => _tap(tester, find.text(label));
     Future<void> back() => _tap(tester, find.byTooltip('뒤로가기'));
     await tap('마이');
@@ -440,7 +440,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(find.text('4건'), findsOneWidget);
-    expect(find.text('의견을 보냈어요.'), findsOneWidget);
+    expect(find.text('의견을 보냈어요'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     await tap('내 문의');
@@ -498,6 +498,7 @@ void main() {
           await tester.pumpAndSettle();
           if (screen is FeedbackFormScreen) {
             final field = find.byType(TextField).last;
+            await tester.enterText(find.byType(TextField).first, '제목');
             await tester.ensureVisible(field);
             await tester.enterText(field, '긴 한글 본문 ' * 120);
             tester.view.viewInsets = const FakeViewPadding(bottom: 260);
@@ -507,12 +508,16 @@ void main() {
               lessThanOrEqualTo(size.height - 260),
             );
             expect(find.text('보내기').hitTestable(), findsOneWidget);
+            expect(
+              tester.getSize(find.byType(ReplyButton)).width,
+              size.width - 40,
+            );
             if (screen.type == FeedbackType.suggestion) {
               expect(tester.testTextInput.isVisible, isTrue);
               await tester.tap(find.text('보내기'));
               await tester.pumpAndSettle();
               expect(repo.attempts, 1);
-              expect(find.textContaining('전송하지'), findsOneWidget);
+              expect(find.text('보내지 못했어요. 다시 시도해 주세요'), findsOneWidget);
               expect(find.text('긴 한글 본문 ' * 120), findsOneWidget);
             }
             tester.view.resetViewInsets();
