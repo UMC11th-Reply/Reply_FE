@@ -23,7 +23,7 @@ import 'notice_toggle_row.dart';
 class NoticeFormScreen extends ConsumerWidget {
   const NoticeFormScreen({super.key, this.noticeId, this.recommended = ''});
 
-  final String? noticeId;
+  final int? noticeId;
 
   /// 월별 리포트에서 넘긴 추천 문구. 저장하기 전에는 목록에 넣지 않는다.
   final String recommended;
@@ -239,7 +239,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
                   if (state.wasEnded) const _EndedBanner(),
                   NoticeToggleRow(
                     title: '맨 위에 고정하기',
-                    description: '고정하면 끝나는 날 없이 계속 들어가요',
+                    description: '고정하면 끝나는 날 없이 계속 유지돼요',
                     value: state.isPinned,
                     onChanged: _changePinned,
                   ),
@@ -253,12 +253,11 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
                       onChanged: viewModel.changeContent,
                     ),
                   ),
-                  if (!state.isPinned)
-                    _PeriodSection(
-                      state: state,
-                      pickingEdge: _pickingEdge,
-                      onPressed: _pickDate,
-                    ),
+                  _PeriodSection(
+                    state: state,
+                    pickingEdge: _pickingEdge,
+                    onPressed: _pickDate,
+                  ),
                   _Section(
                     label: '답글에 넣는 방식',
                     child: Wrap(
@@ -295,10 +294,16 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.label, required this.child, this.error});
+  const _Section({
+    required this.label,
+    required this.child,
+    this.error,
+    this.enabled = true,
+  });
   final String label;
   final Widget child;
   final String? error;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -307,7 +312,9 @@ class _Section extends StatelessWidget {
     children: [
       Text(
         label,
-        style: ReplyTextStyles.bodySBold.copyWith(color: ReplyColors.gray800),
+        style: ReplyTextStyles.bodySBold.copyWith(
+          color: enabled ? ReplyColors.gray800 : ReplyColors.gray400,
+        ),
       ),
       child,
       if (error case final error?) _ErrorText(error),
@@ -315,6 +322,7 @@ class _Section extends StatelessWidget {
   );
 }
 
+/// 고정하면 끝나는 날이 없어 칸을 비우고 막는다 (884:20220).
 class _PeriodSection extends StatelessWidget {
   const _PeriodSection({
     required this.state,
@@ -328,18 +336,20 @@ class _PeriodSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = !state.isPinned;
     Widget field(String label, NoticeDateEdge edge, DateTime? date) => Expanded(
       child: _DateField(
         label: label,
-        date: date,
+        date: enabled ? date : null,
         today: state.today,
         isActive: pickingEdge == edge,
-        onPressed: () => onPressed(edge),
+        onPressed: enabled ? () => onPressed(edge) : null,
       ),
     );
     return _Section(
       label: '노출 기간',
-      error: state.isEndDatePast && !state.isEndedPeriod
+      enabled: enabled,
+      error: enabled && state.isEndDatePast && !state.isEndedPeriod
           ? '오늘이나 그 뒤의 날짜를 골라 주세요'
           : null,
       child: Row(
@@ -423,13 +433,16 @@ class _DateField extends StatelessWidget {
   final DateTime? date;
   final DateTime today;
   final bool isActive;
-  final VoidCallback onPressed;
+
+  /// null이면 고를 수 없게 흐리게 보여 준다.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final date = this.date;
     return Semantics(
       button: true,
+      enabled: onPressed != null,
       label: date == null ? null : label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -444,7 +457,7 @@ class _DateField extends StatelessWidget {
           ),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
-            color: ReplyColors.white,
+            color: onPressed == null ? ReplyColors.gray100 : ReplyColors.white,
             borderRadius: ReplyRadius.r14,
             border: Border.all(
               color: isActive ? ReplyColors.main500 : ReplyColors.gray200,

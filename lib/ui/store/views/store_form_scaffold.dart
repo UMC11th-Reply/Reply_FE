@@ -7,6 +7,7 @@ import '../../core/reply_feedback.dart';
 import '../../core/reply_keyboard.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
+import '../../history/widgets/reply_history_widgets.dart';
 import '../view_models/store_draft_view_model.dart';
 
 Future<bool> confirmDiscardStoreChanges(BuildContext context) async {
@@ -35,6 +36,7 @@ class StoreFormScaffold<T> extends StatelessWidget {
     required this.onSave,
     required this.builder,
     this.hasPendingInput = false,
+    this.savedMessage,
   });
 
   final String title;
@@ -46,9 +48,14 @@ class StoreFormScaffold<T> extends StatelessWidget {
   /// 입력칸에 적었지만 아직 값에 넣지 않은 내용이 있으면 true.
   final bool hasPendingInput;
 
+  /// 저장하고 돌아간 화면에 띄울 토스트.
+  final String? savedMessage;
+
   Future<void> _save(BuildContext context) async {
     FocusScope.of(context).unfocus();
-    if (await onSave() && context.mounted) _leave(context);
+    if (!await onSave() || !context.mounted) return;
+    if (savedMessage case final message?) showReplyToast(context, message);
+    _leave(context);
   }
 
   void _leave(BuildContext context) {

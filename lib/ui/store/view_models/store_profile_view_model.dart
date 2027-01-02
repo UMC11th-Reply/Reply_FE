@@ -1,8 +1,10 @@
-import 'package:flutter/widgets.dart';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/store_repository.dart';
 import '../../../domain/models/store_info.dart';
+import '../../core/reply_text_limit.dart';
 import 'store_draft_view_model.dart';
 
 class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
@@ -13,7 +15,7 @@ class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
   @override
   Future<void> persist(StoreProfile value) async {
     await ref.read(storeRepositoryProvider).saveProfile(value);
-    if (ref.mounted) ref.invalidate(storeNameProvider);
+    if (ref.mounted) ref.invalidate(savedStoreProfileProvider);
   }
 
   @override
@@ -23,10 +25,14 @@ class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
   @override
   bool isValid(StoreProfile value) =>
       value.name.isNotEmpty &&
-      value.name.characters.length <= storeNameMaxLength &&
+      replyTextLength(value.name) <= storeNameMaxLength &&
       value.category != null;
 
   void changeName(String name) => edit((value) => value.copyWith(name: name));
+
+  /// null이면 사진을 지우고 업종 아이콘으로 돌아간다.
+  void changePhoto(Uint8List? photo) =>
+      edit((value) => value.copyWith(photo: () => photo));
 
   /// 새 업종에 없는 앱만 선택을 푼다.
   void selectCategory(StoreCategory category) => edit(
@@ -51,9 +57,9 @@ class OnboardingStoreViewModel extends StoreProfileViewModel {
   Future<StoreProfile> load() async => const StoreProfile();
 }
 
-/// 홈과 마이에 보여 줄 저장된 가게 이름. 고치는 중인 값은 섞이지 않는다.
-final storeNameProvider = FutureProvider<String>(
-  (ref) async => (await ref.watch(storeRepositoryProvider).fetchProfile()).name,
+/// 홈과 마이에 보여 줄 저장된 가게 정보. 고치는 중인 값은 섞이지 않는다.
+final savedStoreProfileProvider = FutureProvider<StoreProfile>(
+  (ref) => ref.watch(storeRepositoryProvider).fetchProfile(),
   retry: (_, _) => null,
 );
 
