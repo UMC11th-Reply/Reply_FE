@@ -65,8 +65,9 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
       builder: (context, state) => MonthlyReportScreen(
         // 잘못된 연월로 들어오면 최신 리포트를 연다.
         initialMonth: YearMonth.tryParse(state.pathParameters['yearMonth']!),
-        showImprovement: true,
         onBack: () => _popOrGo(context, '/'),
+        onOpenHistory: () => context.push('/replies'),
+        onKeyboardGuide: () => context.push('/keyboard-guide'),
         onAddNotice: (text) => context.push('/notices/new', extra: text),
       ),
     ),
@@ -117,6 +118,8 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
                 onReport: open,
                 onNoticeEdit: () => context.push('/notices'),
                 onNoticeAdd: () => context.push('/notices/new'),
+                onInquiry: (id) =>
+                    context.push('${CustomerSupportScreen.path}/inquiries/$id'),
                 onTicket: () => openAdReward(context),
                 onUsage: () => context.push('/usage'),
                 onKeyboardSetup: () => context.push('/keyboard-guide'),
@@ -210,8 +213,11 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
     ),
     GoRoute(
       path: '/my/reports',
-      builder: (context, state) =>
-          MonthlyReportScreen(onBack: () => _popOrGo(context, '/my')),
+      builder: (context, state) => MonthlyReportScreen(
+        onBack: () => _popOrGo(context, '/my'),
+        onOpenHistory: () => context.push('/replies'),
+        onKeyboardGuide: () => context.push('/keyboard-guide'),
+      ),
     ),
     GoRoute(
       path: '/my/settings',

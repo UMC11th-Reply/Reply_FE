@@ -33,11 +33,9 @@ class _ArrivalState extends ConsumerState<ReportArrivalListener> {
     super.initState();
     // 앱을 종료하지 않고 달이 바뀐 뒤 돌아온 경우에도 확인한다.
     _lifecycle = AppLifecycleListener(
-      // 복귀 알림이 모두 전달되어 이번 달이 갱신된 뒤에 확인한다.
+      // 복귀 알림이 모두 전달되어 리포트 목록을 새로 받기 시작한 뒤에 확인한다.
       onResume: () => scheduleMicrotask(() {
-        if (!mounted) return;
-        ref.read(reportArrivalProvider).retryFailed();
-        _check();
+        if (mounted) _check();
       }),
     );
     _checkAfterFrame();

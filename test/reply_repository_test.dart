@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:reply/data/repositories/mock_reply_repository.dart';
 import 'package:reply/data/repositories/reply_repository.dart';
 import 'package:reply/domain/models/reply_record.dart';
 import 'package:reply/ui/history/reply_history_view_model.dart';
+
+import 'mock_reply_repository.dart';
 
 class _SlowRepository extends MockReplyRepository {
   final gate = Completer<void>();

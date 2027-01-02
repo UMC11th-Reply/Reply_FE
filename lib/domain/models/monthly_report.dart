@@ -1,3 +1,5 @@
+import 'reply_record.dart';
+
 /// 리포트의 월 경계는 기기 시간대와 관계없이 한국 시간을 따른다.
 DateTime toKoreaTime(DateTime instant) =>
     instant.toUtc().add(const Duration(hours: 9));
@@ -47,6 +49,7 @@ class YearMonth implements Comparable<YearMonth> {
       '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
 }
 
+/// 이름은 서버 코드와 같다. 순서와 표시 이름은 시안(13:13252)을 따른다.
 enum ReportSituation {
   praise('칭찬'),
   complaint('부분 불만'),
@@ -59,9 +62,16 @@ enum ReportSituation {
 }
 
 class PublishedReport {
-  const PublishedReport({required this.month, required this.publishedAt});
+  const PublishedReport({
+    required this.month,
+    required this.publishedAt,
+    required this.isNew,
+  });
   final YearMonth month;
   final DateTime publishedAt;
+
+  /// 아직 읽지 않았다.
+  final bool isNew;
 }
 
 class ReportCounts {
@@ -77,11 +87,11 @@ class ReportCounts {
 
 class ReportIssue {
   const ReportIssue({
-    required this.label,
+    required this.cause,
     required this.count,
     this.previousCount,
   });
-  final String label;
+  final ReviewCause cause;
   final int count;
 
   /// 지난달 자료가 없으면 null, 자료는 있지만 언급이 없으면 0이다.

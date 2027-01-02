@@ -20,8 +20,10 @@ class NotificationItem extends StatelessWidget {
     final unread = item.unread;
     final icon = switch (item.type) {
       NotificationType.monthlyReport => 'report',
+      // 문의 답변은 전용 아이콘이 없어 공지와 같은 것을 쓴다.
       NotificationType.noticeExpired ||
-      NotificationType.serviceNotice => 'megaphone',
+      NotificationType.serviceNotice ||
+      NotificationType.feedbackAnswer => 'megaphone',
       NotificationType.adReward ||
       NotificationType.monthlyRefill ||
       NotificationType.creditLow ||
@@ -67,12 +69,13 @@ class NotificationItem extends StatelessWidget {
                                 color: ReplyColors.gray600,
                               ),
                       ),
-                      Text(
-                        item.description,
-                        style: ReplyTextStyles.bodyS.copyWith(
-                          color: ReplyColors.gray600,
+                      if (item.description case final description?)
+                        Text(
+                          description,
+                          style: ReplyTextStyles.bodyS.copyWith(
+                            color: ReplyColors.gray600,
+                          ),
                         ),
-                      ),
                       Text(
                         time,
                         style: ReplyTextStyles.caption.copyWith(

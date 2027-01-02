@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
-import 'package:reply/data/repositories/mock_reply_repository.dart';
+import 'package:reply/data/clock.dart';
 import 'package:reply/data/repositories/notification_repository.dart';
-import 'package:reply/data/repositories/sample_replies_provider.dart';
 import 'package:reply/data/services/report_arrival_store.dart';
 import 'package:reply/domain/models/app_notification.dart';
 import 'package:reply/domain/models/monthly_report.dart';
@@ -25,6 +25,8 @@ import 'package:reply/ui/home/widgets/notification_sheet.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/report/views/monthly_report_screen.dart';
 
+import '../mock_reply_repository.dart';
+import '../report_support.dart';
 import 'core/widget_support.dart';
 
 final now = DateTime.utc(2026, 12, 25, 3);
@@ -36,47 +38,136 @@ final list = find.descendant(
 final badge = find.bySemanticsLabel('읽지 않은 알림 있음');
 final all = find.widgetWithText(ReplyButton, '모두 읽음');
 
-AppNotification sample(int i, {DateTime? at, bool long = false}) =>
-    AppNotification(
-      id: 'sample-$i',
-      title: '알림 $i',
-      type: NotificationType.adReward,
-      description: long ? '한글로 작성한 긴 합성 알림 예시입니다. ' * 5 : '알림 내용',
-      occurredAt: at ?? now.subtract(Duration(minutes: i)),
-    );
+final swipedDelete = find.widgetWithText(TextButton, '삭제');
 
-class _Repo extends MockNotificationRepository {
-  _Repo(super.items);
+AppNotification sample(
+  int i, {
+  DateTime? at,
+  bool long = false,
+  bool unread = true,
+}) => AppNotification(
+  id: 'sample-$i',
+  title: '알림 $i',
+  type: NotificationType.adReward,
+  description: long ? '한글로 작성한 긴 합성 알림 예시입니다. ' * 5 : '알림 내용',
+  occurredAt: at ?? now.subtract(Duration(minutes: i)),
+  unread: unread,
+);
+
+/// 종류마다 하나씩, 시안(13:12687)과 PM이 정한 문구를 최신순으로 담는다.
+final everyType = [
+  for (final (type, title, description, age, unread) in const [
+    (
+      NotificationType.monthlyReport,
+      '11월 리포트가 도착했어요',
+      '한 달 동안 받은 칭찬과 아쉬운 점을 확인해 보세요',
+      Duration.zero,
+      true,
+    ),
+    (
+      NotificationType.adReward,
+      'AI 답글 5회를 받았어요',
+      '광고 보상이 들어왔어요. 지금 남은 답글은 21회예요',
+      Duration(hours: 2),
+      true,
+    ),
+    (
+      NotificationType.noticeExpired,
+      '공지 기간이 끝났어요',
+      '‘12월 첫 주 포장 할인’ 공지를 답글에서 뺐어요',
+      Duration(days: 1),
+      false,
+    ),
+    (
+      NotificationType.feedbackAnswer,
+      '문의하신 내용에 답변이 도착했어요',
+      '눌러서 답변을 확인해 보세요',
+      Duration(days: 2),
+      true,
+    ),
+    (
+      NotificationType.serviceNotice,
+      '서비스 점검 안내',
+      null,
+      Duration(days: 3),
+      true,
+    ),
+    (
+      NotificationType.creditExhausted,
+      'AI 답글을 모두 사용했어요',
+      '남은 AI 답글은 0회예요',
+      Duration(days: 4),
+      true,
+    ),
+    (
+      NotificationType.creditLow,
+      'AI 답글이 3회 남았어요',
+      '홈에서 남은 AI 답글 횟수를 확인해 보세요',
+      Duration(days: 5),
+      true,
+    ),
+    (
+      NotificationType.monthlyRefill,
+      '12월 AI 답글 30회가 채워졌어요',
+      '매월 1일 0시에 다시 채워져요',
+      Duration(days: 24),
+      false,
+    ),
+  ])
+    AppNotification(
+      id: type.name,
+      type: type,
+      title: title,
+      description: description,
+      occurredAt: now.subtract(age),
+      unread: unread,
+      reportMonth: type == NotificationType.monthlyReport ? november : null,
+      feedbackId: type == NotificationType.feedbackAnswer ? '41' : null,
+    ),
+];
+
+/// 서버 대신 알림을 담아 두고 응답 시점과 실패를 조절한다.
+class _Repo implements NotificationRepository {
+  _Repo(this.items);
+
+  List<AppNotification> items;
   Completer<void>? loading;
-  bool failFetch = false;
-  bool failRead = false;
-  int requests = 0;
   Completer<void>? gate;
+  bool failFetch = false;
+  bool failSave = false;
+  int requests = 0;
 
   @override
   Future<List<AppNotification>> fetch() async {
+    final result = items;
     await loading?.future;
     if (failFetch) throw StateError('조회 실패');
-    return super.fetch();
+    return result;
   }
 
-  Future<void> save() async {
+  Future<void> _save(
+    AppNotification? Function(AppNotification item) change,
+  ) async {
     requests++;
     await gate?.future;
-    if (failRead) throw StateError('읽기 실패');
+    if (failSave) throw StateError('저장 실패');
+    items = [for (final item in items) ?change(item)];
   }
 
   @override
-  Future<DateTime> markRead(String id) async {
-    await save();
-    return super.markRead(id);
+  Future<void> markRead(String id) =>
+      _save((item) => item.id == id ? item.asRead() : item);
+
+  /// 서버와 같이 누른 순간까지 온 알림만 읽음으로 바꾼다.
+  @override
+  Future<void> markAllRead() {
+    final ids = {for (final item in items) item.id};
+    return _save((item) => ids.contains(item.id) ? item.asRead() : item);
   }
 
   @override
-  Future<DateTime> markAllRead(Set<String> ids) async {
-    await save();
-    return super.markAllRead(ids);
-  }
+  Future<void> delete(String id) =>
+      _save((item) => item.id == id ? null : item);
 }
 
 class _ArrivalStore implements ReportArrivalStore {
@@ -98,9 +189,10 @@ Future<void> launch(
   NotificationRepository repo, {
   Size size = const Size(390, 844),
   double scale = 1,
-  ValueChanged<DateTime>? report,
+  ValueChanged<YearMonth>? report,
   VoidCallback? usage,
   VoidCallback? notice,
+  ValueChanged<String>? inquiry,
   bool realApp = false,
   ReportArrivalStore? arrival,
 }) async {
@@ -115,6 +207,9 @@ Future<void> launch(
     ProviderScope(
       overrides: [
         clockProvider.overrideWithValue(() => now),
+        reportRepositoryProvider.overrideWithValue(
+          FakeReportRepository(now: () => now),
+        ),
         if (arrival != null)
           reportArrivalStoreProvider.overrideWithValue(arrival),
         notificationRepositoryProvider.overrideWithValue(repo),
@@ -136,6 +231,7 @@ Future<void> launch(
                           onOpenReport: report,
                           onShowUsage: usage,
                           onNoticeEdit: notice,
+                          onOpenInquiry: inquiry,
                         ),
                         notificationBadge: const NotificationBadge(),
                       ),
@@ -155,6 +251,12 @@ Future<void> tap(WidgetTester t, Finder finder) async {
 }
 
 Future<void> open(WidgetTester t) => tap(t, find.byTooltip('알림'));
+
+Future<void> swipe(WidgetTester t, Finder target, double x) async {
+  await t.timedDrag(target, Offset(x, 0), const Duration(milliseconds: 450));
+  await t.pumpAndSettle();
+}
+
 Future<void> drag(WidgetTester t, Finder target, double y) async {
   await t.timedDrag(target, Offset(0, y), const Duration(milliseconds: 450));
   await t.pumpAndSettle();
@@ -164,179 +266,201 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFont);
 
-  test('KST 12월 25일에는 19일 00시부터 현재까지가 최근 7일이다', () {
+  test('한국 시간 0시를 기준으로 오늘과 이전 알림을 나누고 받은 때를 적는다', () {
     final window = NotificationWindow(now);
     final midnight = DateTime.utc(2026, 12, 24, 15);
-    final first = DateTime.utc(2026, 12, 18, 15);
-    const tick = Duration(microseconds: 1);
-    for (final (at, group, eligible) in [
-      (now.add(tick), null, false),
-      (now, NotificationGroup.today, true),
-      (midnight, NotificationGroup.today, true),
-      (midnight.subtract(tick), NotificationGroup.previousWeek, true),
-      (first, NotificationGroup.previousWeek, true),
-      (first.subtract(tick), NotificationGroup.older, false),
-      (now.subtract(const Duration(days: 7)), NotificationGroup.older, false),
-      (now.subtract(const Duration(days: 8)), NotificationGroup.older, false),
+    for (final (at, isToday, label) in [
+      // 기기 시계가 늦으면 아직 오지 않은 시각으로 보인다.
+      (now.add(const Duration(minutes: 5)), true, '방금 전'),
+      (now, true, '방금 전'),
+      (now.subtract(const Duration(minutes: 59)), true, '59분 전'),
+      (midnight, true, '12시간 전'),
+      (midnight.subtract(const Duration(seconds: 1)), false, '12월 24일'),
+      (DateTime.utc(2026, 11, 24, 15), false, '11월 25일'),
     ]) {
       final item = sample(0, at: at);
-      expect(window.groupOf(item), group, reason: at.toString());
-      expect(window.isRecentUnread(item), eligible, reason: at.toString());
-      expect(window.isRecentUnread(item.markRead(now)), isFalse);
+      expect(window.isToday(item), isToday, reason: '$at');
+      expect(window.timeLabel(item), label, reason: '$at');
     }
   });
 
-  test('KST 자정에 6일 전 알림은 오래된 알림으로 넘어가고 미읽음은 유지된다', () {
-    final item = sample(6, at: DateTime.utc(2026, 12, 18, 15));
-    final midnight = DateTime.utc(2026, 12, 25, 15);
-    final before = NotificationWindow(
-      midnight.subtract(const Duration(microseconds: 1)),
-    );
-    final after = NotificationWindow(midnight);
-    expect(before.groupOf(item), NotificationGroup.previousWeek);
-    expect(before.isRecentUnread(item), isTrue);
-    expect(after.groupOf(item), NotificationGroup.older);
-    expect(after.isRecentUnread(item), isFalse);
-    expect(item.unread, isTrue);
-  });
-
-  test('한 달 전 KST 자정은 포함하고 직전 시각은 제외한다. 월말·윤년·연도 변경도 적용한다', () {
-    for (final (today, firstDay) in [
-      (DateTime.utc(2026, 12, 25), DateTime.utc(2026, 11, 25)),
-      (DateTime.utc(2026, 3, 31), DateTime.utc(2026, 2, 28)),
-      (DateTime.utc(2024, 3, 31), DateTime.utc(2024, 2, 29)),
-      (DateTime.utc(2024, 2, 29), DateTime.utc(2024, 1, 29)),
-      (DateTime.utc(2026, 5, 31), DateTime.utc(2026, 4, 30)),
-      (DateTime.utc(2027, 1, 1), DateTime.utc(2026, 12, 1)),
-    ]) {
-      final window = NotificationWindow(today);
-      final start = firstDay.subtract(const Duration(hours: 9));
-      final included = sample(1, at: start);
-      final expired = sample(
-        2,
-        at: start.subtract(const Duration(microseconds: 1)),
-      );
-      expect(
-        window.groupOf(included),
-        NotificationGroup.older,
-        reason: today.toString(),
-      );
-      expect(window.isRecentUnread(included), isFalse);
-      expect(window.groupOf(expired), isNull, reason: today.toString());
-      expect(window.isRecentUnread(expired), isFalse);
-    }
-  });
-
-  testWidgets('오래된 알림만 있어도 한 그룹에서 최신순으로 표시하고 개별 읽음 후 이동한다', (t) async {
+  testWidgets('이전 알림만 있으면 오늘을 숨기고, 배지와 모두 읽음은 한 달 전체를 따른다', (t) async {
     final repo = _Repo([
-      sample(30, at: DateTime.utc(2026, 11, 24, 15)),
       sample(8, at: now.subtract(const Duration(days: 8))),
-    ]);
-    var visits = 0;
-    await launch(t, repo, usage: () => visits++);
-    expect(badge, findsNothing);
-    await open(t);
-    expect(t.widget<ReplyButton>(all).onPressed, isNull);
-    expect(find.text('오늘'), findsNothing);
-    expect(find.text('이전 7일'), findsNothing);
-    expect(find.text('오래된 알림'), findsOneWidget);
-    expect(find.text('아직 받은 알림이 없어요'), findsNothing);
-    expect(
-      t.getTopLeft(find.text('알림 8')).dy,
-      lessThan(t.getTopLeft(find.text('알림 30')).dy),
-    );
-    await tap(t, find.text('알림 8'));
-    expect(visits, 1);
-    final stored = await repo.fetch();
-    expect(stored.last.unread, isFalse);
-    expect(stored.first.unread, isTrue);
-    expect(badge, findsNothing);
-  });
-
-  testWidgets('오래된 알림에만 미읽음이 있으면 배지가 없고 모두 읽음이 비활성화된다', (t) async {
-    final old = sample(7, at: now.subtract(const Duration(days: 7)));
-    final repo = _Repo([sample(0).markRead(now), old]);
-    await launch(t, repo);
-    expect(badge, findsNothing);
-    await open(t);
-    expect(find.text('오늘'), findsOneWidget);
-    expect(find.text('이전 7일'), findsNothing);
-    expect(find.text('오래된 알림'), findsOneWidget);
-    expect(find.text('알림 7'), findsOneWidget);
-    expect(t.widget<ReplyButton>(all).onPressed, isNull);
-    await tap(t, all);
-    expect(repo.requests, 0);
-    expect((await repo.fetch()).last.unread, isTrue);
-  });
-
-  testWidgets('모두 읽음은 오늘과 6일 전 자정까지 적용하고 그 직전 알림은 개별 읽음만 가능하다', (t) async {
-    final first = DateTime.utc(2026, 12, 18, 15);
-    final old = sample(7, at: first.subtract(const Duration(microseconds: 1)));
-    final month = sample(30, at: DateTime.utc(2026, 11, 24, 15));
-    final expired = sample(31, at: DateTime.utc(2026, 11, 24, 14, 59, 59));
-    final repo = _Repo([
-      sample(0),
-      sample(6, at: first),
-      old,
-      month,
-      expired,
-      sample(1).markRead(now),
+      sample(30, at: DateTime.utc(2026, 11, 24, 15)),
     ]);
     var visits = 0;
     await launch(t, repo, usage: () => visits++);
     expect(badge, findsOneWidget);
     await open(t);
-    await drag(t, find.text('알림'), -230);
-    expect(find.text('이전 7일'), findsOneWidget);
-    expect(find.text('오래된 알림'), findsOneWidget);
-    expect(
-      t.getTopLeft(find.text('알림 6')).dy,
-      lessThan(t.getTopLeft(find.text('오래된 알림')).dy),
-    );
-    expect(
-      t.getTopLeft(find.text('알림 7')).dy,
-      greaterThan(t.getTopLeft(find.text('오래된 알림')).dy),
-    );
-    expect(find.text('알림 31'), findsNothing);
-    expect(t.widget<ReplyButton>(all).onPressed, isNotNull);
+    expect(find.text('오늘'), findsNothing);
+    expect(find.text('이전 알림'), findsOneWidget);
+    await tap(t, find.text('알림 8'));
+    expect(visits, 1);
+    expect(repo.items.map((item) => item.unread), [false, true]);
+    expect(badge, findsOneWidget);
+    await open(t);
     await tap(t, all);
+    expect(repo.items.any((item) => item.unread), isFalse);
     expect(t.widget<ReplyButton>(all).onPressed, isNull);
-    final stored = await repo.fetch();
-    expect(stored, hasLength(6));
-    expect(stored.where((item) => item.unread), [old, month, expired]);
-    expect(stored.last.readAt, now);
-    await drag(t, find.text('알림'), 240);
     await t.tapAt(const Offset(10, 120));
     await t.pumpAndSettle();
     expect(badge, findsNothing);
-    await open(t);
-    expect(t.widget<ReplyButton>(all).onPressed, isNull);
-    await drag(t, find.text('알림'), -230);
-    await tap(t, find.text('알림 7'));
-    expect(visits, 1);
-    expect((await repo.fetch()).where((item) => item.unread), [month, expired]);
   });
 
-  testWidgets('표시 기간이 지난 알림만 있으면 빈 화면이고 저장된 알림은 유지한다', (t) async {
-    final expired = sample(1, at: DateTime.utc(2026, 11, 24, 14, 59, 59));
-    final repo = _Repo([expired]);
+  group('밀어서 삭제', () {
+    testWidgets('밀면 시안(1665:18111)처럼 삭제가 나오고 한 번에 한 줄만 열린다', (t) async {
+      var visits = 0;
+      final repo = _Repo([sample(0), sample(1)]);
+      await launch(t, repo, usage: () => visits++);
+      await open(t);
+      final row = find.byKey(const ValueKey('sample-1'));
+      await swipe(t, find.text('알림 1'), -60);
+      final button = t.getRect(swipedDelete);
+      expect(
+        button,
+        t.getRect(row).topRight - const Offset(72, 0) &
+            Size(72, t.getSize(row).height),
+      );
+      expect(t.getTopLeft(find.text('알림 1')).dx, closeTo(0, .1));
+
+      await swipe(t, find.text('알림 0'), -60);
+      expect(swipedDelete, findsOneWidget);
+      expect(t.getTopLeft(find.text('알림 1')).dx, closeTo(72, .1));
+      // 열린 줄은 눌러도 이동하지 않고 닫힌다.
+      await tap(t, find.text('알림 0'));
+      expect(swipedDelete, findsNothing);
+      await swipe(t, find.text('알림 0'), -60);
+      await swipe(t, find.text('알림 0'), 60);
+      expect(swipedDelete, findsNothing);
+      // 절반을 넘기지 않으면 돌아온다.
+      await swipe(t, find.text('알림 0'), -25);
+      expect(swipedDelete, findsNothing);
+      expect(visits, 0);
+      expect(repo.requests, 0);
+    });
+
+    testWidgets('지우면 목록, 배지, 빈 화면이 바로 바뀐다', (t) async {
+      final repo = _Repo([sample(0), sample(1, unread: false)]);
+      await launch(t, repo);
+      await open(t);
+      await swipe(t, find.text('알림 0'), -60);
+      await tap(t, swipedDelete);
+      expect(find.text('알림 0'), findsNothing);
+      expect(badge, findsNothing);
+      expect(t.widget<ReplyButton>(all).onPressed, isNull);
+      await swipe(t, find.text('알림 1'), -60);
+      await tap(t, swipedDelete);
+      expect(repo.items, isEmpty);
+      expect(find.text('아직 받은 알림이 없어요'), findsOneWidget);
+    });
+
+    testWidgets('실패하면 알림을 그대로 두고 다시 지울 수 있다', (t) async {
+      final repo = _Repo([sample(0)])
+        ..failSave = true
+        ..gate = Completer<void>();
+      await launch(t, repo, size: const Size(320, 568), scale: 2);
+      await open(t);
+      await swipe(t, find.text('알림 0'), -60);
+      await t.tap(swipedDelete);
+      await t.tap(swipedDelete);
+      await t.pump();
+      expect(repo.requests, 1);
+      repo.gate!.complete();
+      await t.pumpAndSettle();
+      expect(find.textContaining('삭제하지 못했어요'), findsOneWidget);
+      expect(find.text('알림 0'), findsOneWidget);
+      expect(badge, findsOneWidget);
+      repo.failSave = false;
+      await tap(t, swipedDelete);
+      expect(find.textContaining('삭제하지 못했어요'), findsNothing);
+      expect(find.text('아직 받은 알림이 없어요'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('음성 안내에서는 밀지 않고 지운다', (t) async {
+      final repo = _Repo([sample(0), sample(1)]);
+      await launch(t, repo);
+      await open(t);
+      const delete = CustomSemanticsAction(label: '삭제');
+      expect(
+        t.getSemantics(find.text('알림 1')),
+        isSemantics(
+          isButton: true,
+          hasTapAction: true,
+          customActions: const [delete],
+        ),
+      );
+      t.semantics.customAction(find.semantics.byLabel(RegExp('알림 1')), delete);
+      await t.pumpAndSettle();
+      expect(repo.items.single.id, 'sample-0');
+      expect(find.text('알림 1'), findsNothing);
+    });
+  });
+
+  testWidgets('앱으로 돌아오거나 알림을 열면 새로 온 알림까지 받는다', (t) async {
+    final repo = _Repo([]);
     await launch(t, repo);
     expect(badge, findsNothing);
+    repo.items = [sample(1)];
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(badge, findsOneWidget);
+    repo.items = [sample(0), ...repo.items];
     await open(t);
-    for (final label in ['오늘', '이전 7일', '오래된 알림']) {
-      expect(find.text(label), findsNothing);
-    }
-    expect(find.text('아직 받은 알림이 없어요'), findsOneWidget);
-    expect(t.widget<ReplyButton>(all).onPressed, isNull);
-    expect(await repo.fetch(), [expired]);
+    expect(find.text('알림 0'), findsOneWidget);
+    expect(find.text('알림 1'), findsOneWidget);
   });
+
+  testWidgets('새로 받지 못하면 받아 둔 알림을 보여 준다', (t) async {
+    final repo = _Repo([sample(0)]);
+    await launch(t, repo);
+    repo.failFetch = true;
+    await open(t);
+    expect(find.text('알림 0'), findsOneWidget);
+    expect(badge, findsOneWidget);
+  });
+
+  testWidgets('읽기 전에 받기 시작한 늦은 목록이 읽음을 되돌리지 않는다', (t) async {
+    final repo = _Repo([sample(0)]);
+    await launch(t, repo);
+    final slow = repo.loading = Completer<void>();
+    await open(t);
+    repo.loading = null;
+    await tap(t, all);
+    slow.complete();
+    await t.pumpAndSettle();
+    expect(t.widget<ReplyButton>(all).onPressed, isNull);
+    expect(badge, findsNothing);
+  });
+
+  for (final before in [true, false]) {
+    final rule = before ? '누르기 전에 온 알림까지 읽음으로 바꾼다' : '누른 뒤에 온 알림은 안 읽은 채로 둔다';
+    testWidgets('모두 읽음은 $rule', (t) async {
+      final repo = _Repo([sample(1)])..gate = Completer<void>();
+      await launch(t, repo);
+      await open(t);
+      void arrive() => repo.items = [sample(0), ...repo.items];
+      if (before) arrive();
+      await t.tap(all);
+      await t.pump();
+      if (!before) arrive();
+      // 저장이 끝나기 전에 앱으로 돌아와 새 알림을 먼저 받는다.
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(find.text('알림 0'), findsOneWidget);
+      repo.gate!.complete();
+      await t.pumpAndSettle();
+      expect(badge, before ? findsNothing : findsOneWidget);
+      expect(t.widget<ReplyButton>(all).onPressed, before ? isNull : isNotNull);
+    });
+  }
 
   for (final count in [0, 1, 4, 24]) {
     testWidgets('$count건 기본 높이, 핸들 스냅, 목록 축소, 아래로 닫기', (t) async {
-      await launch(
-        t,
-        MockNotificationRepository(List.generate(count, (i) => sample(i))),
-      );
+      await launch(t, _Repo(List.generate(count, sample)));
       await open(t);
       expect(t.getSize(sheet).height, closeTo(591, .1));
       expect(t.getTopLeft(sheet).dy, closeTo(253, .1));
@@ -391,10 +515,7 @@ void main() {
   }
 
   testWidgets('목록을 스크롤하고 헤더 드래그로 축소해도 위치와 읽음 상태를 보존한다', (t) async {
-    await launch(
-      t,
-      MockNotificationRepository(List.generate(24, (i) => sample(i))),
-    );
+    await launch(t, _Repo(List.generate(24, sample)));
     await open(t);
     await drag(t, find.text('알림'), -230);
     await tap(t, all);
@@ -418,7 +539,7 @@ void main() {
   });
 
   testWidgets('미완료 드래그는 가까운 높이로 복귀하고 핸들로 닫힌다', (t) async {
-    await launch(t, MockNotificationRepository([]));
+    await launch(t, _Repo([]));
     await open(t);
     final g = await t.startGesture(t.getTopLeft(sheet) + const Offset(195, 12));
     await g.moveBy(const Offset(0, -30));
@@ -462,11 +583,11 @@ void main() {
     repo.gate!.complete();
     await t.pumpAndSettle();
     expect(t.widget<ReplyButton>(all).onPressed, isNull);
-    expect((await repo.fetch()).single.unread, isFalse);
+    expect(repo.items.single.unread, isFalse);
   });
 
   testWidgets('목록 아래에서 실패한 읽음 안내가 보이고 같은 항목을 재시도한다', (t) async {
-    final repo = _Repo(List.generate(24, (i) => sample(i)))..failRead = true;
+    final repo = _Repo(List.generate(24, sample))..failSave = true;
     await launch(t, repo, size: const Size(320, 568), scale: 2);
     await open(t);
     await drag(t, find.text('알림'), -210);
@@ -479,16 +600,16 @@ void main() {
     await t.pumpAndSettle();
     await tap(t, last);
     expect(find.textContaining('읽음 처리에 실패').hitTestable(), findsOneWidget);
-    expect((await repo.fetch()).last.unread, isTrue);
-    repo.failRead = false;
+    expect(repo.items.last.unread, isTrue);
+    repo.failSave = false;
     await t.ensureVisible(last);
     await t.pumpAndSettle();
     await tap(t, last);
-    expect((await repo.fetch()).last.unread, isFalse);
+    expect(repo.items.last.unread, isFalse);
   });
 
   for (final compact in [false, true]) {
-    testWidgets('알림 7종의 제목·설명·아이콘과 모두 읽음 (작은 화면 및 2배 확대: $compact)', (t) async {
+    testWidgets('알림 8종의 제목·설명·아이콘과 모두 읽음 (작은 화면 및 2배 확대: $compact)', (t) async {
       const icons = {
         NotificationType.monthlyReport: 'report',
         NotificationType.adReward: 'refill',
@@ -497,12 +618,11 @@ void main() {
         NotificationType.creditLow: 'refill',
         NotificationType.creditExhausted: 'refill',
         NotificationType.serviceNotice: 'megaphone',
+        NotificationType.feedbackAnswer: 'megaphone',
       };
-      final repo = MockNotificationRepository.sample(now);
-      final items = [...await repo.fetch()]
-        ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+      final repo = _Repo(everyType);
       expect(
-        items.map((e) => e.type),
+        everyType.map((item) => item.type),
         unorderedEquals(NotificationType.values),
       );
       await launch(
@@ -518,7 +638,7 @@ void main() {
         of: list,
         matching: find.byType(Scrollable),
       );
-      for (final item in items) {
+      for (final item in everyType) {
         final row = find.byKey(ValueKey(item.id));
         await t.scrollUntilVisible(row, 160, scrollable: scrollable);
         await t.pumpAndSettle();
@@ -527,9 +647,15 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(of: row, matching: find.text(item.description)),
-          findsOneWidget,
+          find.descendant(of: row, matching: find.byType(Text)),
+          findsNWidgets(item.description == null ? 2 : 3),
         );
+        if (item.description case final text?) {
+          expect(
+            find.descendant(of: row, matching: find.text(text)),
+            findsOneWidget,
+          );
+        }
         final image = t.widget<Image>(
           find.descendant(of: row, matching: find.byType(Image)),
         );
@@ -540,7 +666,7 @@ void main() {
       }
       await tap(t, all);
       expect(t.widget<ReplyButton>(all).onPressed, isNull);
-      expect((await repo.fetch()).every((e) => !e.unread), isTrue);
+      expect(repo.items.every((e) => !e.unread), isTrue);
       await drag(t, find.text('알림'), 240);
       await t.tapAt(const Offset(10, 90));
       await t.pumpAndSettle();
@@ -556,9 +682,7 @@ void main() {
     NotificationType.serviceNotice,
   ]) {
     testWidgets('$type 개별 읽음 후 배지와 이동 대상이 일치하며 다시 눌러도 중복 전송하지 않는다', (t) async {
-      final item = (await MockNotificationRepository.sample(
-        now,
-      ).fetch()).singleWhere((e) => e.type == type);
+      final item = everyType.singleWhere((item) => item.type == type);
       final repo = _Repo([item]);
       final visits = <String>[];
       await launch(
@@ -573,7 +697,7 @@ void main() {
       for (var i = 0; i < 2; i++) {
         await tap(t, find.text(item.title));
         expect(repo.requests, 1);
-        expect((await repo.fetch()).single.unread, isFalse);
+        expect(repo.items.single.unread, isFalse);
         if (type == NotificationType.serviceNotice) {
           expect(sheet, findsOneWidget);
           expect(visits, isEmpty);
@@ -599,24 +723,19 @@ void main() {
   }
 
   testWidgets('혼합 읽음 상태, 리포트 연월 전달, 재진입 및 전체 읽음', (t) async {
-    final months = <DateTime>[];
-    final records = await MockNotificationRepository.sample(now).fetch();
-    final repo = MockNotificationRepository(
-      records
-          .where(
-            (item) =>
-                item.type == NotificationType.monthlyReport ||
-                item.type == NotificationType.adReward ||
-                !item.unread,
-          )
-          .toList(),
-    );
+    final months = <YearMonth>[];
+    final repo = _Repo([
+      for (final item in everyType)
+        if (item.type == NotificationType.monthlyReport ||
+            item.type == NotificationType.adReward ||
+            !item.unread)
+          item,
+    ]);
     await launch(t, repo, report: months.add);
     expect(t.getSize(find.byType(NotificationBadge)), const Size.square(8));
     await open(t);
     expect(find.text('오늘'), findsOneWidget);
-    expect(find.text('이전 7일'), findsOneWidget);
-    expect(find.text('오래된 알림'), findsOneWidget);
+    expect(find.text('이전 알림'), findsOneWidget);
     expect(find.text('2시간 전'), findsOneWidget);
     Finder unread() => find.descendant(
       of: find.byType(NotificationItem),
@@ -625,8 +744,8 @@ void main() {
       ),
     );
     expect(unread(), findsNWidgets(2));
-    await tap(t, find.byKey(const ValueKey('report')));
-    expect(months, [DateTime(2026, 11)]);
+    await tap(t, find.byKey(const ValueKey('monthlyReport')));
+    expect(months, [november]);
     expect(badge, findsOneWidget);
     await open(t);
     expect(unread(), findsOneWidget);
@@ -639,19 +758,25 @@ void main() {
     expect(badge, findsNothing);
     await open(t);
     expect(unread(), findsNothing);
-    expect((await repo.fetch()).every((e) => !e.unread), isTrue);
+    expect(repo.items.every((e) => !e.unread), isTrue);
   });
 
-  testWidgets('읽은 항목도 대상별로 이동하고 중복 읽음은 전송하지 않는다', (t) async {
-    final repo = _Repo(await MockNotificationRepository.sample(now).fetch());
+  testWidgets('종류마다 정한 화면으로 이동하고 읽은 알림은 다시 읽지 않는다', (t) async {
+    final repo = _Repo(everyType);
     final visits = <String>[];
     await launch(
       t,
       repo,
       usage: () => visits.add('usage'),
       notice: () => visits.add('notice'),
+      inquiry: (id) => visits.add('inquiry $id'),
     );
-    for (final id in ['reward', 'notice', 'refill']) {
+    for (final id in [
+      'adReward',
+      'noticeExpired',
+      'feedbackAnswer',
+      'monthlyRefill',
+    ]) {
       await open(t);
       await drag(t, find.text('알림'), -230);
       final row = find.byKey(ValueKey(id));
@@ -666,12 +791,12 @@ void main() {
       await t.pumpAndSettle();
       await tap(t, row);
     }
-    expect(visits, ['usage', 'notice', 'usage']);
-    expect(repo.requests, 1);
+    expect(visits, ['usage', 'notice', 'inquiry 41', 'usage']);
+    expect(repo.requests, 2);
   });
 
   testWidgets('조회 실패·재시도, 단건 및 일괄 실패 시 원상 유지, 대상 부재 안내', (t) async {
-    final repo = _Repo([sample(1), sample(0)])..failFetch = true;
+    final repo = _Repo([sample(0), sample(1)])..failFetch = true;
     await launch(t, repo);
     await open(t);
     expect(find.text('알림을 불러오지 못했어요.'), findsOneWidget);
@@ -681,17 +806,17 @@ void main() {
       t.getTopLeft(find.text('알림 0')).dy,
       lessThan(t.getTopLeft(find.text('알림 1')).dy),
     );
-    repo.failRead = true;
+    repo.failSave = true;
     for (final target in [all, find.text('알림 0')]) {
       await tap(t, target);
       expect(find.textContaining('읽음 처리에 실패'), findsOneWidget);
-      expect((await repo.fetch()).every((e) => e.unread), isTrue);
+      expect(repo.items.every((e) => e.unread), isTrue);
       expect(t.widget<ReplyButton>(all).onPressed, isNotNull);
     }
-    repo.failRead = false;
+    repo.failSave = false;
     await tap(t, find.text('알림 0'));
     expect(find.text('이동할 화면이 없어요.'), findsOneWidget);
-    expect((await repo.fetch()).where((e) => e.unread).length, 1);
+    expect(repo.items.where((e) => e.unread).length, 1);
   });
 
   testWidgets('연속 열기·단건 탭·전체 읽음은 진행 중 한 번만 요청하고 이동한다', (t) async {
@@ -729,7 +854,8 @@ void main() {
           title: '10월 리포트',
           description: '월별 요약',
           occurredAt: now,
-          reportMonth: DateTime(2026, 10),
+          unread: true,
+          reportMonth: october,
         ),
       ])..gate = Completer<void>();
       await launch(t, repo, realApp: true, arrival: store);
@@ -738,7 +864,7 @@ void main() {
         expect(find.byTooltip('알림').hitTestable(), findsNothing);
         await tap(t, find.text('다음에 볼게요'));
       }
-      expect((await repo.fetch()).single.unread, isTrue);
+      expect(repo.items.single.unread, isTrue);
       await open(t);
       if (delayed) store.ready.complete(false);
       await t.pumpAndSettle();
@@ -750,17 +876,15 @@ void main() {
       expect(repo.requests, 1);
       repo.gate!.complete();
       await t.pumpAndSettle();
-      expect((await repo.fetch()).single.unread, isFalse);
+      expect(repo.items.single.unread, isFalse);
       expect(
         store.shown,
-        delayed ? isEmpty : equals([const YearMonth(2026, 11)]),
+        // 팝업으로 알린 달과 알림으로 연 달이다.
+        [if (!delayed) november, october],
       );
       expect(sheet, findsNothing);
       final screen = find.byType(MonthlyReportScreen);
-      expect(
-        t.widget<MonthlyReportScreen>(screen).initialMonth,
-        const YearMonth(2026, 10),
-      );
+      expect(t.widget<MonthlyReportScreen>(screen).initialMonth, october);
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(screen, findsNothing);
@@ -783,6 +907,7 @@ void main() {
           title: '사용량 알림',
           description: '남은 답글 확인',
           occurredAt: now,
+          unread: true,
         ),
       ])..gate = Completer<void>();
       await launch(
@@ -826,7 +951,7 @@ void main() {
       expect(repo.requests, 1);
       repo.gate!.complete();
       await t.pumpAndSettle();
-      expect((await repo.fetch()).single.unread, isFalse);
+      expect(repo.items.single.unread, isFalse);
       expect(sheet, findsNothing);
       expect(scroll.pixels, closeTo(target, 1));
       expect(t.getTopLeft(card).dy, closeTo(top, 1));
@@ -863,9 +988,7 @@ void main() {
       ProviderScope(
         overrides: [
           clockProvider.overrideWithValue(() => now),
-          notificationRepositoryProvider.overrideWithValue(
-            MockNotificationRepository.sample(now),
-          ),
+          notificationRepositoryProvider.overrideWithValue(_Repo(everyType)),
           notificationWindowProvider.overrideWithValue(NotificationWindow(now)),
           replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
         ],
@@ -886,8 +1009,7 @@ void main() {
   });
 
   testWidgets('전체 알림 뒤로가기로 실제 홈에 복귀하고 배지·탭·스크롤 보존', (t) async {
-    final hidden = sample(1, at: DateTime.utc(2026, 11, 24, 14, 59, 59));
-    final repo = _Repo([sample(0), hidden]);
+    final repo = _Repo([sample(0)]);
     await launch(t, repo, realApp: true);
     final nav = find.byType(ReplyBottomNavigation);
     final home = find.byType(ListView).first;
@@ -912,7 +1034,7 @@ void main() {
     expect(scroll.pixels, offset);
     expect(t.getSize(find.byType(NotificationBadge)), Size.zero);
     expect(badge, findsNothing);
-    expect((await repo.fetch()).last.unread, isTrue);
+    expect(repo.items.single.unread, isFalse);
   });
 
   for (final size in [const Size(390, 844), const Size(320, 568)]) {
@@ -920,7 +1042,7 @@ void main() {
       testWidgets('$size 글자 $scale배 긴 목록 내부 스크롤과 상단에서 축소', (t) async {
         await launch(
           t,
-          MockNotificationRepository(
+          _Repo(
             List.generate(
               24,
               (i) => sample(

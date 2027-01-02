@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../domain/models/feedback.dart';
 import '../../core/reply_buttons.dart';
-import '../../core/reply_feedback.dart';
 import '../../core/reply_navigation.dart';
 import '../../core/reply_tokens.dart';
 
@@ -40,20 +39,6 @@ class FeedbackPage extends StatelessWidget {
       ),
     ),
   );
-}
-
-void showFeedbackToast(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..removeCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-        content: Center(heightFactor: 1, child: ReplyToast(message: message)),
-      ),
-    );
 }
 
 String feedbackDate(DateTime date, {bool time = false}) {

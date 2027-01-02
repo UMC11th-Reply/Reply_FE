@@ -5,7 +5,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
-import 'package:reply/data/repositories/mock_reply_repository.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_card.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
@@ -18,6 +17,7 @@ import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/my/my_screen.dart';
 
+import '../../mock_reply_repository.dart';
 import 'widget_support.dart';
 
 const longLabel = '글자 크기를 확대한 작은 화면에서 줄바꿈과 가독성을 점검하는 예시입니다.';

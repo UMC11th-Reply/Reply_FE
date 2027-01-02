@@ -1,7 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:flutter/widgets.dart';
-
 enum FeedbackType {
   inquiry('문의하기', '문의'),
   bug('버그 신고', '버그'),
@@ -61,34 +59,33 @@ class FeedbackDraft {
   final String body;
   final FeedbackReason? reason;
   final Reproduction? reproduction;
-  // 목 저장소에서는 선택한 사진의 축소 미리보기만 메모리에 유지한다.
+
+  /// 올릴 사진(PNG).
   final List<Uint8List> images;
 
+  /// 서버와 같이 유니코드 코드 포인트로 센다. 합쳐진 이모지는 여러 자다.
+  static int lengthOf(String text) => text.runes.length;
+
   bool get valid {
-    if (title.characters.length > titleLimit ||
-        body.characters.length > bodyLimit ||
+    if (lengthOf(title) > titleLimit ||
+        lengthOf(body) > bodyLimit ||
         images.length > imageLimit ||
         (type != FeedbackType.bug &&
             (images.isNotEmpty || reproduction != null)) ||
         (type != FeedbackType.awkward && reason != null)) {
       return false;
     }
-    final hasBody = body.trim().isNotEmpty;
+    final written = title.trim().isNotEmpty && body.trim().isNotEmpty;
     return switch (type) {
-      FeedbackType.inquiry => title.trim().isNotEmpty && hasBody,
-      FeedbackType.bug => reproduction != null && hasBody,
       FeedbackType.awkward => reason != null,
-      FeedbackType.suggestion || FeedbackType.praise => hasBody,
+      FeedbackType.bug => reproduction != null && written,
+      _ => written,
     };
   }
 
-  String get summary {
-    if (title.trim().isNotEmpty) return title.trim();
-    if (body.trim().isNotEmpty) {
-      return body.trim().split(RegExp(r'[\r\n]')).first;
-    }
-    return reason?.label ?? type.label;
-  }
+  /// 제목 없이 보낸 '답글이 어색해요'는 고른 사유로 보여 준다.
+  String get summary =>
+      title.trim().isNotEmpty ? title.trim() : reason?.label ?? type.label;
 }
 
 class FeedbackEntry {
@@ -99,6 +96,7 @@ class FeedbackEntry {
     this.status = FeedbackStatus.received,
     this.answer,
     this.environment,
+    this.imageUrls = const [],
   });
   final String id;
   final DateTime createdAt;
@@ -106,4 +104,7 @@ class FeedbackEntry {
   final FeedbackStatus status;
   final ({String text, DateTime date})? answer;
   final ({String version, String device})? environment;
+
+  /// 첨부한 사진을 볼 수 있는 주소. 받은 뒤 10분이 지나면 열리지 않는다.
+  final List<String> imageUrls;
 }
