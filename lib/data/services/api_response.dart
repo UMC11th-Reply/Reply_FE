@@ -29,7 +29,7 @@ T? fromCode<T extends Enum>(List<T> values, Object? code) {
   return values.where((value) => value.name.toLowerCase() == name).firstOrNull;
 }
 
-/// [fromCode]와 반대로 서버에 보낼 코드로 바꾼다.
+/// 이름이 같은 서버 코드. missingStore는 MISSING_STORE다.
 String toCode(Enum value) => value.name
     .replaceAllMapped(RegExp('[A-Z]'), (match) => '_${match[0]}')
     .toUpperCase();

@@ -30,7 +30,6 @@ class MyScreen extends ConsumerWidget {
     this.storeName,
     this.toneSummary,
     this.templateSummary = '4개 카테고리',
-    this.reportSummary = '최근 3개월',
     this.historySummary = '38건',
   });
 
@@ -39,7 +38,6 @@ class MyScreen extends ConsumerWidget {
   final String? storeName;
   final String? toneSummary;
   final String templateSummary;
-  final String reportSummary;
   final String historySummary;
 
   @override
@@ -163,7 +161,6 @@ class MyScreen extends ConsumerWidget {
                 children: [
                   ReplyMenuRow(
                     title: '월별 리포트',
-                    detail: reportSummary,
                     onTap: destinations[MyDestination.report],
                   ),
                   ReplyMenuRow(

@@ -178,7 +178,6 @@ class ReportSummaryCard extends StatelessWidget {
       _Stat('칭찬', counts.praise, previous?.praise),
       _Stat('확인 필요', counts.needsCheck, previous?.needsCheck),
     ];
-    final headline = counts.total == 0 ? '이 달에는 답글 단 리뷰가 없어요.' : report.summary;
     return ReportCard(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 34),
       child: Column(
@@ -190,10 +189,10 @@ class ReportSummaryCard extends StatelessWidget {
               color: ReplyColors.gray600,
             ),
           ),
-          if (headline != null) ...[
+          if (report.summary case final summary?) ...[
             const SizedBox(height: ReplySpacing.s8),
             Text(
-              headline,
+              summary,
               style: ReplyTextStyles.bodyMLBold.copyWith(
                 color: ReplyColors.black,
               ),
@@ -344,7 +343,7 @@ class ReportIssueRow extends StatelessWidget {
     final diff = before == null ? 0 : issue.count - before;
     return ReplyRankRow(
       rank: rank,
-      title: issue.label,
+      title: issue.cause.label,
       count: '${issue.count}건',
       change: switch (diff) {
         > 0 => ReplyRankChange.increased,
@@ -417,7 +416,7 @@ class ReportImprovementCard extends StatelessWidget {
               ),
               const SizedBox(height: ReplySpacing.s20),
               ReplyButton.primary(
-                label: '공지 추가하기',
+                label: '공지에 반영하기',
                 showArrow: true,
                 onPressed: onAddNotice,
               ),
@@ -446,7 +445,7 @@ class ReportQuote extends StatelessWidget {
   }
 }
 
-/// 오류와 빈 상태. 전용 시안이 없어 문구와 배치는 임시안이다.
+/// 불러오지 못했을 때. 전용 시안이 없어 문구와 배치는 임시안이다.
 class ReportMessage extends StatelessWidget {
   const ReportMessage({
     super.key,

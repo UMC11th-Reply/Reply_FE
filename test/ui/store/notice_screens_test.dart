@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/clock.dart';
-import 'package:reply/data/repositories/mock_reply_repository.dart';
 import 'package:reply/data/repositories/notice_repository.dart';
 import 'package:reply/domain/models/store_notice.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
@@ -16,6 +15,7 @@ import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/report/widgets/report_sections.dart';
 import 'package:reply/ui/store/view_models/notice_board_view_model.dart';
 import 'package:reply/ui/store/views/notice_edit_row.dart';
@@ -30,6 +30,8 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../mock_repositories.dart';
+import '../../mock_reply_repository.dart';
+import '../../report_support.dart';
 import '../core/widget_support.dart';
 
 final _today = DateTime(2026, 11, 22, 9, 41);
@@ -888,11 +890,15 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     addTearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+    DateTime now() => DateTime.utc(2027, 1, 22, 3);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           ...mockStoreData(),
-          clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 22, 3)),
+          clockProvider.overrideWithValue(now),
+          reportRepositoryProvider.overrideWithValue(
+            FakeReportRepository(now: now),
+          ),
         ],
         child: const ReplyApp(initialLocation: '/'),
       ),
@@ -905,7 +911,7 @@ void main() {
         .widget<ReportImprovementCard>(find.byType(ReportImprovementCard))
         .improvement
         .suggestedNotice;
-    await _tap(tester, find.text('공지 추가하기'));
+    await _tap(tester, find.text('공지에 반영하기'));
     expect(find.byType(NoticeFormScreen), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,

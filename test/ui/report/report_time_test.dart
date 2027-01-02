@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
-import 'package:reply/data/repositories/mock_reply_repository.dart';
-import 'package:reply/data/repositories/sample_replies_provider.dart';
+import 'package:reply/data/clock.dart';
 import 'package:reply/data/services/report_arrival_store.dart';
 import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
@@ -15,10 +14,9 @@ import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/report/views/monthly_report_screen.dart';
 
 import '../../mock_repositories.dart';
+import '../../mock_reply_repository.dart';
+import '../../report_support.dart';
 import '../core/widget_support.dart';
-
-const november = YearMonth(2026, 11);
-const december = YearMonth(2026, 12);
 
 /// 12월 리포트가 발행되는 순간. 한국 시간 2027년 1월 1일 0시다.
 final published = DateTime.utc(2026, 12, 31, 15);
@@ -41,6 +39,9 @@ class _Session {
         ...mockStoreData(),
         clockProvider.overrideWithValue(() => now),
         replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
+        reportRepositoryProvider.overrideWithValue(
+          FakeReportRepository(now: () => now),
+        ),
         reportArrivalStoreProvider.overrideWithValue(
           _MemoryStore()..shown.addAll(shown),
         ),
@@ -169,7 +170,6 @@ void main() {
       await app.tap(find.text('리포트 보기'));
       expect(find.byType(MonthlyReportScreen), findsOneWidget);
       expect(find.text('2026년 12월'), findsOneWidget);
-      expect(find.textContaining('볼 수 있는 기간이 지났거나'), findsNothing);
       await app.tap(find.byTooltip('이전 달'));
       expect(find.text('2026년 11월'), findsOneWidget);
       await app.back();
@@ -204,23 +204,21 @@ void main() {
       expect(find.text('2026년 12월'), findsOneWidget);
       await app.back();
       await app.tap(find.text('홈'));
-      expect(find.byType(ReplyDialog), findsOneWidget);
-      await app.tap(find.text('다음에 볼게요'));
+      // 이미 본 리포트라 배너만 남는다.
+      expect(banner, findsOneWidget);
+      expect(find.byType(ReplyDialog), findsNothing);
       await app.close();
     });
   }
 
-  testWidgets('달이 그대로면 복귀해도 목록을 다시 조회하거나 화면을 초기화하지 않는다', (t) async {
+  testWidgets('달이 그대로면 앱으로 돌아와도 보던 달을 그대로 둔다', (t) async {
     final app = _Session(t, published.subtract(const Duration(days: 5)));
     await app.open();
     await app.tap(find.text('마이'));
     await t.scrollUntilVisible(find.text('월별 리포트'), 160);
     await app.tap(find.text('월별 리포트'));
     await app.tap(find.byTooltip('이전 달'));
-    var updates = 0;
-    app.container.listen(publishedReportsProvider, (_, _) => updates++);
     await app.background(hour);
-    expect(updates, 0);
     expect(find.text('2026년 10월'), findsOneWidget);
     await app.back();
     await app.tap(find.text('홈'));

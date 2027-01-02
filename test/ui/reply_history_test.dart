@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/clock.dart';
-import 'package:reply/data/repositories/mock_reply_repository.dart';
 import 'package:reply/domain/models/monthly_report.dart';
 import 'package:reply/domain/models/reply_record.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
@@ -23,6 +22,7 @@ import 'package:reply/ui/home/widgets/recent_replies_section.dart';
 import 'package:reply/ui/my/my_screen.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
 
+import '../mock_reply_repository.dart';
 import 'core/widget_support.dart';
 
 import '../mock_repositories.dart';

@@ -1,10 +1,25 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../data/repositories/api_feedback_repository.dart';
 import '../../../data/repositories/feedback_repository.dart';
+import '../../../data/services/api_client.dart';
+import '../../../data/services/app_environment.dart';
 import '../../../domain/models/feedback.dart';
 
 final feedbackRepositoryProvider = Provider<FeedbackRepository>(
-  (ref) => MockFeedbackRepository(),
+  (ref) => ApiFeedbackRepository(
+    ref.watch(apiClientProvider),
+    // 사진은 느린 통신에서도 끝까지 올라가도록 오래 기다린다.
+    Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 60),
+      ),
+    ),
+    readAppEnvironment,
+  ),
 );
 
 final feedbackListProvider = FutureProvider.autoDispose(

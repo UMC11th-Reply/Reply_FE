@@ -55,20 +55,24 @@ class FeedbackDetailScreen extends ConsumerWidget {
                           '앱 버전 ${env.version} · ${env.device}',
                           style: ReplyTextStyles.bodyS,
                         ),
-                      if (draft.images.isNotEmpty)
+                      if (entry.imageUrls.isNotEmpty)
                         Wrap(
                           spacing: ReplySpacing.s8,
                           runSpacing: ReplySpacing.s8,
                           children: [
-                            for (final bytes in draft.images)
+                            for (final url in entry.imageUrls)
                               ClipRRect(
                                 borderRadius: ReplyRadius.r12,
-                                child: Image.memory(
-                                  bytes,
+                                child: Image.network(
+                                  url,
                                   width: 72,
                                   height: 72,
                                   fit: BoxFit.cover,
                                   semanticLabel: '첨부한 스크린샷',
+                                  errorBuilder: (_, _, _) => _BrokenPhoto(
+                                    // 사진 주소가 만료됐을 수 있어 문의를 다시 받는다.
+                                    retry: () => ref.invalidate(provider),
+                                  ),
                                 ),
                               ),
                           ],
@@ -116,4 +120,33 @@ class FeedbackDetailScreen extends ConsumerWidget {
           ),
     );
   }
+}
+
+/// 불러오지 못한 사진 자리. 누르면 다시 불러온다.
+class _BrokenPhoto extends StatelessWidget {
+  const _BrokenPhoto({required this.retry});
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    child: GestureDetector(
+      onTap: retry,
+      child: Container(
+        width: 72,
+        height: 72,
+        color: ReplyColors.gray200,
+        alignment: Alignment.center,
+        child: Text(
+          '다시\n시도',
+          semanticsLabel: '사진 다시 불러오기',
+          textAlign: TextAlign.center,
+          style: ReplyTextStyles.captionBold.copyWith(
+            color: ReplyColors.gray800,
+          ),
+        ),
+      ),
+    ),
+  );
 }

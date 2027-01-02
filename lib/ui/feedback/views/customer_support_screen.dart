@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../domain/models/feedback.dart';
 import '../../core/reply_menu.dart';
 import '../../core/reply_tokens.dart';
+import '../../history/widgets/reply_history_widgets.dart';
 import '../view_models/feedback_view_model.dart';
 import '../widgets/feedback_widgets.dart';
 
@@ -48,7 +49,7 @@ class CustomerSupportScreen extends ConsumerWidget {
               onTap: () async {
                 final sent = await context.push<bool>('$path/new/${type.name}');
                 if (sent == true && context.mounted) {
-                  showFeedbackToast(context, '의견을 보냈어요.');
+                  showReplyToast(context, '의견을 보냈어요');
                 }
               },
             ),

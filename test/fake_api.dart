@@ -9,6 +9,9 @@ class FakeApi implements HttpClientAdapter {
   var _status = 200;
   Object? _body;
 
+  /// 요청마다 다르게 답할 때 succeed나 fail을 부른다.
+  void Function(RequestOptions request)? onRequest;
+
   RequestOptions get request => requests.last;
 
   /// 이 서버에 연결된 통신.
@@ -32,6 +35,7 @@ class FakeApi implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    onRequest?.call(options);
     return ResponseBody.fromString(
       jsonEncode(_body),
       _status,

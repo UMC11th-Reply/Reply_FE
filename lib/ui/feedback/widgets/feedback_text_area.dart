@@ -81,7 +81,7 @@ class FeedbackTextArea extends StatelessWidget {
   }
 
   Widget _counter(TextEditingController controller, int limit) {
-    final count = controller.text.characters.length;
+    final count = FeedbackDraft.lengthOf(controller.text);
     return Text(
       '$count/$limit',
       style: ReplyTextStyles.caption.copyWith(
