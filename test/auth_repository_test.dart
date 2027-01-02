@@ -18,6 +18,7 @@ class _Server implements HttpClientAdapter {
   var signedOut = false;
   final calls = <String>[];
   Map<String, dynamic>? loginBody;
+  Map<String, dynamic>? termsBody;
 
   @override
   Future<ResponseBody> fetch(
@@ -43,6 +44,19 @@ class _Server implements HttpClientAdapter {
           ..._tokens,
           'isNewMember': true,
           'requiredTermsAgreed': false,
+        });
+      case '/api/v1/terms/active':
+        return _reply(authorized ? 200 : 401, const {
+          'items': [
+            {'id': 4, 'type': 'SERVICE', 'required': true},
+            {'id': 5, 'type': 'PRIVACY', 'required': true},
+            {'id': 6, 'type': 'MARKETING', 'required': false},
+          ],
+        });
+      case '/api/v1/members/me/terms-agreements':
+        termsBody = body;
+        return _reply(authorized ? 200 : 401, const {
+          'requiredTermsAgreed': true,
         });
       case '/api/v1/auth/token/reissue':
         if (signedOut || body!['refreshToken'] != 'r$number') {
@@ -137,6 +151,18 @@ void main() {
     expect(await auth.hasSession(), isFalse);
     await auth.start(login);
     expect(await open().hasSession(), isTrue);
+  });
+
+  test('시행 중인 약관마다 동의 여부를 보낸다', () async {
+    final login = await auth.signIn(SocialProvider.kakao);
+    await auth.agreeToTerms(login!, {'SERVICE', 'PRIVACY'});
+    expect(server.termsBody, {
+      'agreements': [
+        {'termsId': 4, 'agreed': true},
+        {'termsId': 5, 'agreed': true},
+        {'termsId': 6, 'agreed': false},
+      ],
+    });
   });
 
   test('로그인 창을 닫으면 서버에 보내지 않는다', () async {
