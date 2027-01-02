@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/repositories/mock_reply_repository.dart';
 import 'package:reply/data/repositories/notification_repository.dart';
 import 'package:reply/data/repositories/sample_replies_provider.dart';
 import 'package:reply/data/services/report_arrival_store.dart';
@@ -14,6 +15,7 @@ import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_navigation.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
+import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/home/home_view_model.dart';
 import 'package:reply/ui/home/view_models/notification_view_model.dart';
@@ -865,6 +867,7 @@ void main() {
             MockNotificationRepository.sample(now),
           ),
           notificationWindowProvider.overrideWithValue(NotificationWindow(now)),
+          replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
         ],
         child: MaterialApp(
           theme: buildReplyTheme(),

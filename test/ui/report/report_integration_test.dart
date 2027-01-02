@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/mock_reply_repository.dart';
+import 'package:reply/data/repositories/mock_report_repository.dart';
 import 'package:reply/data/repositories/sample_replies.dart';
 import 'package:reply/data/repositories/sample_replies_provider.dart';
 import 'package:reply/data/services/report_arrival_store.dart';
@@ -39,15 +41,34 @@ class _FailingReplies extends MockReplyRepository {
   @override
   Future<void> deleteReply(String id) async => throw StateError('삭제 실패');
   @override
-  Future<void> deleteAllReplies() async => throw StateError('삭제 실패');
+  Future<void> deleteAllReplies({ReplyPeriod? period}) async =>
+      throw StateError('삭제 실패');
 }
+
+/// 히스토리와 리포트가 같은 답글을 쓰게 한다.
+List<Override> sharing(MockReplyRepository replies, {DateTime? at}) {
+  final now = at ?? january;
+  final samples = SampleReplies(now);
+  return [
+    clockProvider.overrideWithValue(() => now),
+    replyRepositoryProvider.overrideWithValue(replies),
+    reportRepositoryProvider.overrideWithValue(
+      MockReportRepository(
+        replies: replies,
+        entries: samples.entries,
+        texts: samples.texts,
+        now: () => now,
+      ),
+    ),
+  ];
+}
+
+MockReplyRepository samplesAt(DateTime now) =>
+    MockReplyRepository(records: SampleReplies(now).records);
 
 ProviderContainer container({MockReplyRepository? replies}) {
   final result = ProviderContainer.test(
-    overrides: [
-      clockProvider.overrideWithValue(() => january),
-      if (replies != null) replyRepositoryProvider.overrideWithValue(replies),
-    ],
+    overrides: sharing(replies ?? samplesAt(january)),
   );
   // 리포트를 열어 둔 상태와 같이 구독해 삭제 후 갱신 여부를 확인한다.
   for (final month in [october, november, december]) {
@@ -62,7 +83,7 @@ Future<void> openApp(WidgetTester t, {DateTime? now}) async {
   await t.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
-      overrides: [clockProvider.overrideWithValue(() => now ?? january)],
+      overrides: sharing(samplesAt(now ?? january), at: now),
       child: const ReplyApp(initialLocation: '/'),
     ),
   );
@@ -130,7 +151,7 @@ void main() {
       ]);
       c.listen(replyQueryProvider, (_, _) {});
       final deletion = c.read(replyDeletionProvider.notifier);
-      expect(await deletion.deleteAll(draft: ''), isTrue);
+      expect(await deletion.deleteAll(), isTrue);
       c.invalidate(publishedReportsProvider);
       expect(await c.read(publishedReportsProvider.future), hasLength(3));
       for (final month in [december, november, october]) {
@@ -151,7 +172,7 @@ void main() {
         throwsStateError,
       );
       c.listen(replyQueryProvider, (_, _) {});
-      await expectLater(deletion.deleteAll(draft: ''), throwsStateError);
+      await expectLater(deletion.deleteAll(), throwsStateError);
       expect(
         await c.read(monthlyReportProvider(november).future),
         same(before),
@@ -160,12 +181,15 @@ void main() {
     });
 
     test('히스토리와 같은 기록을 쓰고 검색과 필터는 집계에 영향을 주지 않는다', () async {
-      final c = container();
+      final replies = samplesAt(january);
+      final c = container(replies: replies);
       final before = await c.read(monthlyReportProvider(november).future);
       final query = c.listen(replyQueryProvider, (_, _) {});
       c.listen(replyHistoryProvider, (_, _) {});
-      final all = await c.read(replyRepositoryProvider).fetchReplies();
-      expect((await c.read(replyHistoryProvider.future)).count, all.length);
+      final all = replies.records;
+      Future<int> total() async =>
+          (await c.read(replyHistoryProvider.future)).totalCount;
+      expect(await total(), all.length);
       expect(
         before.counts.total,
         all.where((r) => YearMonth.of(r.createdAt) == november).length,
@@ -175,10 +199,7 @@ void main() {
         ..search('라떼')
         ..toggle(ReplyFilter.praise);
       expect(query.read().isUnrestricted, isFalse);
-      expect(
-        (await c.read(replyHistoryProvider.future)).count,
-        lessThan(all.length),
-      );
+      expect(await total(), lessThan(all.length));
       c.invalidate(monthlyReportProvider);
       final after = await c.read(monthlyReportProvider(november).future);
       expect(after.counts.total, before.counts.total);

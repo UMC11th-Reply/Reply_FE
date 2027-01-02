@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/repositories/mock_reply_repository.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_card.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
@@ -13,6 +14,7 @@ import 'package:reply/ui/core/reply_inputs.dart';
 import 'package:reply/ui/core/reply_navigation.dart';
 import 'package:reply/ui/core/reply_rows.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
+import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/my/my_screen.dart';
 
@@ -51,7 +53,12 @@ void main() {
 
   testWidgets('홈·마이 이동에 맞춰 공통 하단 탭의 선택 상태가 바뀐다', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+      ProviderScope(
+        overrides: [
+          replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
+        ],
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await tester.pumpAndSettle();
 

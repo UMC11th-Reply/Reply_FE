@@ -34,6 +34,8 @@ class RecentRepliesSection extends ConsumerWidget {
               : null,
         ),
         recent.when(
+          // 앱으로 돌아와 다시 받는 동안에는 보던 답글을 그대로 둔다.
+          skipLoadingOnReload: true,
           skipLoadingOnRefresh: false,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => ReplyLoadError(

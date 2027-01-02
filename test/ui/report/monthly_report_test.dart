@@ -98,8 +98,7 @@ MockReportEntry sample(
   ReplyRecord(
     id: id,
     createdAt: createdAt,
-    situation: ReplyFilter.praise,
-    category: '맛',
+    situation: ReviewSituation.praise,
     review: text,
     reply: text,
     rating: 5,
