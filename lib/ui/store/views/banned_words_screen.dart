@@ -4,6 +4,7 @@ import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_icon.dart';
 import 'package:reply/ui/core/reply_inputs.dart';
 import 'package:reply/ui/core/reply_navigation.dart';
+import 'package:reply/ui/core/reply_text_limit.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
 
 import '../../history/widgets/reply_history_widgets.dart' show showReplyToast;
@@ -208,7 +209,7 @@ class _BannedWordsScreenState extends ConsumerState<BannedWordsScreen> {
                   builder: (context, value, _) => ReplyButton.primary(
                     label: '저장',
                     onPressed:
-                        value.text.characters.length >
+                        replyTextLength(value.text) >
                             BannedWordsViewModel.maxLength
                         ? null
                         : _save,

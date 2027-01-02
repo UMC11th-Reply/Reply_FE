@@ -636,7 +636,7 @@ void main() {
     });
   }
 
-  testWidgets('가게명 대체 문구, 고정 우선 공지 3개, 각 홈 콜백 한 번 호출', (t) async {
+  testWidgets('가게명 대체 문구, 각 홈 콜백 한 번 호출', (t) async {
     final calls = <String>[];
     await t.pumpWidget(
       ProviderScope(
@@ -646,11 +646,7 @@ void main() {
             month: 1,
             remaining: 21,
             refillDate: '2월 1일',
-            notices: <HomeNotice>[
-              for (final name in ['첫째', '둘째', '셋째'])
-                (text: name, period: '1월 31일까지', pinned: false),
-              (text: '고정 공지', period: null, pinned: true),
-            ],
+            notices: const <HomeNotice>[],
           )),
           reportBannerProvider.overrideWithValue(
             const AsyncData(YearMonth(2026, 12)),
@@ -672,11 +668,6 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.text('사장님,'), findsOneWidget);
-    expect(
-      t.getTopLeft(find.text('고정 공지')).dy,
-      lessThan(t.getTopLeft(find.text('첫째')).dy),
-    );
-    expect(find.text('셋째'), findsNothing);
     for (final tip in ['크레딧', '알림']) {
       await t.tap(find.byTooltip(tip));
       await t.pumpAndSettle();

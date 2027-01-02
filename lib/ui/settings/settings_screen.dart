@@ -1,10 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/services/keyboard_haptics_store.dart';
 import '../core/reply_menu.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 
-class SettingsScreen extends StatelessWidget {
+final _keyboardHapticsProvider =
+    AsyncNotifierProvider<_KeyboardHapticsNotifier, bool>(
+      _KeyboardHapticsNotifier.new,
+      retry: (_, _) => null,
+    );
+
+class _KeyboardHapticsNotifier extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() => KeyboardHapticsStore().read();
+
+  Future<void> set(bool enabled) async {
+    state = AsyncData(enabled);
+    await KeyboardHapticsStore().write(enabled);
+  }
+}
+
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({
     super.key,
     required this.onBack,
@@ -23,7 +41,7 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback? onTerms;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     body: SafeArea(
       child: Column(
         children: [
@@ -65,6 +83,13 @@ class SettingsScreen extends StatelessWidget {
                   divider: true,
                   children: [
                     ReplyMenuRow(title: '알림 설정', onTap: onNotifications),
+                    ReplySwitchRow(
+                      label: '키보드 진동',
+                      value: ref.watch(_keyboardHapticsProvider).value ?? true,
+                      onChanged: ref
+                          .read(_keyboardHapticsProvider.notifier)
+                          .set,
+                    ),
                   ],
                 ),
                 ReplyMenuSection(

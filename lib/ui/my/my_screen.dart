@@ -6,6 +6,7 @@ import '../core/reply_menu.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 import '../store/view_models/store_profile_view_model.dart';
+import '../store/views/store_profile_photo.dart';
 import '../tone/view_models/tone_view_model.dart';
 
 enum MyDestination {
@@ -41,8 +42,8 @@ class MyScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final storeName =
-        this.storeName ?? ref.watch(storeNameProvider).value ?? '';
+    final profile = ref.watch(savedStoreProfileProvider).value;
+    final storeName = this.storeName ?? profile?.name ?? '';
     return Column(
       children: [
         ReplyAppBar.title(title: '마이', onSettings: onSettings),
@@ -66,11 +67,10 @@ class MyScreen extends ConsumerWidget {
                     GestureDetector(
                       excludeFromSemantics: true,
                       onTap: destinations[MyDestination.storeProfile],
-                      child: Image.asset(
-                        'assets/ui/my_profile_avatar.png',
-                        width: 72,
-                        height: 72,
-                        excludeFromSemantics: true,
+                      child: StoreProfilePhoto(
+                        size: 72,
+                        category: profile?.category,
+                        photo: profile?.photo,
                       ),
                     ),
                     Text(

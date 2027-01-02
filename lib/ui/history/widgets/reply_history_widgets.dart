@@ -184,6 +184,8 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showReplyToast(
       backgroundColor: Colors.transparent,
       elevation: 0,
       duration: const Duration(seconds: 2),
+      // 화면 낭독기를 쓰면 누르는 토스트가 저절로 사라지지 않게 한다.
+      persist: onPressed != null && MediaQuery.accessibleNavigationOf(context),
       behavior: inset == null ? null : SnackBarBehavior.floating,
       margin: inset == null
           ? null

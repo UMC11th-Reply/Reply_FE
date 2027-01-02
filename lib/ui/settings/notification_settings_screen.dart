@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/reply_menu.dart';
 import '../core/reply_navigation.dart';
 import '../core/reply_tokens.dart';
 
@@ -35,8 +36,14 @@ class _PreferencesNotifier extends Notifier<_NotificationPreferences> {
     },
   );
 
+  /// 전체 알림을 켜면 아래 알림도 모두 켠다.
   void setEnabled(bool enabled) {
-    state = (enabled: enabled, categories: state.categories);
+    state = (
+      enabled: enabled,
+      categories: enabled
+          ? _NotificationCategory.values.toSet()
+          : state.categories,
+    );
   }
 
   void setCategory(_NotificationCategory category, bool enabled) {
@@ -69,7 +76,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: ReplySpacing.s8),
                 children: [
-                  _NotificationSwitch(
+                  ReplySwitchRow(
                     label: '전체 알림',
                     value: preferences.enabled,
                     onChanged: actions.setEnabled,
@@ -82,7 +89,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: ReplySpacing.s16),
                   for (final category in _NotificationCategory.values)
-                    _NotificationSwitch(
+                    ReplySwitchRow(
                       label: category.label,
                       description: category.description,
                       value:
@@ -100,50 +107,4 @@ class NotificationSettingsScreen extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _NotificationSwitch extends StatelessWidget {
-  const _NotificationSwitch({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    this.description,
-  });
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  final String? description;
-
-  @override
-  Widget build(BuildContext context) => SwitchListTile.adaptive(
-    minTileHeight: 0,
-    minVerticalPadding: description == null
-        ? ReplySpacing.s16
-        : ReplySpacing.s14,
-    // iOS 스위치의 안쪽 여백 4를 더해 오른쪽 끝을 20에 맞춘다.
-    contentPadding: const EdgeInsets.only(
-      left: ReplySpacing.s20,
-      right: ReplySpacing.s16,
-    ),
-    title: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: ReplySpacing.s2,
-      children: [
-        Text(
-          label,
-          style: ReplyTextStyles.bodyMMedium.copyWith(color: ReplyColors.black),
-        ),
-        if (description case final description?)
-          Text(
-            description,
-            style: ReplyTextStyles.caption.copyWith(color: ReplyColors.gray400),
-          ),
-      ],
-    ),
-    value: value,
-    onChanged: onChanged,
-    activeTrackColor: ReplyColors.main500,
-    inactiveTrackColor: ReplyColors.gray200,
-  );
 }

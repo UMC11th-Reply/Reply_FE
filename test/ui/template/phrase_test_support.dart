@@ -2,14 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/repositories/member_repository.dart';
 import 'package:reply/data/repositories/phrase_repository.dart';
+import 'package:reply/domain/models/phrase_account.dart';
 import 'package:reply/domain/models/phrase_category.dart';
 
-/// 저장 시점과 실패를 테스트에서 정하는 저장소.
-class FakePhraseRepository implements PhraseRepository {
-  FakePhraseRepository([this.categories = defaultPhraseCategories]);
+const testAccountId = 'user-1';
 
-  List<PhraseCategory> categories;
+/// 저장 시점과 실패를 테스트에서 정하는 저장소. 처음에는 [testAccountId]로 로그인해 있다.
+class FakePhraseRepository implements PhraseRepository {
+  FakePhraseRepository([
+    List<PhraseCategory> categories = defaultPhraseCategories,
+  ]) : _saved = {testAccountId: categories};
+
+  final Map<String, List<PhraseCategory>> _saved;
+  PhraseAccount account = const PhraseAccount.signedIn(testAccountId);
   bool failsToFetch = false;
   bool failsToSave = false;
   int saveCount = 0;
@@ -17,19 +24,31 @@ class FakePhraseRepository implements PhraseRepository {
   /// 값이 있으면 이 작업이 끝날 때까지 저장을 미룬다.
   Future<void>? saveGate;
 
+  List<PhraseCategory> get categories => _saved[testAccountId]!;
+
   @override
-  Future<List<PhraseCategory>> fetch() async {
+  Future<PhraseAccount> fetchAccount() async => account;
+
+  @override
+  Future<void> saveAccount(PhraseAccount account) async =>
+      this.account = account;
+
+  @override
+  Future<List<PhraseCategory>> fetch(String accountId) async {
     if (failsToFetch) throw StateError('fetch');
-    return categories;
+    return _saved[accountId] ?? defaultPhraseCategories;
   }
 
   @override
-  Future<void> save(List<PhraseCategory> categories) async {
+  Future<void> save(String accountId, List<PhraseCategory> categories) async {
     saveCount++;
     await saveGate;
     if (failsToSave) throw StateError('save');
-    this.categories = categories;
+    _saved[accountId] = categories;
   }
+
+  @override
+  Future<void> delete(String accountId) async => _saved.remove(accountId);
 }
 
 List<PhraseCategory> categoriesOf(int count) => [
@@ -85,4 +104,11 @@ Future<void> showKeyboard(WidgetTester tester, {double height = 336}) async {
 Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.pump(const Duration(milliseconds: 400));
+}
+
+class FakeMemberRepository implements MemberRepository {
+  const FakeMemberRepository();
+
+  @override
+  Future<String> fetchMyId() async => '1';
 }

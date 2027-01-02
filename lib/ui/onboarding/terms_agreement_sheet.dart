@@ -204,6 +204,8 @@ class _CheckRow extends StatelessWidget {
       enabled: true,
       child: InkWell(
         onTap: onTap,
+        // 체크 표시만 바뀌고 줄 배경은 칠하지 않는다.
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),
           child: Row(

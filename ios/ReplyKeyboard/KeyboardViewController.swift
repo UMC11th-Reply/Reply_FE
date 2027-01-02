@@ -156,6 +156,7 @@ final class KeyboardViewController: UIInputViewController {
         visible = true
         // 진동은 클릭음처럼 전체 접근을 허용해야 납니다.
         keys.allowsHaptics = hasFullAccess
+        ai.signedIn = LoginTokenStore.read().tokens != nil
         restoreDraft()
     }
 
@@ -366,7 +367,7 @@ final class KeyboardViewController: UIInputViewController {
         case .phrases:
             toolbar.rootView = AnyView(
                 PhraseListView(
-                    tabs: PhraseTabs(PhraseCategory.examples), notice: notice,
+                    tabs: PhraseTabs(PhraseCategory.defaults), notice: notice,
                     onBack: { [weak self] in self?.returnToMain() },
                     onInsert: { [weak self] in self?.insertPhrase($0) },
                     onNotice: { [weak self] in self?.showNotice($0) },
