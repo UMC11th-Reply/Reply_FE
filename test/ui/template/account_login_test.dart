@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/auth_repository.dart';
+import 'package:reply/data/repositories/member_repository.dart';
 import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/data/services/phrase_store.dart';
 import 'package:reply/domain/models/phrase_account.dart';
@@ -43,18 +44,7 @@ class _Auth extends FakeAuthRepository {
   /// 다음에 로그인할 회원.
   String member = '1';
 
-  /// 서버가 회원 번호를 주는지.
-  bool givesId = true;
-  bool _confirmed = false;
-  Completer<void>? confirming;
   Completer<void>? leaving;
-
-  /// 값이 있으면 재발급 응답에 담겨 늦게 도착한 회원 번호다.
-  String? lateId;
-
-  @override
-  String? get memberId =>
-      lateId ?? (givesId && _confirmed ? device.token : null);
 
   @override
   Future<bool> hasSession() async => device.token != null;
@@ -62,15 +52,12 @@ class _Auth extends FakeAuthRepository {
   @override
   Future<void> start(LoginResult login) async {
     device.write(() => device.token = member);
-    _confirmed = true;
     await super.start(login);
   }
 
   @override
   Future<String> accessToken({String? rejected}) async {
-    await confirming?.future;
     if (device.token == null) throw const SignedOutException();
-    _confirmed = true;
     return 'access';
   }
 
@@ -78,14 +65,39 @@ class _Auth extends FakeAuthRepository {
   Future<void> logout() async {
     await leaving?.future;
     device.write(() => device.token = null);
-    _confirmed = false;
     await super.logout();
   }
 
   void expire() {
     device.token = null;
-    _confirmed = false;
     onExpired!();
+  }
+}
+
+/// 토큰의 주인을 알려 주는 서버.
+class _Members implements MemberRepository {
+  _Members(this.auth);
+
+  final _Auth auth;
+
+  /// 거짓이면 내 정보 조회에 실패한다.
+  bool answers = true;
+
+  /// 새 토큰도 거절해 로그인이 만료된다.
+  bool rejects = false;
+  Completer<void>? answering;
+
+  @override
+  Future<String> fetchMyId() async {
+    await auth.accessToken();
+    if (rejects) {
+      auth.expire();
+      throw const SignedOutException();
+    }
+    final owner = auth.device.token!;
+    await answering?.future;
+    if (!answers) throw StateError('offline');
+    return owner;
   }
 }
 
@@ -122,6 +134,7 @@ void main() {
 
   late _Device device;
   late _Auth auth;
+  late _Members members;
   late ProviderContainer container;
   setUp(() => device = _Device());
 
@@ -130,14 +143,14 @@ void main() {
   PhraseAccount? shown() => container.read(phraseAccountProvider).value;
 
   /// 앱을 켠다. [main]과 같은 순서로 저장된 로그인과 문구 계정을 맞춘다.
-  Future<void> launch({bool givesId = true}) async {
+  Future<void> launch({bool answers = true}) async {
     device.stepsLeft = 1000;
-    auth = _Auth(device)
-      ..givesId = givesId
-      ..result = login;
+    auth = _Auth(device)..result = login;
+    members = _Members(auth)..answers = answers;
     container = ProviderContainer.test(
       overrides: [
         authRepositoryProvider.overrideWithValue(auth),
+        memberRepositoryProvider.overrideWithValue(members),
         phraseRepositoryProvider.overrideWithValue(
           LocalPhraseRepository(_Store(device)),
         ),
@@ -215,16 +228,16 @@ void main() {
       await launch();
       await addAs('1');
       device.token = null;
-      await launch(givesId: false);
+      await launch(answers: false);
       await logInAs('2');
+      expect(device.token, '2');
       expect(shown(), unknown);
-      await launch(givesId: false);
-      await account().identify();
+      await launch(answers: false);
+      await expectLater(account().identify(), throwsStateError);
       expect(shown(), unknown);
       expect(device.categories.keys, ['1']);
-      // 서버가 번호를 주기 시작하면 다시 로그인하지 않아도 찾는다.
-      await launch();
-      expect(shown(), unknown);
+      // 다시 로그인하지 않아도 찾는다.
+      members.answers = true;
       await account().identify();
       expect(shown(), const PhraseAccount.signedIn('2'));
     });
@@ -248,6 +261,36 @@ void main() {
       expect(shown(), const PhraseAccount.signedIn('2'));
       expect(await names(), defaults);
     });
+  });
+
+  test('로그인 직후 새 토큰까지 거절되면 로그인하지 않은 상태로 되돌린다', () async {
+    await launch();
+    await addAs('1');
+    device.token = null;
+    await launch();
+    auth.onExpired = () => account().expire().ignore();
+    members.rejects = true;
+    await expectLater(logInAs('2'), throwsA(isA<SignedOutException>()));
+    expect(device.token, isNull);
+    expect(shown(), const PhraseAccount.expired('1'));
+    members.rejects = false;
+    await logInAs('2');
+    expect(shown(), const PhraseAccount.signedIn('2'));
+  });
+
+  test('로그인하며 회원을 확인하는 동안에는 직전 회원의 문구를 숨긴다', () async {
+    await launch();
+    await addAs('1');
+    device.token = null;
+    await launch();
+    final answering = members.answering = Completer<void>();
+    final signingIn = logInAs('2');
+    await pumpEventQueue();
+    expect(device.token, '2');
+    expect(shown(), unknown);
+    answering.complete();
+    await signingIn;
+    expect(shown(), const PhraseAccount.signedIn('2'));
   });
 
   group('도중에 멈춰도 다른 회원의 문구가 보이지 않는다', () {
@@ -376,12 +419,13 @@ void main() {
       await launch();
       await addAs('1');
       await launch();
-      final confirming = auth.confirming = Completer<void>();
+      final answering = members.answering = Completer<void>();
       final identifying = account().identify();
+      await pumpEventQueue();
+      members.answering = null;
       await account().signOut();
       await logInAs('2');
-      auth.lateId = '1';
-      confirming.complete();
+      answering.complete();
       await identifying;
       expect(shown(), const PhraseAccount.signedIn('2'));
     });
@@ -412,9 +456,9 @@ void main() {
     Future<void> open(
       WidgetTester tester,
       String location, {
-      bool givesId = true,
+      bool answers = true,
     }) async {
-      await launch(givesId: givesId);
+      await launch(answers: answers);
       await tester.pumpWidget(
         UncontrolledProviderScope(
           key: UniqueKey(),
@@ -480,11 +524,11 @@ void main() {
       expect(find.text('재주문 감사'), findsOneWidget);
     });
 
-    screenTest('서버가 회원 번호를 주지 않아도 로그인은 되고 직전 회원의 문구는 안 보인다', (tester) async {
+    screenTest('회원 번호를 받지 못해도 로그인은 되고 직전 회원의 문구는 안 보인다', (tester) async {
       await launch();
       await addAs('1');
       device.token = null;
-      await open(tester, '/onboarding/welcome-back', givesId: false);
+      await open(tester, '/onboarding/welcome-back', answers: false);
       await tap(tester, kakao);
       expect(find.byType(HomeScreen), findsOneWidget);
       await go(tester, '/my');
@@ -557,6 +601,19 @@ void main() {
       expect(splash, findsOneWidget);
     });
 
+    screenTest('로그아웃이 끝나기 전에 로그인 화면으로 갔으면 첫 화면으로 돌려보내지 않는다', (tester) async {
+      await launch();
+      await addAs('1');
+      await open(tester, '/');
+      final leaving = auth.leaving = Completer<void>();
+      await leave(tester, '로그아웃', '로그아웃');
+      await go(tester, '/onboarding/welcome-back');
+      leaving.complete();
+      await tester.pumpAndSettle();
+      expect(shown(), signedOut);
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
     screenTest('탈퇴가 끝나기 전에 다시 로그인하면 온보딩으로 돌려보내지 않는다', (tester) async {
       await launch();
       await addAs('1');
@@ -587,6 +644,7 @@ class _FailsOnce {
     container = ProviderContainer.test(
       overrides: [
         authRepositoryProvider.overrideWithValue(auth),
+        memberRepositoryProvider.overrideWithValue(_Members(auth)),
         phraseRepositoryProvider.overrideWithValue(
           LocalPhraseRepository(_FlakyStore(device, this)),
         ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/repositories/member_repository.dart';
 import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/domain/models/phrase_account.dart';
 import 'package:reply/domain/models/phrase_category.dart';
@@ -103,4 +104,11 @@ Future<void> showKeyboard(WidgetTester tester, {double height = 336}) async {
 Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.pump(const Duration(milliseconds: 400));
+}
+
+class FakeMemberRepository implements MemberRepository {
+  const FakeMemberRepository();
+
+  @override
+  Future<String> fetchMyId() async => '1';
 }

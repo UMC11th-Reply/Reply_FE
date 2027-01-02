@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/auth_repository.dart';
+import 'package:reply/data/repositories/member_repository.dart';
 import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/data/services/keyboard_service.dart';
 import 'package:reply/data/services/social_login_service.dart';
@@ -70,6 +71,9 @@ void main() {
       ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(auth),
+          memberRepositoryProvider.overrideWithValue(
+            const FakeMemberRepository(),
+          ),
           phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
         ],
         child: ReplyApp(initialLocation: location),

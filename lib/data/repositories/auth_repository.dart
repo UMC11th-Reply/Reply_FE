@@ -38,12 +38,6 @@ class AuthRepository {
   String? _accessToken;
   Future<String>? _reissuing;
 
-  /// 지금 로그인한 회원의 번호. 계정마다 바뀌지 않아야 하고, 토큰을 지우면 null이다.
-  ///
-  /// 서버의 로그인·재발급 응답에 아직 없어서 항상 null이다. 응답에 추가되면 [start]와
-  /// [_reissue]에서 받아 두고 [_clear]에서 지운다. 기본 문구는 이 값으로 계정을 나눈다.
-  String? get memberId => null;
-
   Future<bool> hasSession() async => await _store.read() != null;
 
   /// 사용자가 로그인 창을 닫으면 null이다. [start]를 불러야 로그인이 유지된다.

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/auth_repository.dart';
+import '../../../data/repositories/member_repository.dart';
 import '../../../data/repositories/phrase_repository.dart';
 import '../../../domain/models/phrase_account.dart';
 import 'phrase_categories_view_model.dart';
@@ -48,19 +49,18 @@ class PhraseAccountViewModel extends AsyncNotifier<PhraseAccount> {
     }
   }
 
-  /// 토큰을 확인하면서 받은 회원 번호로 계정을 맞춘다. 번호를 받지 못하면 그대로 둔다.
+  /// 서버에서 회원 번호를 받아 계정을 맞춘다. 받지 못하면 그대로 두고 오류로 끝난다.
   Future<void> identify() async {
     final revision = _revision;
-    final auth = ref.read(authRepositoryProvider);
-    await auth.accessToken();
-    final id = auth.memberId;
+    final id = await ref.read(memberRepositoryProvider).fetchMyId();
     // 로그아웃하는 중이거나, 기다리는 동안 계정이 바뀌었으면 그 결과를 따른다.
-    if (id == null || isBusy || revision != _revision || !ref.mounted) return;
+    if (isBusy || revision != _revision || !ref.mounted) return;
     if (state.value != PhraseAccount.signedIn(id)) await signIn(id);
   }
 
   /// 약관 동의까지 마친 [login]의 토큰을 저장하고 그 회원의 문구로 바꾼다.
   /// 하나라도 저장하지 못하면 로그인하지 않은 상태로 되돌리고 오류로 끝난다.
+  /// 회원 번호를 받지 못한 것은 로그인을 막지 않는다. [identify]로 다시 확인한다.
   Future<void> logIn(LoginResult login) => _exclusively(() async {
     const unknown = PhraseAccount.unknown();
     final auth = ref.read(authRepositoryProvider);
@@ -75,7 +75,7 @@ class PhraseAccountViewModel extends AsyncNotifier<PhraseAccount> {
     }
     try {
       await auth.start(login);
-      if (auth.memberId case final id?) {
+      if (await _fetchMyId() case final id?) {
         final account = PhraseAccount.signedIn(id);
         await repository.saveAccount(account);
         _show(account);
@@ -92,6 +92,16 @@ class PhraseAccountViewModel extends AsyncNotifier<PhraseAccount> {
       rethrow;
     }
   });
+
+  Future<String?> _fetchMyId() async {
+    try {
+      return await ref.read(memberRepositoryProvider).fetchMyId();
+    } catch (_) {
+      // 서버가 새 토큰을 거절해 이미 로그아웃됐으면 로그인한 것으로 보지 않는다.
+      if (_expiredWhileRunning) rethrow;
+      return null;
+    }
+  }
 
   /// [accountId]의 문구를 보여 준다. 계정마다 바뀌지 않는 회원 번호여야 한다.
   Future<void> signIn(String accountId) =>
