@@ -87,12 +87,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       final login = await auth.signIn(provider);
       if (login == null || !mounted || attempt != _attempt) return;
-      _waitingSocial = false;
+      // 결과가 늦어 버튼이 풀렸어도 로그인이 끝날 때까지 다시 막는다.
+      setState(() {
+        _busy = true;
+        _waitingSocial = false;
+      });
       if (login.isNewMember) _newMembers.add(provider);
       if (!login.requiredTermsAgreed) {
         final agreed = await showTermsAgreement(context);
         if (agreed == null) return;
         await auth.agreeToTerms(login, agreed);
+        // 저장하는 동안 화면을 나갔으면 로그인을 그만둔 것으로 본다.
+        if (!mounted) return;
       }
       await auth.start(login);
       if (mounted) widget.onSignedIn(_newMembers.contains(provider));
