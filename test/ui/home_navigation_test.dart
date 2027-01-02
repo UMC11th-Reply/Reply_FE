@@ -14,6 +14,8 @@ import 'package:reply/ui/my/my_screen.dart';
 import '../mock_reply_repository.dart';
 import 'core/widget_support.dart';
 
+import '../mock_repositories.dart';
+
 final tabs = find.byType(ReplyBottomNavigation);
 
 Future<void> openApp(
@@ -32,7 +34,10 @@ Future<void> openApp(
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [replyRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        replyRepositoryProvider.overrideWithValue(repository),
+        ...mockStoreData(),
+      ],
       child: const ReplyApp(initialLocation: '/'),
     ),
   );

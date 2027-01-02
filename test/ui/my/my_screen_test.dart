@@ -12,20 +12,27 @@ import 'package:reply/ui/onboarding/splash_screen.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/notification_settings_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
+import 'package:reply/ui/store/view_models/notice_board_view_model.dart';
+import 'package:reply/ui/store/view_models/store_profile_view_model.dart';
 import 'package:reply/ui/store/views/store_profile_photo.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
+import 'package:reply/ui/usage/view_models/usage_view_model.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../auth_support.dart';
+import '../../mock_repositories.dart';
 import '../template/phrase_test_support.dart';
 
 void main() {
   testWidgets('마이에서 금지어를 저장하고 다시 열면 변경한 목록이 보인다', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+      ProviderScope(
+        overrides: mockStoreData(),
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
@@ -52,7 +59,10 @@ void main() {
 
   testWidgets('마이에서 설정과 알림 설정을 열고 설정값을 유지한다', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+      ProviderScope(
+        overrides: mockStoreData(),
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -175,7 +185,10 @@ void main() {
 
   testWidgets('설정의 두 약관 화면에 Figma 미리보기 본문을 표시한다', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+      ProviderScope(
+        overrides: mockStoreData(),
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
@@ -262,6 +275,7 @@ void main() {
           overrides: [
             authRepositoryProvider.overrideWithValue(auth),
             phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
+            ...mockStoreData(),
           ],
           child: const ReplyApp(initialLocation: '/my'),
         ),
@@ -317,7 +331,10 @@ void main() {
 
   testWidgets('말투 선택 후 마이 요약과 탭 재진입 시 선택값이 일치한다', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+      ProviderScope(
+        overrides: mockStoreData(),
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
@@ -378,5 +395,45 @@ void main() {
 
     expect(opened, [MyDestination.history, MyDestination.report]);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('로그아웃하고 다시 로그인하면 앞 회원의 정보를 보여 주지 않는다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...mockStoreData(),
+          authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+          phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
+        ],
+        child: const ReplyApp(initialLocation: '/'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ReplyApp)),
+    );
+    List<bool> remembered() => [
+      container.read(savedStoreProfileProvider.exists),
+      container.read(noticeBoardViewModelProvider.exists),
+      container.read(usageViewModelProvider.exists),
+    ];
+    expect(remembered(), [true, true, true]);
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('로그아웃'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ReplyDialog),
+        matching: find.text('로그아웃'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(remembered(), [false, false, false]);
+    await tester.pump(const Duration(seconds: 10));
   });
 }

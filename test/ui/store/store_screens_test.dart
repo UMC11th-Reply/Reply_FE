@@ -22,6 +22,7 @@ import 'package:reply/ui/store/views/store_menu_screen.dart';
 import 'package:reply/ui/store/views/store_profile_photo.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
 
+import '../../mock_repositories.dart';
 import '../core/widget_support.dart';
 
 final _png = base64Decode(
@@ -224,16 +225,23 @@ void main() {
 
     StoreProfilePhoto photo(WidgetTester tester) =>
         tester.widget(find.byType(StoreProfilePhoto));
+    Uint8List shown(WidgetTester tester) =>
+        (photo(tester).photo! as PickedStorePhoto).bytes;
 
     testWidgets('사진이 없으면 고른 업종의 아이콘을 보여 준다', (tester) async {
       await open(tester);
       expect(photo(tester).category, StoreCategory.cafe);
-      expect(_button(tester, '지우기').onPressed, isNull);
+      await tester.tap(find.text('지우기'));
+      await tester.pump();
+      expect(photo(tester).photo, isNull, reason: '사진이 없으면 그대로다');
       await tester.tap(find.text('헤어'));
       await tester.pump();
       expect(photo(tester).category, StoreCategory.hair);
-      for (final category in StoreCategory.values) {
-        await rootBundle.load('assets/ui/store_${category.name}.png');
+      for (final name in [
+        'reply',
+        for (final category in StoreCategory.values) category.name,
+      ]) {
+        await rootBundle.load('assets/ui/store_$name.png');
       }
     });
 
@@ -242,19 +250,22 @@ void main() {
       picked = _png;
       await tester.tap(find.text('사진 올리기'));
       await tester.pumpAndSettle();
-      expect(photo(tester).photo, same(_png));
+      expect(shown(tester), same(_png));
       expect((await repository.fetchProfile()).photo, isNull, reason: '저장 전');
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
       expect(find.byType(StoreProfileScreen), findsNothing);
-      expect(photo(tester).photo, same(_png));
+      expect(shown(tester), same(_png));
 
+      // 저장했다는 토스트가 [저장]을 가리지 않을 때까지 기다린다.
+      await tester.pumpAndSettle(const Duration(seconds: 5));
       await _reopen(tester);
       await tester.tap(find.text('지우기'));
       await tester.pump();
       expect(photo(tester).photo, isNull);
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
+      expect(find.byType(StoreProfileScreen), findsNothing);
       expect(photo(tester).photo, isNull);
       expect(photo(tester).category, StoreCategory.cafe);
     });
@@ -725,12 +736,43 @@ void main() {
       await tester.enterText(find.byType(TextField), '새 가게');
       await tester.pump();
       expect(_button(tester, '저장하고 시작하기').onPressed, isNull);
+      await tester.ensureVisible(find.text('숙박'));
       await tester.tap(find.text('숙박'));
       await tester.pump();
       await tester.tap(find.text('저장하고 시작하기'));
       await tester.pumpAndSettle();
       expect(finished, 1);
       expect((await repository.fetchProfile()).category, StoreCategory.lodging);
+    });
+
+    testWidgets('업종을 고르기 전에는 로고, 고르면 업종 아이콘을 보여 주고 올린 사진을 함께 저장한다', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        ProviderScope(
+          overrides: [
+            profilePhotoPickerProvider.overrideWithValue(() async => _png),
+          ],
+          child: OnboardingStoreScreen(onFinished: () {}),
+        ),
+        repository,
+      );
+      StoreProfilePhoto photo() =>
+          tester.widget(find.byType(StoreProfilePhoto));
+      expect((photo().category, photo().photo), (null, null));
+      await tester.enterText(find.byType(TextField), '새 가게');
+      await tester.ensureVisible(find.text('숙박'));
+      await tester.tap(find.text('숙박'));
+      await tester.pump();
+      expect(photo().category, StoreCategory.lodging);
+      await tester.ensureVisible(find.text('사진 올리기'));
+      await tester.tap(find.text('사진 올리기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('저장하고 시작하기'));
+      await tester.pumpAndSettle();
+      final saved = (await repository.fetchProfile()).photo;
+      expect((saved! as PickedStorePhoto).bytes, same(_png));
     });
 
     testWidgets('건너뛰면 저장하지 않고 넘어간다', (tester) async {
@@ -754,9 +796,15 @@ void main() {
     final lastChip = find.widgetWithText(ReplySelectChip, '생활서비스');
 
     await _open(tester, OnboardingStoreScreen(onFinished: () {}), repository);
+    await tester.ensureVisible(find.text('음식점'));
     await tester.tap(find.text('음식점'));
     await tester.pump();
-    expect(gapAbove(find.textContaining('자연스럽게'), '가게 이름'), 28);
+    expect(
+      tester.getTopLeft(find.byType(StoreProfilePhoto)).dy -
+          tester.getBottomLeft(find.textContaining('자연스럽게')).dy,
+      28,
+    );
+    expect(gapAbove(find.byType(StoreProfilePhotoField), '가게 이름'), 24);
     expect(gapAbove(input, '업종'), 24);
     expect(gapAbove(lastChip, '리뷰 받는 앱'), 24);
 
@@ -768,7 +816,10 @@ void main() {
 
   testWidgets('마이에서 가게 정보 화면을 열고 돌아온다', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+      ProviderScope(
+        overrides: mockStoreData(),
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
@@ -822,5 +873,23 @@ void main() {
     await tester.tap(find.text('홈'));
     await tester.pumpAndSettle();
     expect(find.text('새 가게 사장님,'), findsOneWidget);
+  });
+
+  testWidgets('가게 이름을 불러오지 못했으면 앱으로 돌아올 때 다시 불러온다', (tester) async {
+    final repository = _FakeStoreRepository()..failFetch = true;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeRepositoryProvider.overrideWithValue(repository)],
+        child: const ReplyApp(initialLocation: '/'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('사장님,'), findsOneWidget);
+    repository.failFetch = false;
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('리플리 카페 사장님,'), findsOneWidget);
   });
 }

@@ -144,7 +144,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
 
   void _showEveryReplyLimit() => showReplyToast(
     context,
-    "'모든 답글에'는 1개만 설정할 수 있어요.\n다른 공지의 설정을 먼저 바꿔 주세요",
+    "'모든 답글에'는 1개만 설정할 수 있어요\n다른 공지의 설정을 먼저 바꿔 주세요",
     aboveButton: true,
   );
 

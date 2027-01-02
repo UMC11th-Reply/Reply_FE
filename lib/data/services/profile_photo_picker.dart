@@ -29,23 +29,29 @@ Future<Uint8List?> pickProfilePhoto() async {
   return bytes;
 }
 
-/// JPG, PNG, HEIC인지 파일 이름이 아니라 내용의 앞부분으로 확인한다.
-bool isSupportedPhoto(Uint8List bytes) {
+bool isSupportedPhoto(Uint8List bytes) => photoContentType(bytes) != null;
+
+/// JPG, PNG, HEIC인지 파일 이름이 아니라 내용의 앞부분으로 확인한다. 다른 형식이면 null.
+String? photoContentType(Uint8List bytes) {
   bool startsWith(List<int> signature, [int offset = 0]) =>
       bytes.length >= offset + signature.length &&
       signature.indexed.every((item) => bytes[offset + item.$1] == item.$2);
 
-  return startsWith(const [0xFF, 0xD8, 0xFF]) ||
-      startsWith(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ||
+  if (startsWith(const [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+  if (startsWith(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) {
+    return 'image/png';
+  }
+  final isHeic =
       startsWith('ftyp'.codeUnits, 4) &&
-          const [
-            'heic',
-            'heix',
-            'hevc',
-            'hevx',
-            'heim',
-            'heis',
-            'mif1',
-            'msf1',
-          ].any((brand) => startsWith(brand.codeUnits, 8));
+      const [
+        'heic',
+        'heix',
+        'hevc',
+        'hevx',
+        'heim',
+        'heis',
+        'mif1',
+        'msf1',
+      ].any((brand) => startsWith(brand.codeUnits, 8));
+  return isHeic ? 'image/heic' : null;
 }

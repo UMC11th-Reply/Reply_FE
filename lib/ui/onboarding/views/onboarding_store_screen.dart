@@ -8,6 +8,7 @@ import '../../core/reply_tokens.dart';
 import '../../store/view_models/store_profile_view_model.dart';
 import '../../store/views/store_form_scaffold.dart';
 import '../../store/views/store_profile_form.dart';
+import '../../store/views/store_profile_photo.dart';
 
 const _titleBottomGap = 28.0;
 
@@ -20,6 +21,7 @@ class OnboardingStoreScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final viewModel = ref.read(onboardingStoreViewModelProvider.notifier);
     final draft = ref.watch(onboardingStoreViewModelProvider).value;
+    final profile = draft?.value ?? const StoreProfile();
     return Scaffold(
       backgroundColor: ReplyColors.background,
       body: SafeArea(
@@ -53,12 +55,22 @@ class OnboardingStoreScreen extends ConsumerWidget {
                     const SizedBox(height: _titleBottomGap),
                     StoreFormLock(
                       locked: draft?.isSaving ?? false,
-                      child: StoreProfileForm(
-                        profile: draft?.value ?? const StoreProfile(),
-                        onNameChanged: viewModel.changeName,
-                        onCategorySelected: viewModel.selectCategory,
-                        onAppToggled: viewModel.toggleApp,
-                        sectionGap: ReplySpacing.s24,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: ReplySpacing.s24,
+                        children: [
+                          StoreProfilePhotoField(
+                            profile: profile,
+                            onChanged: viewModel.changePhoto,
+                          ),
+                          StoreProfileForm(
+                            profile: profile,
+                            onNameChanged: viewModel.changeName,
+                            onCategorySelected: viewModel.selectCategory,
+                            onAppToggled: viewModel.toggleApp,
+                            sectionGap: ReplySpacing.s24,
+                          ),
+                        ],
                       ),
                     ),
                   ],

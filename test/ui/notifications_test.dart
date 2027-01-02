@@ -26,6 +26,7 @@ import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/report/views/monthly_report_screen.dart';
 
 import '../mock_reply_repository.dart';
+import '../mock_repositories.dart';
 import '../report_support.dart';
 import 'core/widget_support.dart';
 
@@ -207,6 +208,7 @@ Future<void> launch(
     ProviderScope(
       overrides: [
         clockProvider.overrideWithValue(() => now),
+        ...mockStoreData(),
         reportRepositoryProvider.overrideWithValue(
           FakeReportRepository(now: () => now),
         ),
@@ -988,6 +990,7 @@ void main() {
       ProviderScope(
         overrides: [
           clockProvider.overrideWithValue(() => now),
+          ...mockStoreData(),
           notificationRepositoryProvider.overrideWithValue(_Repo(everyType)),
           notificationWindowProvider.overrideWithValue(NotificationWindow(now)),
           replyRepositoryProvider.overrideWithValue(MockReplyRepository()),

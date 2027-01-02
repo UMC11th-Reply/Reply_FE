@@ -102,7 +102,7 @@ class _NoticeListState extends State<_NoticeList> {
 
   int? _swipedId;
 
-  // 지운 공지의 번호를 새 공지가 다시 쓸 수 있어 밀어 둔 상태를 남기지 않는다.
+  // 지우지 못해 목록에 돌아온 공지가 밀린 채로 보이지 않게 한다.
   @override
   void didUpdateWidget(_NoticeList oldWidget) {
     super.didUpdateWidget(oldWidget);

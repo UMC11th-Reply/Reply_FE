@@ -24,6 +24,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../mock_repositories.dart';
 import '../../mock_reply_repository.dart';
 import '../../report_support.dart';
 import '../core/widget_support.dart';
@@ -51,6 +52,7 @@ Future<void> openApp(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
+        ...mockStoreData(),
         clockProvider.overrideWithValue(now),
         replyRepositoryProvider.overrideWithValue(
           replies ?? MockReplyRepository(),

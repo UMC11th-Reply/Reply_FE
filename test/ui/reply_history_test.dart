@@ -25,6 +25,8 @@ import 'package:reply/ui/report/view_models/report_view_model.dart';
 import '../mock_reply_repository.dart';
 import 'core/widget_support.dart';
 
+import '../mock_repositories.dart';
+
 class _FailingRepository extends MockReplyRepository {
   final first = Completer<ReplyPage>();
   int calls = 0;
@@ -104,6 +106,7 @@ Future<void> open(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
+        ...mockStoreData(),
         replyRepositoryProvider.overrideWithValue(repo),
         if (now != null) clockProvider.overrideWithValue(() => now),
       ],
@@ -160,7 +163,10 @@ void main() {
     );
     await t.pumpWidget(
       ProviderScope(
-        overrides: [replyRepositoryProvider.overrideWithValue(repo)],
+        overrides: [
+          replyRepositoryProvider.overrideWithValue(repo),
+          ...mockStoreData(),
+        ],
         child: const ReplyApp(initialLocation: '/'),
       ),
     );
@@ -442,7 +448,10 @@ void main() {
       final review = (await repo.fetchReply('sample-1')).review!;
       await t.pumpWidget(
         ProviderScope(
-          overrides: [replyRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            replyRepositoryProvider.overrideWithValue(repo),
+            ...mockStoreData(),
+          ],
           child: const ReplyApp(initialLocation: '/'),
         ),
       );
@@ -682,6 +691,7 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
+          ...mockStoreData(),
           replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
         ],
         child: const ReplyApp(initialLocation: '/'),

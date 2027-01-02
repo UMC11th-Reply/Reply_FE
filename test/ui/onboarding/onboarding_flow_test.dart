@@ -23,6 +23,7 @@ import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 
 import '../../auth_support.dart';
+import '../../mock_repositories.dart';
 import '../core/widget_support.dart';
 import '../template/phrase_test_support.dart';
 
@@ -75,6 +76,7 @@ void main() {
             const FakeMemberRepository(),
           ),
           phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
+          ...mockStoreData(),
         ],
         child: ReplyApp(initialLocation: location),
       ),
@@ -566,6 +568,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...mockStoreData(),
           reportBannerProvider.overrideWith((ref) => YearMonth(2026, 12)),
         ],
         child: const ReplyApp(initialLocation: '/'),

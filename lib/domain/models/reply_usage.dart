@@ -13,6 +13,7 @@ class ReplyUsage {
     required this.today,
     this.baseCount = 30,
     this.adCount = 0,
+    this.usedCount = 0,
     this.dailyCounts = const {},
   });
 
@@ -20,16 +21,19 @@ class ReplyUsage {
   final int baseCount;
   final int adCount;
 
+  /// 만드는 중인 답글까지 센 횟수라 [dailyCounts]의 합과 다를 수 있다.
+  final int usedCount;
+
   /// 날짜별로 쓴 횟수. 쓰지 않은 날은 없다.
   final Map<int, int> dailyCounts;
 
-  int get usedCount => dailyCounts.values.fold(0, (sum, count) => sum + count);
   int get remainingCount => baseCount + adCount - usedCount;
 
   ReplyUsage copyWith({DateTime? today, int? adCount}) => ReplyUsage(
     today: today ?? this.today,
     baseCount: baseCount,
     adCount: adCount ?? this.adCount,
+    usedCount: usedCount,
     dailyCounts: dailyCounts,
   );
 }

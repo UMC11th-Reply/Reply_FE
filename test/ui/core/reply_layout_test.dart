@@ -17,6 +17,7 @@ import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/my/my_screen.dart';
 
+import '../../mock_repositories.dart';
 import '../../mock_reply_repository.dart';
 import 'widget_support.dart';
 
@@ -56,6 +57,7 @@ void main() {
       ProviderScope(
         overrides: [
           replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
+          ...mockStoreData(),
         ],
         child: const ReplyApp(initialLocation: '/'),
       ),

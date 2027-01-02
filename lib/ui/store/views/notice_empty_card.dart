@@ -58,7 +58,8 @@ class NoticeEmptyCard extends StatelessWidget {
             showArrow: showArrow,
             onPressed: onAction,
           ),
-        ],
+        ] else
+          const SizedBox(height: ReplySpacing.s14), // 버튼을 숨겨도 남는 간격
       ],
     ),
   );

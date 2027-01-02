@@ -35,7 +35,10 @@ class StoreNotice {
     this.endDate,
   });
 
-  /// 등록한 순서대로 커지는 번호.
+  /// 아직 등록하지 않은 공지의 번호.
+  static const unsavedId = 0;
+
+  /// 등록한 순서대로 커지는 번호. 서버가 정한다.
   final int id;
   final String content;
   final NoticeInsertion insertion;
@@ -44,6 +47,15 @@ class StoreNotice {
   /// 고정한 공지는 시작하는 날과 끝나는 날이 없다.
   final DateTime? startDate;
   final DateTime? endDate;
+
+  StoreNotice withId(int id) => StoreNotice(
+    id: id,
+    content: content,
+    insertion: insertion,
+    isPinned: isPinned,
+    startDate: startDate,
+    endDate: endDate,
+  );
 
   /// today는 시각을 뺀 날짜다.
   NoticeStatus statusOn(DateTime today) {
@@ -93,9 +105,6 @@ class NoticeBoard {
       ...recent.where((notice) => !notice.isPinned),
     ];
   }
-
-  /// 서버가 번호를 주기 전까지 새 공지에 쓰는 번호.
-  int get nextId => (newestFirst.firstOrNull?.id ?? 0) + 1;
 
   /// id 말고 다른 공지가 고정 개수를 다 채우지 않았는지.
   bool canPin(int? id) =>
