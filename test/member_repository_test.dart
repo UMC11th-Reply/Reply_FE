@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reply/data/repositories/auth_repository.dart';
 import 'package:reply/data/repositories/member_repository.dart';
 import 'package:reply/data/services/api_client.dart';
 
@@ -61,6 +62,12 @@ void main() {
   test('토큰이 만료됐으면 새 토큰으로 다시 묻는다', () async {
     server.accepted = 'Bearer a2';
     expect(await members.fetchMyId(), '12');
+    expect(server.requests, hasLength(2));
+  });
+
+  test('새 토큰까지 거절되면 로그인이 끝난 것으로 알린다', () async {
+    server.accepted = 'Bearer a3';
+    await expectLater(members.fetchMyId(), throwsA(isA<SignedOutException>()));
     expect(server.requests, hasLength(2));
   });
 

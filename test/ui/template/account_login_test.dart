@@ -85,6 +85,9 @@ class _Members implements MemberRepository {
 
   /// 새 토큰도 거절해 로그인이 만료된다.
   bool rejects = false;
+
+  /// 재발급은 되지만 내 정보 조회만 거절해, 만료를 따로 알리지 않는다.
+  bool refuses = false;
   Completer<void>? answering;
 
   @override
@@ -94,6 +97,7 @@ class _Members implements MemberRepository {
       auth.expire();
       throw const SignedOutException();
     }
+    if (refuses) throw const SignedOutException();
     final owner = auth.device.token!;
     await answering?.future;
     if (!answers) throw StateError('offline');
@@ -276,6 +280,14 @@ void main() {
     members.rejects = false;
     await logInAs('2');
     expect(shown(), const PhraseAccount.signedIn('2'));
+  });
+
+  test('만료 알림 없이 회원 조회만 거절돼도 토큰을 지우고 로그인에 실패한다', () async {
+    await launch();
+    members.refuses = true;
+    await expectLater(logInAs('2'), throwsA(isA<SignedOutException>()));
+    expect(device.token, isNull);
+    expect(shown(), signedOut);
   });
 
   test('로그인하며 회원을 확인하는 동안에는 직전 회원의 문구를 숨긴다', () async {
@@ -586,6 +598,29 @@ void main() {
       expect(shown(), const PhraseAccount.expired('1'));
       await launch();
       expect(shown(), const PhraseAccount.expired('1'));
+    });
+
+    screenTest('회원을 모르는 채 탈퇴하면 확인한 뒤 그 회원의 문구를 지운다', (tester) async {
+      await launch();
+      await addAs('1');
+      await account().signOut();
+      members.answers = false;
+      await logInAs('1');
+      expect(shown(), unknown);
+      await open(tester, '/', answers: false);
+      await leave(tester, '회원 탈퇴', '탈퇴하기');
+      expect(find.text('탈퇴를 마치지 못했어요. 잠시 후 다시 시도해 주세요'), findsOneWidget);
+      expect(device.token, '1');
+      expect(device.categories, contains('1'));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      members.answers = true;
+      await leave(tester, '회원 탈퇴', '탈퇴하기');
+      await tester.pumpAndSettle();
+      expect(device.token, isNull);
+      expect(device.categories, isNot(contains('1')));
+      expect(shown(), signedOut);
+      expect(splash, findsOneWidget);
     });
 
     screenTest('로그아웃하는 중에는 탈퇴를 받지 않는다', (tester) async {

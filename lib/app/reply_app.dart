@@ -377,11 +377,18 @@ void _openAfterLogin(BuildContext context, bool isNewMember) =>
 
 /// 만료된 계정도 지울 수 있게 관리할 수 있는 계정이 아니라 보여 주는 계정을 지운다.
 /// 확인 팝업을 열 때 계정을 읽지 못한 상태였으면 [accountId]가 없으므로 다시 읽는다.
+/// 로그인했지만 회원을 모르면 먼저 확인하고, 확인하지 못하면 탈퇴하지 않는다.
 Future<void> _withdraw(ProviderContainer container, String? accountId) async {
   final account = container.read(phraseAccountProvider.notifier);
-  final id =
+  var id =
       accountId ??
       (await container.read(phraseRepositoryProvider).fetchAccount()).id;
+  if (id == null &&
+      (container.read(phraseAccountProvider).value?.isUnknown ?? false)) {
+    await account.identify();
+    id = container.read(phraseAccountProvider).value?.id;
+    if (id == null) throw StateError('탈퇴할 회원을 확인하지 못했습니다.');
+  }
   await (id == null ? account.signOut() : account.withdraw(id));
 }
 

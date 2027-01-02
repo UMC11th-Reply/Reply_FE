@@ -96,9 +96,9 @@ class PhraseAccountViewModel extends AsyncNotifier<PhraseAccount> {
   Future<String?> _fetchMyId() async {
     try {
       return await ref.read(memberRepositoryProvider).fetchMyId();
-    } catch (_) {
-      // 서버가 새 토큰을 거절해 이미 로그아웃됐으면 로그인한 것으로 보지 않는다.
-      if (_expiredWhileRunning) rethrow;
+    } catch (error) {
+      // 서버가 새 토큰을 거절했으면 로그인한 것으로 보지 않는다.
+      if (_expiredWhileRunning || error is SignedOutException) rethrow;
       return null;
     }
   }
