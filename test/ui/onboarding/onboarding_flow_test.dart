@@ -9,6 +9,7 @@ import 'package:reply/data/repositories/auth_repository.dart';
 import 'package:reply/data/services/keyboard_service.dart';
 import 'package:reply/data/services/social_login_service.dart';
 import 'package:reply/domain/models/monthly_report.dart';
+import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_guide_screen.dart';
 import 'package:reply/ui/onboarding/keyboard_switch_screen.dart';
@@ -272,6 +273,72 @@ void main() {
     expect(auth.started, hasLength(1));
   });
 
+  testWidgets('약관을 저장하는 동안에는 앱에 돌아와도 다시 로그인할 수 없다', (tester) async {
+    await open(tester, '/onboarding/login');
+    final gate = auth.termsGate = Completer<void>();
+    await tap(tester, '카카오로 계속하기');
+    await tap(tester, '전체 동의');
+    await tap(tester, '동의하고 시작하기');
+
+    await returnFromSettings(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tap(tester, 'Apple로 계속하기');
+    expect(auth.requested, [SocialProvider.kakao]);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(auth.started, hasLength(1));
+    expect(find.byType(OnboardingStoreScreen), findsOneWidget);
+  });
+
+  testWidgets('신규 가입을 그만두고 다른 수단의 기존 계정으로 로그인하면 홈으로 간다', (tester) async {
+    await open(tester, '/onboarding/login');
+    await tap(tester, '카카오로 계속하기');
+    await tester.tapAt(const Offset(195, 20));
+    await tester.pumpAndSettle();
+
+    auth.result = loginResult(isNew: false, agreed: true);
+    await tap(tester, 'Apple로 계속하기');
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  for (final fails in [false, true]) {
+    testWidgets('로그아웃 중 홈으로 옮겨도 ${fails ? "실패를 알린다" : "온보딩으로 간다"}', (
+      tester,
+    ) async {
+      await open(tester, '/my', size: const Size(390, 1600));
+      final gate = auth.logoutGate = Completer<void>();
+      await tap(tester, '로그아웃');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ReplyDialog),
+          matching: find.widgetWithText(TextButton, '로그아웃'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, '홈');
+      expect(find.byType(HomeScreen), findsOneWidget);
+
+      fails ? gate.completeError(Exception()) : gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(SplashScreen), fails ? findsNothing : findsOneWidget);
+      expect(
+        find.text('로그아웃하지 못했어요. 다시 시도해 주세요.'),
+        fails ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  test('로그인하지 않았으면 키보드를 설정하던 중이어도 온보딩에서 시작한다', () async {
+    for (final on in [false, true]) {
+      enabled = on;
+      for (final guide in ['/keyboard-guide', '/my/settings/keyboard-guide']) {
+        resume = '$guide?resumed=true';
+        expect(await findStartLocation(), '/onboarding');
+      }
+    }
+  });
+
   testWidgets('쓰는 도중 로그인이 만료되면 온보딩으로 간다', (tester) async {
     await open(tester, '/');
     auth.onExpired!();
@@ -335,6 +402,7 @@ void main() {
       ('/keyboard-guide', HomeScreen),
     ]) {
       enabled = false;
+      final signedIn = !start.startsWith('/onboarding');
       await tester.pumpWidget(const SizedBox());
       await open(tester, start);
       await tap(tester, '다음');
@@ -342,14 +410,14 @@ void main() {
       await tap(tester, '설정 열기');
 
       // 키보드를 켜지 않고 다시 열린 경우
-      var location = await findStartLocation();
+      var location = await findStartLocation(signedIn: signedIn);
       await tester.pumpWidget(const SizedBox());
       await open(tester, location);
       expect(find.text('Reply 키보드가 꺼져 있어요'), findsOneWidget);
       await tap(tester, '설정 다시 열기');
 
       enabled = true;
-      location = await findStartLocation();
+      location = await findStartLocation(signedIn: signedIn);
       await tester.pumpWidget(const SizedBox());
       await open(tester, location);
       // 안내 화면을 거치지 않고 다음 화면이 바로 떠야 한다.

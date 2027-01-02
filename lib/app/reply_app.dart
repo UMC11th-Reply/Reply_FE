@@ -19,6 +19,7 @@ import '../ui/feedback/views/my_feedback_screen.dart';
 import '../ui/history/reply_detail_screen.dart';
 import '../ui/history/reply_history_screen.dart';
 import '../ui/history/reply_history_view_model.dart';
+import '../ui/history/widgets/reply_history_widgets.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/my/my_screen.dart';
 import '../ui/onboarding/keyboard_guide_screen.dart';
@@ -126,8 +127,17 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
               // 조회 중이거나 실패하면 잘못된 건수 대신 비워 둔다.
               final count = ref.watch(replyCountProvider).value;
               Future<void> signOut() async {
-                await ref.read(authRepositoryProvider).logout();
-                if (context.mounted) context.go('/onboarding');
+                // 기다리는 동안 홈 탭으로 옮겨도 결과를 처리한다.
+                final router = GoRouter.of(context);
+                try {
+                  await ref.read(authRepositoryProvider).logout();
+                  router.go('/onboarding');
+                } catch (_) {
+                  final current =
+                      router.routerDelegate.navigatorKey.currentContext;
+                  if (current == null || !current.mounted) return;
+                  showReplyToast(current, '로그아웃하지 못했어요. 다시 시도해 주세요.');
+                }
               }
 
               final categories = ref
@@ -374,6 +384,8 @@ Future<String> findStartLocation({bool signedIn = false}) async {
   const keyboard = KeyboardService();
   final guide = await keyboard.takeResumeLocation();
   if (guide == null) return signedIn ? '/' : '/onboarding';
+  // 로그인하지 않았으면 홈이나 설정으로 이어가지 않는다.
+  if (!signedIn && !guide.startsWith('/onboarding')) return '/onboarding';
   if (!await keyboard.isReplyEnabled()) return guide;
   return switch (Uri.parse(guide).path) {
     '/keyboard-guide' => '/',
