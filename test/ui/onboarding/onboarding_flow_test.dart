@@ -291,6 +291,41 @@ void main() {
     expect(find.byType(OnboardingStoreScreen), findsOneWidget);
   });
 
+  testWidgets('로그인 결과가 늦게 와도 약관을 저장하는 동안에는 다시 로그인할 수 없다', (tester) async {
+    await open(tester, '/onboarding/login');
+    final social = auth.gate = Completer<void>();
+    final terms = auth.termsGate = Completer<void>();
+    await tap(tester, '카카오로 계속하기');
+    await returnFromSettings(tester);
+    await tester.pump(const Duration(seconds: 3));
+    social.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, '전체 동의');
+    await tap(tester, '동의하고 시작하기');
+    await tap(tester, 'Apple로 계속하기');
+    expect(auth.requested, [SocialProvider.kakao]);
+
+    terms.complete();
+    await tester.pumpAndSettle();
+    expect(auth.started, hasLength(1));
+  });
+
+  testWidgets('약관을 저장하는 동안 화면을 나가면 로그인하지 않는다', (tester) async {
+    await open(tester, '/onboarding/login');
+    final gate = auth.termsGate = Completer<void>();
+    await tap(tester, '카카오로 계속하기');
+    await tap(tester, '전체 동의');
+    await tap(tester, '동의하고 시작하기');
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(auth.agreed, hasLength(1));
+    expect(auth.started, isEmpty);
+  });
+
   testWidgets('신규 가입을 그만두고 다른 수단의 기존 계정으로 로그인하면 홈으로 간다', (tester) async {
     await open(tester, '/onboarding/login');
     await tap(tester, '카카오로 계속하기');
