@@ -8,9 +8,9 @@ import '../settings/legal_document_preview.dart';
 import '../settings/legal_document_screen.dart';
 import 'onboarding_check.dart';
 
-/// 필수 약관에 동의하면 true, 닫으면 false를 돌려준다.
-Future<bool> showTermsAgreement(BuildContext context) async =>
-    await showModalBottomSheet<bool>(
+/// 동의한 약관의 종류(SERVICE 등)를 돌려준다. 닫으면 null이다.
+Future<Set<String>?> showTermsAgreement(BuildContext context) =>
+    showModalBottomSheet<Set<String>>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -20,9 +20,9 @@ Future<bool> showTermsAgreement(BuildContext context) async =>
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const _TermsSheet(),
-    ) ??
-    false;
+    );
 
+/// 이름은 서버의 약관 type 값과 같다.
 enum _Term {
   service('서비스 이용약관 동의', '이용약관'),
   privacy('개인정보 수집 및 이용 동의', '개인정보 처리방침'),
@@ -49,7 +49,6 @@ class _TermsSheet extends StatefulWidget {
 }
 
 class _TermsSheetState extends State<_TermsSheet> {
-  // ponytail: 서버에 동의 내역을 보낼 때 선택 약관 값도 함께 돌려준다.
   final _agreed = <_Term>{};
 
   bool get _allAgreed => _agreed.length == _Term.values.length;
@@ -171,7 +170,11 @@ class _TermsSheetState extends State<_TermsSheet> {
           const SizedBox(height: ReplySpacing.s20),
           ReplyButton.purple(
             label: '동의하고 시작하기',
-            onPressed: _canStart ? () => Navigator.of(context).pop(true) : null,
+            onPressed: _canStart
+                ? () => Navigator.of(
+                    context,
+                  ).pop({for (final term in _agreed) term.name.toUpperCase()})
+                : null,
           ),
         ],
       ),
