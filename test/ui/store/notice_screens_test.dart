@@ -17,6 +17,7 @@ import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/report/widgets/report_sections.dart';
+import 'package:reply/ui/store/view_models/notice_board_view_model.dart';
 import 'package:reply/ui/store/views/notice_edit_row.dart';
 import 'package:reply/ui/store/views/notice_empty_card.dart';
 import 'package:reply/ui/store/views/notice_form_screen.dart';
@@ -28,6 +29,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../mock_repositories.dart';
 import '../core/widget_support.dart';
 
 final _today = DateTime(2026, 11, 22, 9, 41);
@@ -38,6 +40,7 @@ class _FakeNoticeRepository extends MockNoticeRepository {
   bool failFetch = false;
   Duration fetchDelay = Duration.zero;
   bool failSave = false;
+  Exception? saveError;
   Duration saveDelay = Duration.zero;
 
   @override
@@ -48,8 +51,13 @@ class _FakeNoticeRepository extends MockNoticeRepository {
   }
 
   @override
+  Future<void> reorder(List<int> ids) =>
+      saveError == null ? super.reorder(ids) : Future.error(saveError!);
+
+  @override
   Future<void> save(NoticeBoard board) async {
     if (saveDelay > Duration.zero) await Future<void>.delayed(saveDelay);
+    if (saveError case final error?) throw error;
     if (failSave) throw Exception('저장 실패');
     return super.save(board);
   }
@@ -883,6 +891,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...mockStoreData(),
           clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 22, 3)),
         ],
         child: const ReplyApp(initialLocation: '/'),
@@ -912,4 +921,51 @@ void main() {
     await _tap(tester, find.text('다시 시도'));
     expect(_contents(tester), hasLength(4));
   });
+
+  test('등록은 됐는데 응답만 늦으면 등록한 것으로 본다', () async {
+    final container = ProviderContainer.test(
+      overrides: [
+        noticeRepositoryProvider.overrideWithValue(repository),
+        clockProvider.overrideWithValue(() => _now),
+      ],
+    );
+    container.listen(noticeBoardViewModelProvider, (_, _) {});
+    await container.read(noticeBoardViewModelProvider.future);
+    final notice = _notice(9);
+    await repository.save(NoticeBoard(notices: [notice]));
+    repository.saveError = const NoticeBoardOutdated();
+    final board = container.read(noticeBoardViewModelProvider.notifier);
+    expect(await board.add(notice.withId(StoreNotice.unsavedId)), isTrue);
+    expect(
+      container.read(noticeBoardViewModelProvider).value!.notices.single.id,
+      9,
+    );
+  });
+
+  for (final (name, change)
+      in <(String, Future<bool?> Function(NoticeBoardViewModel))>[
+        ('추가', (board) => board.add(_notice(StoreNotice.unsavedId))),
+        ('수정', (board) => board.edit(_notice(1))),
+        ('순서', (board) => board.move(0, 1)),
+      ]) {
+    test('서버의 공지가 달라 $name에 실패하면 서버의 공지를 다시 보여 준다', () async {
+      final container = ProviderContainer.test(
+        overrides: [
+          noticeRepositoryProvider.overrideWithValue(repository),
+          clockProvider.overrideWithValue(() => _now),
+        ],
+      );
+      container.listen(noticeBoardViewModelProvider, (_, _) {});
+      await container.read(noticeBoardViewModelProvider.future);
+      await repository.save(NoticeBoard(notices: [_notice(9)]));
+      repository.saveError = const NoticeBoardOutdated();
+      final board = container.read(noticeBoardViewModelProvider.notifier);
+      expect(await change(board), isFalse);
+      final notices = container
+          .read(noticeBoardViewModelProvider)
+          .value!
+          .notices;
+      expect(notices.map((notice) => notice.id), [9]);
+    });
+  }
 }

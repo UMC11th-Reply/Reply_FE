@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/repositories/store_repository.dart';
 import '../../../domain/models/store_info.dart';
+import '../../core/app_resume.dart';
 import '../../core/reply_text_limit.dart';
 import 'store_draft_view_model.dart';
 
@@ -58,10 +59,13 @@ class OnboardingStoreViewModel extends StoreProfileViewModel {
 }
 
 /// 홈과 마이에 보여 줄 저장된 가게 정보. 고치는 중인 값은 섞이지 않는다.
-final savedStoreProfileProvider = FutureProvider<StoreProfile>(
-  (ref) => ref.watch(storeRepositoryProvider).fetchProfile(),
-  retry: (_, _) => null,
-);
+final savedStoreProfileProvider = FutureProvider.autoDispose<StoreProfile>((
+  ref,
+) {
+  // 불러오지 못했으면 앱으로 돌아올 때 다시 불러온다.
+  ref.watch(appResumeProvider);
+  return ref.watch(storeRepositoryProvider).fetchProfile();
+}, retry: (_, _) => null);
 
 final storeProfileViewModelProvider =
     AsyncNotifierProvider.autoDispose<

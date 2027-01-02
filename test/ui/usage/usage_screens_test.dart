@@ -5,24 +5,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reply/data/clock.dart';
+import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/data/repositories/usage_repository.dart';
 import 'package:reply/data/services/reward_ad_service.dart';
 import 'package:reply/domain/models/reply_usage.dart';
 import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
 import 'package:reply/ui/home/home_screen.dart';
+import 'package:reply/ui/template/view_models/phrase_account_view_model.dart';
+import 'package:reply/ui/usage/view_models/ad_reward_view_model.dart';
 import 'package:reply/ui/usage/views/ad_reward_dialog.dart';
 import 'package:reply/ui/usage/views/usage_calendar.dart';
 import 'package:reply/ui/usage/views/usage_hero_card.dart';
 import 'package:reply/ui/usage/views/usage_screen.dart';
 
+import '../../mock_repositories.dart';
 import '../core/widget_support.dart';
+import '../template/phrase_test_support.dart';
 
 class _FakeUsageRepository implements UsageRepository {
   _FakeUsageRepository(this.usage);
   ReplyUsage usage;
   bool failFetch = false;
   bool failReward = false;
+  bool rewardMissing = false;
 
   @override
   Future<ReplyUsage> fetch() async {
@@ -31,7 +37,8 @@ class _FakeUsageRepository implements UsageRepository {
   }
 
   @override
-  Future<ReplyUsage> receiveAdReward() async {
+  Future<ReplyUsage> receiveAdReward(ReplyUsage before) async {
+    if (rewardMissing) throw const AdRewardNotReceived();
     if (failReward) throw Exception('지급 실패');
     return usage = usage.copyWith(adCount: usage.adCount + adRewardCount);
   }
@@ -51,6 +58,7 @@ class _FakeAd implements RewardAdService {
 
 ReplyUsage _usage(int remaining) => ReplyUsage(
   today: DateTime(2026, 11, 22),
+  usedCount: 30 - remaining,
   dailyCounts: remaining == 30 ? const {} : {22: 30 - remaining},
 );
 
@@ -174,6 +182,42 @@ void main() {
     expect(find.text('AI 답글 5회를 받았어요'), findsOneWidget);
   });
 
+  testWidgets('광고를 보기 전 사용량을 확인하지 못하면 광고를 띄우지 않는다', (tester) async {
+    await open(tester);
+    await tap(tester, find.byTooltip('크레딧'));
+    repository.failFetch = true;
+    await tap(tester, find.text('광고 보기'));
+    expect(ad.showCount, 0);
+    expect(find.text('광고 보기'), findsOneWidget);
+  });
+
+  testWidgets('키보드에서 답글을 쓰고 앱으로 돌아오면 줄어든 횟수를 보여 준다', (tester) async {
+    await open(tester);
+    expect(find.text('21회'), findsOneWidget);
+    repository.usage = _usage(20);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('20회'), findsOneWidget);
+  });
+
+  testWidgets('다시 확인해도 보상이 없으면 새 광고를 볼 수 있다', (tester) async {
+    repository.rewardMissing = true;
+    await open(tester);
+    await tap(tester, find.byTooltip('크레딧'));
+    await tester.tap(find.text('광고 보기'));
+    await tester.pump();
+    ad.closed.complete(RewardAdResult.completed);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('답글 다시 받기'));
+    await tester.tap(find.text('광고 보기'));
+    await tester.pump();
+    expect(ad.showCount, 2);
+    ad.closed.complete(RewardAdResult.dismissed);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('답글을 못 받고 팝업을 닫아도 다시 열면 광고 없이 받는다', (tester) async {
     repository.failReward = true;
     await open(tester);
@@ -196,12 +240,38 @@ void main() {
     expect(find.text('광고 보기'), findsOneWidget);
   });
 
+  test('다른 계정으로 로그인하면 앞 회원이 못 받은 보상을 잊는다', () async {
+    repository.failReward = true;
+    final container = ProviderContainer.test(
+      overrides: [
+        usageRepositoryProvider.overrideWithValue(repository),
+        rewardAdServiceProvider.overrideWithValue(ad),
+        phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
+      ],
+    );
+    await container.read(phraseAccountProvider.future);
+    container.listen(adRewardViewModelProvider, (_, _) {});
+    final watching = container
+        .read(adRewardViewModelProvider.notifier)
+        .watchAd();
+    await pumpEventQueue();
+    ad.closed.complete(RewardAdResult.completed);
+    await watching;
+    expect(
+      container.read(adRewardViewModelProvider),
+      AdRewardStatus.rewardFailed,
+    );
+
+    await container.read(phraseAccountProvider.notifier).signIn('2');
+    expect(container.read(adRewardViewModelProvider), AdRewardStatus.idle);
+  });
+
   test('달이 바뀌면 사용 기록과 광고로 받은 답글을 새로 시작한다', () async {
     var now = DateTime(2026, 11, 30);
     final repository = MockUsageRepository(() => now);
     expect((await repository.fetch()).usedCount, isPositive);
     now = DateTime(2026, 12, 1);
-    final usage = await repository.receiveAdReward();
+    final usage = await repository.receiveAdReward(ReplyUsage(today: now));
     expect(usage.today.month, 12);
     expect(usage.usedCount, 0);
     expect(usage.adCount, adRewardCount);
@@ -211,7 +281,12 @@ void main() {
     var now = DateTime(2026, 11, 30);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [clockProvider.overrideWithValue(() => now)],
+        overrides: [
+          clockProvider.overrideWithValue(() => now),
+          usageRepositoryProvider.overrideWithValue(
+            MockUsageRepository(() => now),
+          ),
+        ],
         child: MaterialApp(theme: buildReplyTheme(), home: const UsageScreen()),
       ),
     );
@@ -229,7 +304,12 @@ void main() {
     var now = DateTime(2026, 11, 30, 23, 59);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [clockProvider.overrideWithValue(() => now)],
+        overrides: [
+          clockProvider.overrideWithValue(() => now),
+          usageRepositoryProvider.overrideWithValue(
+            MockUsageRepository(() => now),
+          ),
+        ],
         child: MaterialApp(theme: buildReplyTheme(), home: const UsageScreen()),
       ),
     );

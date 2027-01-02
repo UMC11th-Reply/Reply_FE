@@ -18,6 +18,7 @@ import 'package:reply/ui/history/reply_history_view_model.dart';
 import 'package:reply/ui/home/home_screen.dart';
 import 'package:reply/ui/my/my_screen.dart';
 
+import '../../mock_repositories.dart';
 import 'widget_support.dart';
 
 const longLabel = '글자 크기를 확대한 작은 화면에서 줄바꿈과 가독성을 점검하는 예시입니다.';
@@ -56,6 +57,7 @@ void main() {
       ProviderScope(
         overrides: [
           replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
+          ...mockStoreData(),
         ],
         child: const ReplyApp(initialLocation: '/'),
       ),

@@ -9,6 +9,7 @@ import 'package:reply/ui/core/reply_theme.dart';
 import 'package:reply/ui/store/view_models/banned_words_view_model.dart';
 import 'package:reply/ui/store/views/banned_words_screen.dart';
 
+import '../../mock_repositories.dart';
 import '../core/widget_support.dart';
 
 void main() {
@@ -112,7 +113,10 @@ void main() {
 
   testWidgets('마이에서 저장 후 변경을 버리면 마지막 저장 목록으로 다시 열린다', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+      ProviderScope(
+        overrides: mockStoreData(),
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('마이'));

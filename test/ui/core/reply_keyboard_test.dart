@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 
+import '../../mock_repositories.dart';
 import 'widget_support.dart';
 
 const _height = 844.0;
@@ -45,7 +46,10 @@ Future<void> _open(
   tester.view.padding = FakeViewPadding(top: 47, bottom: safeBottom);
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    ProviderScope(child: ReplyApp(initialLocation: path)),
+    ProviderScope(
+      overrides: mockStoreData(),
+      child: ReplyApp(initialLocation: path),
+    ),
   );
   await tester.pumpAndSettle();
 }

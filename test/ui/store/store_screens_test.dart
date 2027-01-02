@@ -22,6 +22,7 @@ import 'package:reply/ui/store/views/store_menu_screen.dart';
 import 'package:reply/ui/store/views/store_profile_photo.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
 
+import '../../mock_repositories.dart';
 import '../core/widget_support.dart';
 
 final _png = base64Decode(
@@ -768,7 +769,10 @@ void main() {
 
   testWidgets('마이에서 가게 정보 화면을 열고 돌아온다', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: ReplyApp(initialLocation: '/')),
+      ProviderScope(
+        overrides: mockStoreData(),
+        child: const ReplyApp(initialLocation: '/'),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('마이'));
@@ -822,5 +826,23 @@ void main() {
     await tester.tap(find.text('홈'));
     await tester.pumpAndSettle();
     expect(find.text('새 가게 사장님,'), findsOneWidget);
+  });
+
+  testWidgets('가게 이름을 불러오지 못했으면 앱으로 돌아올 때 다시 불러온다', (tester) async {
+    final repository = _FakeStoreRepository()..failFetch = true;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeRepositoryProvider.overrideWithValue(repository)],
+        child: const ReplyApp(initialLocation: '/'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('사장님,'), findsOneWidget);
+    repository.failFetch = false;
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('리플리 카페 사장님,'), findsOneWidget);
   });
 }

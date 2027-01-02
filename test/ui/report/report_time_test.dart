@@ -14,6 +14,7 @@ import 'package:reply/ui/home/widgets/recent_replies_section.dart';
 import 'package:reply/ui/report/view_models/report_view_model.dart';
 import 'package:reply/ui/report/views/monthly_report_screen.dart';
 
+import '../../mock_repositories.dart';
 import '../core/widget_support.dart';
 
 const november = YearMonth(2026, 11);
@@ -37,6 +38,7 @@ class _Session {
   _Session(this.t, this.now, {List<YearMonth> shown = const [november]}) {
     container = ProviderContainer(
       overrides: [
+        ...mockStoreData(),
         clockProvider.overrideWithValue(() => now),
         replyRepositoryProvider.overrideWithValue(MockReplyRepository()),
         reportArrivalStoreProvider.overrideWithValue(

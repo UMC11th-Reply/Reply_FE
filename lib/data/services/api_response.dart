@@ -28,3 +28,8 @@ T? fromCode<T extends Enum>(List<T> values, Object? code) {
   final name = (code as String?)?.replaceAll('_', '').toLowerCase();
   return values.where((value) => value.name.toLowerCase() == name).firstOrNull;
 }
+
+/// [fromCode]와 반대로 서버에 보낼 코드로 바꾼다.
+String toCode(Enum value) => value.name
+    .replaceAllMapped(RegExp('[A-Z]'), (match) => '_${match[0]}')
+    .toUpperCase();

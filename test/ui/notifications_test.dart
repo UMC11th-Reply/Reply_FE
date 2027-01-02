@@ -27,6 +27,8 @@ import 'package:reply/ui/report/views/monthly_report_screen.dart';
 
 import 'core/widget_support.dart';
 
+import '../mock_repositories.dart';
+
 final now = DateTime.utc(2026, 12, 25, 3);
 final sheet = find.byType(DraggableScrollableSheet);
 final list = find.descendant(
@@ -115,6 +117,7 @@ Future<void> launch(
     ProviderScope(
       overrides: [
         clockProvider.overrideWithValue(() => now),
+        ...mockStoreData(),
         if (arrival != null)
           reportArrivalStoreProvider.overrideWithValue(arrival),
         notificationRepositoryProvider.overrideWithValue(repo),
@@ -863,6 +866,7 @@ void main() {
       ProviderScope(
         overrides: [
           clockProvider.overrideWithValue(() => now),
+          ...mockStoreData(),
           notificationRepositoryProvider.overrideWithValue(
             MockNotificationRepository.sample(now),
           ),

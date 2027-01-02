@@ -27,6 +27,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../mock_repositories.dart';
 import '../core/widget_support.dart';
 
 const october = YearMonth(2026, 10);
@@ -50,6 +51,7 @@ List<Override> sharing(MockReplyRepository replies, {DateTime? at}) {
   final now = at ?? january;
   final samples = SampleReplies(now);
   return [
+    ...mockStoreData(),
     clockProvider.overrideWithValue(() => now),
     replyRepositoryProvider.overrideWithValue(replies),
     reportRepositoryProvider.overrideWithValue(

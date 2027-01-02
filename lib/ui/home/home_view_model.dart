@@ -17,8 +17,8 @@ typedef HomeNotice = ({
 
 const _homeNoticeCount = 3;
 
-// 각 기능에서 표시 데이터를 제공하기 전까지 사용하는 합성 예시.
-final homeSummaryProvider = Provider((ref) {
+/// 홈에 보여 줄 가게, 사용량, 공지 정보.
+final homeSummaryProvider = Provider.autoDispose((ref) {
   final now = ref.watch(todayProvider);
   final next = DateTime(now.year, now.month + 1);
   return (
