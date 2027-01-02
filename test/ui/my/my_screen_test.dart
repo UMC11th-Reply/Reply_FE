@@ -12,6 +12,10 @@ import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/notification_settings_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../auth_support.dart';
 
@@ -128,17 +132,16 @@ void main() {
       );
     }
     expect(setting('서비스 공지').value, isFalse);
-    await tester.tap(find.text('서비스 공지'));
-    await tester.pumpAndSettle();
-    expect(setting('서비스 공지').value, isTrue);
-
     await tester.tap(find.text('전체 알림'));
     await tester.pumpAndSettle();
     expect(setting('서비스 공지').value, isFalse);
     expect(setting('서비스 공지').onChanged, isNull);
+    // 다시 켜면 꺼 두었던 알림까지 모두 켜진다.
     await tester.tap(find.text('전체 알림'));
     await tester.pumpAndSettle();
-    expect(setting('서비스 공지').value, isTrue);
+    for (final label in ['크레딧', '서비스 공지', '월간 리포트']) {
+      expect(setting(label).value, isTrue, reason: label);
+    }
 
     await tester.tap(find.byTooltip('뒤로가기'));
     await tester.pumpAndSettle();
@@ -153,6 +156,24 @@ void main() {
     expect(find.byType(MyScreen), findsOneWidget);
     await tester.tap(find.text('홈'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('키보드 진동은 처음에 켜져 있고 바꾼 값을 기억한다', (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+    final row = find.widgetWithText(SwitchListTile, '키보드 진동');
+    for (final expected in [true, false]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const ProviderScope(child: ReplyApp(initialLocation: '/my/settings')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(row).value, expected);
+      expect(tester.getSize(row).height, 56);
+      if (expected) await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('설정의 두 약관 화면에 Figma 미리보기 본문을 표시한다', (tester) async {
