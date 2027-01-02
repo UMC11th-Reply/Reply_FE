@@ -11,6 +11,7 @@ import 'package:reply/ui/onboarding/splash_screen.dart';
 import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/notification_settings_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
+import 'package:reply/ui/store/views/store_profile_photo.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
 
 import '../../auth_support.dart';
@@ -52,13 +53,7 @@ void main() {
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
     expect(find.byType(MyScreen), findsOneWidget);
-    final avatar = find.byWidgetPredicate(
-      (widget) =>
-          widget is Image &&
-          widget.image is AssetImage &&
-          (widget.image as AssetImage).assetName ==
-              'assets/ui/my_profile_avatar.png',
-    );
+    final avatar = find.byType(StoreProfilePhoto);
     expect(tester.getSize(avatar), const Size.square(72));
     expect(find.text('메뉴 및 서비스'), findsOneWidget);
     await tester.tap(avatar);

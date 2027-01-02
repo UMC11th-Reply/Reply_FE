@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/store_repository.dart';
+import 'package:reply/data/services/profile_photo_picker.dart';
 import 'package:reply/domain/models/store_info.dart';
 import 'package:reply/ui/core/reply_buttons.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
@@ -15,9 +19,14 @@ import 'package:reply/ui/store/view_models/store_profile_view_model.dart';
 import 'package:reply/ui/store/views/banned_words_screen.dart';
 import 'package:reply/ui/store/views/reward_policy_screen.dart';
 import 'package:reply/ui/store/views/store_menu_screen.dart';
+import 'package:reply/ui/store/views/store_profile_photo.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
 
 import '../core/widget_support.dart';
+
+final _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
 
 class _FakeStoreRepository extends MockStoreRepository {
   bool failFetch = false;
@@ -90,6 +99,7 @@ void main() {
       await _open(tester, const StoreProfileScreen(), repository);
       await tester.enterText(find.byType(TextField), '  새 가게 ');
       await tester.tap(find.text('음식점'));
+      await tester.ensureVisible(find.text('요기요'));
       await tester.tap(find.text('요기요'));
       await tester.pump();
       expect(_selected(tester, '음식점'), isTrue);
@@ -141,7 +151,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(StoreProfileScreen)),
       );
-      final name = container.listen(storeNameProvider, (_, _) {});
+      final name = container.listen(savedStoreProfileProvider, (_, _) {});
       await tester.pumpAndSettle();
       expect(name.read().hasError, isTrue);
       repository.failFetch = false;
@@ -150,7 +160,7 @@ void main() {
       expect(find.text('다시 시도'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.text('리플리 카페'), findsOneWidget);
-      expect(name.read().value, '리플리 카페', reason: '홈과 마이의 이름도 다시 불러온다');
+      expect(name.read().value?.name, '리플리 카페', reason: '홈과 마이의 이름도 다시 불러온다');
     });
 
     testWidgets('저장하지 않고 나갈 때 확인한다', (tester) async {
@@ -169,6 +179,113 @@ void main() {
       expect(find.byType(StoreProfileScreen), findsNothing);
       await _reopen(tester);
       expect(_selected(tester, '카페, 디저트'), isTrue);
+    });
+  });
+
+  group('가게 사진', () {
+    Object? picked;
+    setUp(() => picked = null);
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storeRepositoryProvider.overrideWithValue(repository),
+            profilePhotoPickerProvider.overrideWithValue(() async {
+              if (picked case final Exception error) throw error;
+              return picked as Uint8List?;
+            }),
+          ],
+          child: MaterialApp(
+            theme: buildReplyTheme(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Column(
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const StoreProfileScreen(),
+                        ),
+                      ),
+                      child: const Text('열기'),
+                    ),
+                    Expanded(child: MyScreen(onSettings: () {})),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await _reopen(tester);
+    }
+
+    StoreProfilePhoto photo(WidgetTester tester) =>
+        tester.widget(find.byType(StoreProfilePhoto));
+
+    testWidgets('사진이 없으면 고른 업종의 아이콘을 보여 준다', (tester) async {
+      await open(tester);
+      expect(photo(tester).category, StoreCategory.cafe);
+      expect(_button(tester, '지우기').onPressed, isNull);
+      await tester.tap(find.text('헤어'));
+      await tester.pump();
+      expect(photo(tester).category, StoreCategory.hair);
+      for (final category in StoreCategory.values) {
+        await rootBundle.load('assets/ui/store_${category.name}.png');
+      }
+    });
+
+    testWidgets('사진을 올려 저장하면 마이에도 보이고, 지우면 업종 아이콘으로 돌아간다', (tester) async {
+      await open(tester);
+      picked = _png;
+      await tester.tap(find.text('사진 올리기'));
+      await tester.pumpAndSettle();
+      expect(photo(tester).photo, same(_png));
+      expect((await repository.fetchProfile()).photo, isNull, reason: '저장 전');
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreProfileScreen), findsNothing);
+      expect(photo(tester).photo, same(_png));
+
+      await _reopen(tester);
+      await tester.tap(find.text('지우기'));
+      await tester.pump();
+      expect(photo(tester).photo, isNull);
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      expect(photo(tester).photo, isNull);
+      expect(photo(tester).category, StoreCategory.cafe);
+    });
+
+    testWidgets('고르지 않고 닫으면 그대로 두고, 맞지 않는 사진은 토스트로 알린다', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('사진 올리기'));
+      await tester.pumpAndSettle();
+      expect(photo(tester).photo, isNull);
+      expect(find.byType(SnackBar), findsNothing);
+      picked = const UnsupportedPhotoException();
+      await tester.tap(find.text('사진 올리기'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('10MB까지 올릴 수 있어요'), findsOneWidget);
+      expect(photo(tester).photo, isNull);
+    });
+
+    test('JPG, PNG, HEIC만 받는다', () {
+      Uint8List bytes(List<int> value) => Uint8List.fromList(value);
+      expect(isSupportedPhoto(_png), isTrue);
+      expect(isSupportedPhoto(bytes([0xFF, 0xD8, 0xFF, 0xE0])), isTrue);
+      expect(
+        isSupportedPhoto(bytes([0, 0, 0, 24, ...'ftypheic'.codeUnits])),
+        isTrue,
+      );
+      expect(isSupportedPhoto(bytes('GIF89a'.codeUnits)), isFalse);
+      expect(
+        isSupportedPhoto(bytes([0, 0, 0, 24, ...'ftypmp42'.codeUnits])),
+        isFalse,
+      );
+      expect(isSupportedPhoto(Uint8List(0)), isFalse);
     });
   });
 

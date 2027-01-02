@@ -22,7 +22,7 @@ final homeSummaryProvider = Provider((ref) {
   final now = ref.watch(todayProvider);
   final next = DateTime(now.year, now.month + 1);
   return (
-    storeName: ref.watch(storeNameProvider).value ?? '',
+    storeName: ref.watch(savedStoreProfileProvider).value?.name ?? '',
     month: now.month,
     // 불러오는 중이거나 실패하면 null이다.
     remaining: ref.watch(usageViewModelProvider).value?.remainingCount,

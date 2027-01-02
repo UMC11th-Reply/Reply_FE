@@ -65,20 +65,30 @@ const _commonApps = {
 
 @immutable
 class StoreProfile {
-  const StoreProfile({this.name = '', this.category, this.apps = const {}});
+  const StoreProfile({
+    this.name = '',
+    this.category,
+    this.apps = const {},
+    this.photo,
+  });
 
   final String name;
   final StoreCategory? category;
   final Set<ReviewApp> apps;
 
+  /// 직접 올린 사진. 없으면 업종 아이콘을 보여 준다.
+  final Uint8List? photo;
+
   StoreProfile copyWith({
     String? name,
     StoreCategory? category,
     Set<ReviewApp>? apps,
+    Uint8List? Function()? photo,
   }) => StoreProfile(
     name: name ?? this.name,
     category: category ?? this.category,
     apps: apps ?? this.apps,
+    photo: photo == null ? this.photo : photo(),
   );
 
   @override
@@ -86,11 +96,12 @@ class StoreProfile {
       other is StoreProfile &&
       other.name == name &&
       other.category == category &&
-      setEquals(other.apps, apps);
+      setEquals(other.apps, apps) &&
+      identical(other.photo, photo);
 
   @override
   int get hashCode =>
-      Object.hash(name, category, Object.hashAllUnordered(apps));
+      Object.hash(name, category, Object.hashAllUnordered(apps), photo);
 }
 
 @immutable
