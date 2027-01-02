@@ -46,6 +46,19 @@ class _FlakyRepository extends MockFeedbackRepository {
   }
 }
 
+/// 문의를 받을 때마다 사진 주소가 바뀐다.
+class _PhotoRepository extends MockFeedbackRepository {
+  int _details = 0;
+
+  @override
+  Future<FeedbackEntry> detail(String id) async => FeedbackEntry(
+    id: id,
+    createdAt: DateTime(2026, 12, 30),
+    draft: const FeedbackDraft(type: FeedbackType.bug, title: '제목'),
+    imageUrls: ['https://test/${++_details}.png'],
+  );
+}
+
 Future<void> _mount(
   WidgetTester tester,
   Widget child, {
@@ -346,6 +359,27 @@ void main() {
       await tap('홈');
     });
   }
+
+  testWidgets('불러오지 못한 사진을 누르면 새 주소를 받아 다시 불러온다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    Finder photo(int n) => find.image(NetworkImage('https://test/$n.png'));
+    await _mount(
+      tester,
+      const FeedbackDetailScreen(feedbackId: '1'),
+      repository: _PhotoRepository(),
+    );
+    await tester.pumpAndSettle();
+    expect(photo(1), findsOneWidget);
+    final retry = find.bySemanticsLabel('사진 다시 불러오기');
+    expect(
+      tester.getSemantics(retry),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+    await _tap(tester, retry);
+    expect(photo(1), findsNothing);
+    expect(photo(2), findsOneWidget);
+    semantics.dispose();
+  });
 
   testWidgets('작성 유형 교체와 이탈 뒤 늦은 사진 선택 결과가 다음 화면에 남지 않는다', (tester) async {
     final pending = Completer<Uint8List?>();
