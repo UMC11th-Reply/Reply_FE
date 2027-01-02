@@ -49,8 +49,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// 마지막으로 누른 로그인만 처리한다.
   var _attempt = 0;
 
+  /// 카카오·Apple의 결과를 기다리는 중이다. 약관을 저장하는 동안에는 false다.
+  var _waitingSocial = false;
+
   /// 약관을 닫았다가 다시 로그인해도 처음 가입한 회원으로 본다.
-  var _isNewMember = false;
+  // ponytail: 로그인 수단으로만 구분한다. 같은 수단의 다른 계정까지 나누려면 회원 번호가 필요하다.
+  final _newMembers = <SocialProvider>{};
 
   @override
   void initState() {
@@ -66,10 +70,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   /// 카카오톡에서 로그인하지 않고 돌아오면 결과가 오지 않아 버튼을 다시 푼다.
   void _unlockAfterReturn() {
-    if (!_busy) return;
+    if (!_waitingSocial) return;
     final attempt = _attempt;
     Timer(const Duration(seconds: 3), () {
-      if (mounted && _busy && attempt == _attempt) {
+      if (mounted && _waitingSocial && attempt == _attempt) {
         setState(() => _busy = false);
       }
     });
@@ -78,25 +82,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _signIn(SocialProvider provider) async {
     if (_busy) return;
     final attempt = ++_attempt;
-    setState(() => _busy = true);
+    setState(() => _busy = _waitingSocial = true);
     final auth = ref.read(authRepositoryProvider);
     try {
       final login = await auth.signIn(provider);
       if (login == null || !mounted || attempt != _attempt) return;
-      _isNewMember |= login.isNewMember;
+      _waitingSocial = false;
+      if (login.isNewMember) _newMembers.add(provider);
       if (!login.requiredTermsAgreed) {
         final agreed = await showTermsAgreement(context);
         if (agreed == null) return;
         await auth.agreeToTerms(login, agreed);
       }
       await auth.start(login);
-      if (mounted) widget.onSignedIn(_isNewMember);
+      if (mounted) widget.onSignedIn(_newMembers.contains(provider));
     } catch (_) {
       if (mounted && attempt == _attempt) {
         showReplyToast(context, '로그인하지 못했어요. 다시 시도해 주세요.');
       }
     } finally {
-      if (mounted && attempt == _attempt) setState(() => _busy = false);
+      if (mounted && attempt == _attempt) {
+        setState(() => _busy = _waitingSocial = false);
+      }
     }
   }
 
