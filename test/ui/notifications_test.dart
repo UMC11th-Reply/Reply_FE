@@ -650,6 +650,12 @@ void main() {
           find.descendant(of: row, matching: find.byType(Text)),
           findsNWidgets(item.description == null ? 2 : 3),
         );
+        if (item.description case final text?) {
+          expect(
+            find.descendant(of: row, matching: find.text(text)),
+            findsOneWidget,
+          );
+        }
         final image = t.widget<Image>(
           find.descendant(of: row, matching: find.byType(Image)),
         );
