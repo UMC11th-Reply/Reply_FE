@@ -72,6 +72,13 @@ Future<void> open(
   await t.pumpAndSettle();
 }
 
+/// 다른 앱에 다녀온 것처럼 만든다.
+Future<void> resume(WidgetTester t) async {
+  t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await t.pumpAndSettle();
+}
+
 Future<void> tap(WidgetTester t, Finder target) async {
   await t.ensureVisible(target);
   await t.pumpAndSettle();
@@ -190,22 +197,29 @@ void main() {
   testWidgets('없던 리포트가 늦게 도착하면 앱으로 돌아올 때 보여 준다', (t) async {
     final repo = FakeReportRepository(reports: [], now: january);
     await open(t, repo);
-    Future<void> resume() async {
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await t.pumpAndSettle();
-    }
-
-    await resume();
+    await resume(t);
     expect(find.text('12월 리포트가 없어요'), findsOneWidget);
     // 새로 도착한 리포트가 없으면 보던 달을 다시 받지 않는다.
     expect(repo.requested, [december]);
 
     repo.reports[december] = sampleReport(december);
-    await resume();
+    await resume(t);
     expect(find.text('12월 리포트가 없어요'), findsNothing);
     expect(find.text('38'), findsOneWidget);
     expect(repo.read, {december});
+  });
+
+  testWidgets('앱으로 돌아와 목록을 다시 받지 못해도 보던 리포트를 그대로 둔다', (t) async {
+    final repo = FakeReportRepository();
+    await open(t, repo);
+    await tap(t, find.byTooltip('이전 달'));
+
+    repo.listFailing = true;
+    await resume(t);
+    expect(repo.listRequests, 2);
+    expect(find.text('2026년 10월'), findsOneWidget);
+    expect(find.byType(ReportSummaryCard), findsOneWidget);
+    expect(find.text('리포트를 불러오지 못했어요.'), findsNothing);
   });
 
   testWidgets('볼 수 없는 달로 열면 가장 최근 리포트를 보여 준다', (t) async {
@@ -407,9 +421,7 @@ void main() {
       final opened = <YearMonth>[];
       await open(t, FakeReportRepository(), page: home(opened.add));
       await tap(t, find.text('다음에 볼게요'));
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await t.pumpAndSettle();
+      await resume(t);
       expect(find.byType(ReplyDialog), findsNothing);
       expect(opened, isEmpty);
     });
