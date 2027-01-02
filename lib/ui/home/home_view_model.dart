@@ -12,6 +12,7 @@ typedef HomeNotice = ({
   String? period,
   bool pinned,
   NoticeStatus status,
+  bool everyReply,
 });
 
 const _homeNoticeCount = 3;
@@ -30,14 +31,14 @@ final homeSummaryProvider = Provider((ref) {
     notices: ref
         .watch(noticeBoardViewModelProvider)
         .value
-        ?.newestFirst
-        .take(_homeNoticeCount)
+        ?.recentForHome(_homeNoticeCount)
         .map<HomeNotice>(
           (notice) => (
             text: notice.content,
             period: noticePeriod(notice, now),
             pinned: notice.isPinned,
             status: notice.statusOn(now),
+            everyReply: notice.insertion == NoticeInsertion.everyReply,
           ),
         )
         .toList(),
