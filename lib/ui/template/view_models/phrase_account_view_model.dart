@@ -71,7 +71,11 @@ class PhraseAccountViewModel extends AsyncNotifier<PhraseAccount> {
     final auth = ref.read(authRepositoryProvider);
     await _exclusively(() async {
       await auth.logout();
-      await _expire(state.value ?? await future);
+      try {
+        await _expire(state.value ?? await future);
+      } catch (_) {
+        // 토큰은 이미 지웠다. 저장하지 못해도 다음에 앱을 켤 때 다시 처리한다.
+      }
     });
     if (!isBusy) auth.onExpired?.call();
   }

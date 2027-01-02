@@ -686,6 +686,23 @@ void main() {
       expect(splash, findsOneWidget);
     });
 
+    screenTest('만료된 상태를 저장하지 못해도 거절된 로그인은 끝내고 온보딩으로 간다', (tester) async {
+      await launch();
+      await addAs('1');
+      await open(tester, '/');
+      members.refuses = true;
+      // 토큰만 지우고 그 뒤로는 저장하지 못한다.
+      device.stepsLeft = 1;
+      await expectLater(
+        account().identify(),
+        throwsA(isA<SignedOutException>()),
+      );
+      await tester.pumpAndSettle();
+      expect(device.token, isNull);
+      expect(shown(), const PhraseAccount.expired('1'));
+      expect(splash, findsOneWidget);
+    });
+
     screenTest('로그아웃하는 중에는 탈퇴를 받지 않는다', (tester) async {
       await launch();
       await addAs('1');
