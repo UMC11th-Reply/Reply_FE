@@ -97,9 +97,10 @@ class _Members implements MemberRepository {
       auth.expire();
       throw const SignedOutException();
     }
-    if (refuses) throw const SignedOutException();
+    final refused = refuses;
     final owner = auth.device.token!;
     await answering?.future;
+    if (refused) throw const SignedOutException();
     if (!answers) throw StateError('offline');
     return owner;
   }
@@ -288,6 +289,36 @@ void main() {
     await expectLater(logInAs('2'), throwsA(isA<SignedOutException>()));
     expect(device.token, isNull);
     expect(shown(), signedOut);
+  });
+
+  test('로그인한 채 회원 조회가 거절되면 토큰을 지우고 만료된 상태로 바꾼다', () async {
+    await launch();
+    await addAs('1');
+    await launch();
+    members.refuses = true;
+    await expectLater(account().identify(), throwsA(isA<SignedOutException>()));
+    expect(device.token, isNull);
+    expect(shown(), const PhraseAccount.expired('1'));
+    expect(device.categories, contains('1'));
+  });
+
+  test('늦게 도착한 거절은 새로 로그인한 회원을 로그아웃시키지 않는다', () async {
+    await launch();
+    await addAs('1');
+    await launch();
+    members.refuses = true;
+    final answering = members.answering = Completer<void>();
+    final identifying = account().identify();
+    await pumpEventQueue();
+    members
+      ..refuses = false
+      ..answering = null;
+    await account().signOut();
+    await logInAs('2');
+    answering.complete();
+    await expectLater(identifying, throwsA(isA<SignedOutException>()));
+    expect(device.token, '2');
+    expect(shown(), const PhraseAccount.signedIn('2'));
   });
 
   test('로그인하며 회원을 확인하는 동안에는 직전 회원의 문구를 숨긴다', () async {
@@ -619,6 +650,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(device.token, isNull);
       expect(device.categories, isNot(contains('1')));
+      expect(shown(), signedOut);
+      expect(splash, findsOneWidget);
+    });
+
+    screenTest('탈퇴할 회원을 확인하는 동안 다른 회원이 로그인하면 그 회원의 문구를 지우지 않는다', (
+      tester,
+    ) async {
+      await launch();
+      await addAs('2');
+      await account().signOut();
+      members.answers = false;
+      await logInAs('1');
+      await open(tester, '/');
+      final answering = members.answering = Completer<void>();
+      await leave(tester, '회원 탈퇴', '탈퇴하기');
+      members.answering = null;
+      await account().signOut();
+      await logInAs('2');
+      answering.complete();
+      await tester.pumpAndSettle();
+      expect(device.token, '2');
+      expect(device.categories, contains('2'));
+      expect(shown(), const PhraseAccount.signedIn('2'));
+    });
+
+    screenTest('회원을 다시 확인하다 거절되면 온보딩으로 간다', (tester) async {
+      device.token = '1';
+      await open(tester, '/');
+      await go(tester, '/my/phrases');
+      members.refuses = true;
+      await tap(tester, find.text('다시 시도'));
+      expect(device.token, isNull);
       expect(shown(), signedOut);
       expect(splash, findsOneWidget);
     });

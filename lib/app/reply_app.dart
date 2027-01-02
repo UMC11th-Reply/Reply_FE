@@ -385,8 +385,8 @@ Future<void> _withdraw(ProviderContainer container, String? accountId) async {
       (await container.read(phraseRepositoryProvider).fetchAccount()).id;
   if (id == null &&
       (container.read(phraseAccountProvider).value?.isUnknown ?? false)) {
-    await account.identify();
-    id = container.read(phraseAccountProvider).value?.id;
+    // 기다리는 동안 다른 회원이 로그인했으면 그 회원을 탈퇴시키지 않는다.
+    id = await account.identify();
     if (id == null) throw StateError('탈퇴할 회원을 확인하지 못했습니다.');
   }
   await (id == null ? account.signOut() : account.withdraw(id));

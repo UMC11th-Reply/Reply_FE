@@ -49,13 +49,31 @@ class PhraseAccountViewModel extends AsyncNotifier<PhraseAccount> {
     }
   }
 
-  /// 서버에서 회원 번호를 받아 계정을 맞춘다. 받지 못하면 그대로 두고 오류로 끝난다.
-  Future<void> identify() async {
+  /// 서버에서 회원 번호를 받아 계정을 맞추고 그 번호를 돌려준다. 받지 못하면 그대로 두고
+  /// 오류로 끝난다. 기다리는 동안 계정이 바뀌었으면 결과를 버리고 null을 돌려준다.
+  Future<String?> identify() async {
     final revision = _revision;
-    final id = await ref.read(memberRepositoryProvider).fetchMyId();
-    // 로그아웃하는 중이거나, 기다리는 동안 계정이 바뀌었으면 그 결과를 따른다.
-    if (isBusy || revision != _revision || !ref.mounted) return;
+    bool isStale() => isBusy || revision != _revision || !ref.mounted;
+    final String id;
+    try {
+      id = await ref.read(memberRepositoryProvider).fetchMyId();
+    } on SignedOutException {
+      if (!isStale()) await _endRejectedLogin();
+      rethrow;
+    }
+    if (isStale()) return null;
     if (state.value != PhraseAccount.signedIn(id)) await signIn(id);
+    return id;
+  }
+
+  /// 새로 받은 토큰까지 거절됐을 때. 토큰을 지우고 자동 로그아웃과 똑같이 처리한다.
+  Future<void> _endRejectedLogin() async {
+    final auth = ref.read(authRepositoryProvider);
+    await _exclusively(() async {
+      await auth.logout();
+      await _expire(state.value ?? await future);
+    });
+    if (!isBusy) auth.onExpired?.call();
   }
 
   /// 약관 동의까지 마친 [login]의 토큰을 저장하고 그 회원의 문구로 바꾼다.
@@ -118,6 +136,10 @@ class PhraseAccountViewModel extends AsyncNotifier<PhraseAccount> {
     final account = state.value ?? await future;
     // 저장된 계정을 읽는 동안 새로 로그인했으면 그 계정을 만료시키지 않는다.
     if (revision != _revision) return;
+    await _expire(account);
+  }
+
+  Future<void> _expire(PhraseAccount account) async {
     if (account.id case final id?) {
       await _change(PhraseAccount.expired(id));
     } else if (account.isUnknown) {
