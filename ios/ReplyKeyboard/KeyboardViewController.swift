@@ -156,6 +156,7 @@ final class KeyboardViewController: UIInputViewController {
         visible = true
         // 진동은 클릭음처럼 전체 접근을 허용해야 납니다.
         keys.allowsHaptics = hasFullAccess
+        ai.signedIn = LoginTokenStore.read().tokens != nil
         restoreDraft()
     }
 
