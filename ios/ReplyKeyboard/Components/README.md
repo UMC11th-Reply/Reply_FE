@@ -50,7 +50,7 @@ struct RatingBar: View {
 - `WordDeletion`은 지우기를 오래 누를 때 한 번에 지울 글자 수를 셉니다. iOS 기본 자판처럼 이모지 하나를 한 단어로 봅니다.
 - 말투는 `ReplyTone` 한 곳에서 정의하고, 칩은 `ToneTabs`가 `CategoryTab`으로 구성합니다. `available`에 없는 말투는 비활성화되고, 화면보다 길면 옆으로 밀어 볼 수 있습니다.
 - `MainToolbar`와 `ReviewToolbar`의 `notice`에 문구를 전달하면 안내를 표시합니다. 아직 연결하지 않은 버튼은 `ToolbarIconButton`의 `unavailable`로 흐리게 표시하고, 누르면 준비 중임을 안내합니다.
-- `PhraseCategory`는 기본 문구의 상황 탭과 문구입니다. 지금은 예시 문구(`examples`)이고, 화면은 확장의 `PhraseListView`가 `CategoryTab`과 `PhraseCard`로 구성합니다.
+- `PhraseCategory`는 기본 문구의 상황 탭과 문구입니다. `defaults`는 초기 기본 문구이고, `saved`는 앱이 계정별로 저장한 문구 중 보여 줄 것을 고릅니다. 공유 저장소(App Group)를 연결하기 전까지 확장은 `defaults`만 보여 줍니다. 화면은 확장의 `PhraseListView`가 `CategoryTab`과 `PhraseCard`로 구성합니다.
 - `ReplyInput`은 앱 내부 입력 필드입니다. 외부 앱의 답글은 확장 컨트롤러가 `textDocumentProxy`로 삽입합니다. 패키지는 클립보드, 네트워크, App Group에 접근하지 않습니다.
 
 ## 이모지 목록

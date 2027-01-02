@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/auth_repository.dart';
+import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_icon.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
@@ -18,6 +19,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../auth_support.dart';
+import '../template/phrase_test_support.dart';
 
 void main() {
   testWidgets('마이에서 금지어를 저장하고 다시 열면 변경한 목록이 보인다', (tester) async {
@@ -261,7 +263,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           key: UniqueKey(),
-          overrides: [authRepositoryProvider.overrideWithValue(auth)],
+          // 기기에 저장을 마쳐야 온보딩으로 간다.
+          overrides: [
+            authRepositoryProvider.overrideWithValue(auth),
+            phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
+          ],
           child: const ReplyApp(initialLocation: '/my'),
         ),
       );

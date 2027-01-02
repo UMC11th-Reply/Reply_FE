@@ -2,14 +2,20 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/models/phrase_account.dart';
 import '../../domain/models/phrase_category.dart';
 import '../services/phrase_store.dart';
 
 abstract interface class PhraseRepository {
-  Future<List<PhraseCategory>> fetch();
+  Future<PhraseAccount> fetchAccount();
+  Future<void> saveAccount(PhraseAccount account);
+
+  Future<List<PhraseCategory>> fetch(String accountId);
 
   /// 목록 순서대로 한 번에 저장한다.
-  Future<void> save(List<PhraseCategory> categories);
+  Future<void> save(String accountId, List<PhraseCategory> categories);
+
+  Future<void> delete(String accountId);
 }
 
 /// 기본 문구는 서버에 보내지 않고 기기에만 저장한다.
@@ -19,20 +25,66 @@ class LocalPhraseRepository implements PhraseRepository {
   static const _version = 1;
 
   final PhraseStore _store;
+  Future<void> _last = Future.value();
+
+  /// 부른 순서대로 하나씩 처리한다. 늦게 끝난 저장이 탈퇴한 계정의 문구를 되살리거나
+  /// 앞선 계정 상태가 나중 것을 덮지 않게 한다.
+  Future<T> _inOrder<T>(Future<T> Function() task) {
+    final result = _last.then((_) => task());
+    _last = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  /// 읽을 수 없으면 다른 사람의 문구가 보이지 않도록 로그아웃한 것으로 본다.
+  @override
+  Future<PhraseAccount> fetchAccount() => _inOrder(
+    () async => switch (_parse(await _store.readAccount())) {
+      {
+        'version': _version,
+        'accountId': final String id,
+        'expired': final bool isExpired,
+      }
+          when id.isNotEmpty =>
+        isExpired ? PhraseAccount.expired(id) : PhraseAccount.signedIn(id),
+      _ => const PhraseAccount.signedOut(),
+    },
+  );
+
+  @override
+  Future<void> saveAccount(PhraseAccount account) => _inOrder(
+    () => _store.writeAccount(
+      jsonEncode({
+        'version': _version,
+        'accountId': account.id,
+        'expired': account.isExpired,
+      }),
+    ),
+  );
 
   /// 저장한 적이 없으면 처음 보여 줄 문구를 저장하지 않고 돌려준다.
   @override
-  Future<List<PhraseCategory>> fetch() async {
-    final saved = await _store.read();
-    if (saved == null) return defaultPhraseCategories;
-    final categories = _decode(saved);
+  Future<List<PhraseCategory>> fetch(String accountId) => _inOrder(() async {
+    final categories = _decode(await _store.readCategories(accountId));
     // 카테고리는 항상 하나 이상이므로 하나도 읽지 못했으면 데이터가 손상된 것이다.
     return categories.isEmpty ? defaultPhraseCategories : categories;
-  }
+  });
 
   @override
-  Future<void> save(List<PhraseCategory> categories) =>
-      _store.write(_encode(categories));
+  Future<void> save(String accountId, List<PhraseCategory> categories) =>
+      _inOrder(() => _store.writeCategories(accountId, _encode(categories)));
+
+  @override
+  Future<void> delete(String accountId) =>
+      _inOrder(() => _store.removeCategories(accountId));
+
+  static Object? _parse(String? source) {
+    if (source == null) return null;
+    try {
+      return jsonDecode(source);
+    } on FormatException {
+      return null;
+    }
+  }
 
   static String _encode(List<PhraseCategory> categories) => jsonEncode({
     'version': _version,
@@ -50,14 +102,8 @@ class LocalPhraseRepository implements PhraseRepository {
   });
 
   /// 읽을 수 없는 항목은 건너뛰고 나머지를 살린다.
-  static List<PhraseCategory> _decode(String source) {
-    final Object? json;
-    try {
-      json = jsonDecode(source);
-    } on FormatException {
-      return const [];
-    }
-    if (json case {
+  static List<PhraseCategory> _decode(String? source) {
+    if (_parse(source) case {
       'version': _version,
       'categories': final List<Object?> items,
     }) {
@@ -91,25 +137,24 @@ class LocalPhraseRepository implements PhraseRepository {
   }
 }
 
-/// 처음 보여 줄 문구. 확정된 문구가 정해지기 전까지 키보드의 예시
-/// (`PhraseCategory.examples`)를 그대로 쓴다.
+/// 처음 보여 줄 문구 (G105 초기 기본 문구). 키보드의 `PhraseCategory.defaults`와 같게 둔다.
 const defaultPhraseCategories = [
   PhraseCategory(
     id: 'praise',
     name: '칭찬',
     phrases: [
-      Phrase(id: 'praise-1', text: '맛있게 드셔 주셔서 감사합니다! 다음에도 정성껏 준비할게요.'),
-      Phrase(id: 'praise-2', text: '좋은 리뷰 남겨 주셔서 감사해요. 늘 같은 맛으로 보답하겠습니다.'),
-      Phrase(id: 'praise-3', text: '따뜻한 말씀 덕분에 힘이 납니다. 또 찾아주세요!'),
-      Phrase(id: 'praise-4', text: '사진까지 올려 주셔서 감사해요. 다음 주문도 맛있게 준비할게요.'),
-      Phrase(id: 'praise-5', text: '단골이 되어 주셔서 감사합니다. 늘 건강하세요!'),
+      Phrase(id: 'praise-1', text: '맛있게 드셔 주셔서 감사해요! 또 찾아 주세요 :)'),
+      Phrase(id: 'praise-2', text: '좋은 리뷰 남겨 주셔서 힘이 나요. 감사합니다!'),
     ],
   ),
   PhraseCategory(
     id: 'complaint',
     name: '불만',
     phrases: [
-      Phrase(id: 'complaint-1', text: '불편을 드려 죄송합니다. 말씀해 주신 부분을 꼼꼼히 확인하겠습니다.'),
+      Phrase(
+        id: 'complaint-1',
+        text: '불편을 드려 정말 죄송합니다. 말씀해 주신 부분은 바로 확인하겠습니다.',
+      ),
       Phrase(id: 'complaint-2', text: '기대에 미치지 못해 죄송합니다. 더 나은 모습으로 보답하겠습니다.'),
     ],
   ),
@@ -117,14 +162,16 @@ const defaultPhraseCategories = [
     id: 'request',
     name: '요구',
     phrases: [
-      Phrase(id: 'request-1', text: '소중한 의견 감사합니다. 말씀해 주신 내용을 잘 살펴보겠습니다.'),
+      Phrase(id: 'request-1', text: '소중한 의견 감사합니다. 말씀해 주신 내용은 꼭 살펴보겠습니다.'),
+      Phrase(id: 'request-2', text: '좋은 제안 고맙습니다. 반영할 수 있는지 확인해 보겠습니다.'),
     ],
   ),
   PhraseCategory(
     id: 'reorder',
     name: '재주문 감사',
     phrases: [
-      Phrase(id: 'reorder-1', text: '다시 찾아 주셔서 감사합니다! 이번에도 맛있게 드셨기를 바라요.'),
+      Phrase(id: 'reorder-1', text: '다시 찾아 주셔서 정말 감사합니다. 늘 한결같이 준비하겠습니다.'),
+      Phrase(id: 'reorder-2', text: '또 들러 주셔서 힘이 납니다. 다음에도 잘 부탁드려요 :)'),
     ],
   ),
 ];

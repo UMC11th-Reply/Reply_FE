@@ -23,18 +23,24 @@ import 'phrase_list_row.dart';
 class PhraseCategoryFormScreen extends ConsumerWidget {
   const PhraseCategoryFormScreen({
     super.key,
+    required this.accountId,
     this.categoryId,
     required this.onClose,
   });
 
+  final String accountId;
   final String? categoryId;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final categories = ref.watch(phraseCategoriesViewModelProvider);
+    final provider = phraseCategoriesViewModelProvider(accountId);
+    final categories = ref.watch(provider);
     if (categories.hasValue) {
-      return _PhraseCategoryForm(categoryId: categoryId, onClose: onClose);
+      return _PhraseCategoryForm(
+        args: (accountId: accountId, categoryId: categoryId),
+        onClose: onClose,
+      );
     }
     return NoticeScaffold(
       title: categoryId == null ? '카테고리 추가' : '카테고리 수정',
@@ -42,7 +48,7 @@ class PhraseCategoryFormScreen extends ConsumerWidget {
       body: categories.hasError && !categories.isLoading
           ? NoticeMessage(
               message: '기본 문구를 불러오지 못했어요',
-              onAction: () => ref.invalidate(phraseCategoriesViewModelProvider),
+              onAction: () => ref.invalidate(provider),
             )
           : const NoticeLoading(),
     );
@@ -53,8 +59,8 @@ class PhraseCategoryFormScreen extends ConsumerWidget {
 typedef _PhraseEditor = ({String? phraseId, String initialText});
 
 class _PhraseCategoryForm extends ConsumerStatefulWidget {
-  const _PhraseCategoryForm({required this.categoryId, required this.onClose});
-  final String? categoryId;
+  const _PhraseCategoryForm({required this.args, required this.onClose});
+  final PhraseCategoryFormArgs args;
   final VoidCallback onClose;
 
   @override
@@ -63,7 +69,7 @@ class _PhraseCategoryForm extends ConsumerStatefulWidget {
 }
 
 class _PhraseCategoryFormState extends ConsumerState<_PhraseCategoryForm> {
-  late final _provider = phraseCategoryFormViewModelProvider(widget.categoryId);
+  late final _provider = phraseCategoryFormViewModelProvider(widget.args);
   late final TextEditingController _name;
   final _nameFocus = FocusNode();
   final _phrase = TextEditingController();

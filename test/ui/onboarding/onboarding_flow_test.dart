@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
 import 'package:reply/data/repositories/auth_repository.dart';
+import 'package:reply/data/repositories/member_repository.dart';
+import 'package:reply/data/repositories/phrase_repository.dart';
 import 'package:reply/data/services/keyboard_service.dart';
 import 'package:reply/data/services/social_login_service.dart';
 import 'package:reply/domain/models/monthly_report.dart';
@@ -22,6 +24,7 @@ import 'package:reply/ui/settings/settings_screen.dart';
 
 import '../../auth_support.dart';
 import '../core/widget_support.dart';
+import '../template/phrase_test_support.dart';
 
 void main() {
   setUpAll(loadFont);
@@ -66,7 +69,13 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [authRepositoryProvider.overrideWithValue(auth)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(auth),
+          memberRepositoryProvider.overrideWithValue(
+            const FakeMemberRepository(),
+          ),
+          phraseRepositoryProvider.overrideWithValue(FakePhraseRepository()),
+        ],
         child: ReplyApp(initialLocation: location),
       ),
     );
@@ -383,7 +392,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SplashScreen), fails ? findsNothing : findsOneWidget);
       expect(
-        find.text('로그아웃하지 못했어요. 다시 시도해 주세요.'),
+        find.text('로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요'),
         fails ? findsOneWidget : findsNothing,
       );
     });
