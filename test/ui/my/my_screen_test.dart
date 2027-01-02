@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/app/reply_app.dart';
+import 'package:reply/data/repositories/auth_repository.dart';
 import 'package:reply/ui/core/reply_feedback.dart';
 import 'package:reply/ui/core/reply_icon.dart';
 import 'package:reply/ui/core/reply_tokens.dart';
@@ -11,6 +12,8 @@ import 'package:reply/ui/settings/legal_document_screen.dart';
 import 'package:reply/ui/settings/notification_settings_screen.dart';
 import 'package:reply/ui/settings/settings_screen.dart';
 import 'package:reply/ui/store/views/store_profile_screen.dart';
+
+import '../../auth_support.dart';
 
 void main() {
   testWidgets('마이에서 금지어를 저장하고 다시 열면 변경한 목록이 보인다', (tester) async {
@@ -232,10 +235,12 @@ void main() {
   });
 
   testWidgets('계정 확인 팝업의 기본 버튼 색을 유지하고 확인 시 온보딩으로 간다', (tester) async {
+    final auth = FakeAuthRepository();
     Future<void> openMy() async {
       await tester.pumpWidget(
         ProviderScope(
           key: UniqueKey(),
+          overrides: [authRepositoryProvider.overrideWithValue(auth)],
           child: const ReplyApp(initialLocation: '/my'),
         ),
       );
@@ -285,6 +290,7 @@ void main() {
       expect(find.byType(MyScreen), findsNothing);
       expect(find.byType(SplashScreen), findsOneWidget);
     }
+    expect(auth.logouts, 2);
   });
 
   testWidgets('말투 선택 후 마이 요약과 탭 재진입 시 선택값이 일치한다', (tester) async {

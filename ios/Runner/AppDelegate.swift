@@ -1,9 +1,11 @@
 import Flutter
+import Security
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var keyboardChannel: KeyboardChannel?
+  private var tokenChannel: TokenChannel?
 
   override func application(
     _ application: UIApplication,
@@ -17,6 +19,61 @@ import UIKit
     keyboardChannel = KeyboardChannel(
       messenger: engineBridge.applicationRegistrar.messenger()
     )
+    tokenChannel = TokenChannel(
+      messenger: engineBridge.applicationRegistrar.messenger()
+    )
+  }
+}
+
+/// 로그인 재발급 토큰을 Keychain에 저장한다. 다른 기기로 옮겨지지 않는다.
+/// Dart 쪽은 lib/data/services/token_store.dart에 있다.
+private final class TokenChannel {
+  private let channel: FlutterMethodChannel
+  private let query: [CFString: Any] = [
+    kSecClass: kSecClassGenericPassword,
+    kSecAttrService: "reply.auth",
+    kSecAttrAccount: "refreshToken",
+  ]
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "reply/token", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return result(nil) }
+      switch call.method {
+      case "read":
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(
+          self.query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &item)
+        let token = (item as? Data).flatMap { String(data: $0, encoding: .utf8) }
+        self.finish(status, token, result)
+      case "write":
+        guard let token = call.arguments as? String else {
+          return self.finish(errSecParam, nil, result)
+        }
+        let value: [CFString: Any] = [
+          kSecValueData: Data(token.utf8),
+          kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        var status = SecItemUpdate(self.query as CFDictionary, value as CFDictionary)
+        if status == errSecItemNotFound {
+          status = SecItemAdd(self.query.merging(value) { $1 } as CFDictionary, nil)
+        }
+        self.finish(status, nil, result)
+      case "clear":
+        self.finish(SecItemDelete(self.query as CFDictionary), nil, result)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// 저장된 토큰이 없는 것은 오류로 보지 않는다.
+  private func finish(_ status: OSStatus, _ token: String?, _ result: FlutterResult) {
+    if status == errSecSuccess || status == errSecItemNotFound {
+      result(token)
+    } else {
+      result(FlutterError(code: "KEYCHAIN", message: "\(status)", details: nil))
+    }
   }
 }
 

@@ -44,7 +44,7 @@ struct PoliteConversionView: View {
                     Spacer(minLength: 0)
                     Text("눌러서 답글창에 입력해 주세요")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Color(white: 0.45))
+                        .foregroundColor(.guideInk)
                         .frame(height: 18).padding(.bottom, 3)
                 }
                 .padding(.top, 4).padding(.horizontal, 16).frame(height: 220)
