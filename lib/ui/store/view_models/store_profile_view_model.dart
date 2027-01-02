@@ -15,8 +15,12 @@ class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
 
   @override
   Future<void> persist(StoreProfile value) async {
-    await ref.read(storeRepositoryProvider).saveProfile(value);
-    if (ref.mounted) ref.invalidate(savedStoreProfileProvider);
+    try {
+      await ref.read(storeRepositoryProvider).saveProfile(value);
+    } finally {
+      // 사진만 올리지 못해도 이름과 업종은 바뀌어 있다.
+      if (ref.mounted) ref.invalidate(savedStoreProfileProvider);
+    }
   }
 
   @override
@@ -32,8 +36,11 @@ class StoreProfileViewModel extends StoreDraftViewModel<StoreProfile> {
   void changeName(String name) => edit((value) => value.copyWith(name: name));
 
   /// null이면 사진을 지우고 업종 아이콘으로 돌아간다.
-  void changePhoto(Uint8List? photo) =>
-      edit((value) => value.copyWith(photo: () => photo));
+  void changePhoto(Uint8List? bytes) => edit(
+    (value) => value.copyWith(
+      photo: () => bytes == null ? null : PickedStorePhoto(bytes),
+    ),
+  );
 
   /// 새 업종에 없는 앱만 선택을 푼다.
   void selectCategory(StoreCategory category) => edit(

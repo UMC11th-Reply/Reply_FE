@@ -13,7 +13,7 @@ abstract interface class StoreRepository {
   Future<void> saveRewardPolicy(RewardPolicy policy);
 }
 
-// 로그아웃하면 기억하던 사진도 비우도록 쓰는 화면이 없을 때 지운다.
+// 로그아웃하면 기억하던 사진 주소도 비우도록 쓰는 화면이 없을 때 지운다.
 final storeRepositoryProvider = Provider.autoDispose<StoreRepository>(
-  (ref) => ApiStoreRepository(ref.watch(apiClientProvider)),
+  (ref) => ApiStoreRepository(ref.watch(apiClientProvider), createDio()),
 );

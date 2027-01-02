@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reply/data/repositories/api_notice_repository.dart';
@@ -104,7 +106,11 @@ void main() {
 
   group('가게', () {
     late ApiStoreRepository repo;
-    setUp(() => repo = ApiStoreRepository(server.dio));
+    late FakeApi storage;
+    setUp(() {
+      storage = FakeApi();
+      repo = ApiStoreRepository(server.dio, storage.dio);
+    });
 
     test('프로필, 메뉴, 보상 정책을 읽고 모르는 앱은 뺀다', () async {
       server.succeed({
@@ -119,7 +125,10 @@ void main() {
           apps: {ReviewApp.naverPlace, ReviewApp.coupangEats},
         ),
       );
-      expect(server.request.uri.path, '/api/v1/stores/me');
+      expect(
+        server.requests.map((request) => request.uri.path),
+        unorderedEquals(['/api/v1/stores/me', '/api/v1/members/me']),
+      );
       expect(await repo.fetchMenus(), ['아메리카노', '크로플']);
       expect(
         await repo.fetchRewardPolicy(),
@@ -157,6 +166,76 @@ void main() {
         'rewardPolicy': '',
         'contact': '02-000-0000',
       });
+    });
+
+    void serveWithPhoto(String? url) =>
+        server.succeed({..._store, 'profileImageUrl': url});
+
+    test('고른 사진은 저장소에 바로 올린 뒤 프로필로 저장한다', () async {
+      final bytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0]);
+      server.succeed({
+        'imageKey': 'profile/1/a.jpg',
+        'uploadUrl': 'https://storage/profile/1/a.jpg?sign=1',
+      });
+      await repo.saveProfile(
+        StoreProfile(
+          name: '리플리',
+          category: StoreCategory.cafe,
+          photo: PickedStorePhoto(bytes),
+        ),
+      );
+      final [_, issue, save] = server.requests;
+      expect(issue.uri.path, '/api/v1/members/me/profile-image/upload-url');
+      expect(issue.data, {'contentType': 'image/jpeg', 'sizeBytes': 4});
+      expect(storage.request.method, 'PUT');
+      expect('${storage.request.uri}', endsWith('a.jpg?sign=1'));
+      expect(storage.request.data, bytes);
+      expect(storage.request.contentType, 'image/jpeg');
+      expect(save.method, 'PUT');
+      expect(save.uri.path, '/api/v1/members/me/profile-image');
+      expect(save.data, {'imageKey': 'profile/1/a.jpg'});
+    });
+
+    test('사진을 올리지 못하면 프로필 사진을 바꾸지 않고 실패를 알린다', () async {
+      server.succeed({'imageKey': 'key', 'uploadUrl': 'https://storage/a'});
+      storage.fail(403, 'DENIED');
+      await expectLater(
+        repo.saveProfile(
+          StoreProfile(
+            name: '리플리',
+            category: StoreCategory.cafe,
+            photo: PickedStorePhoto(Uint8List.fromList([0xFF, 0xD8, 0xFF])),
+          ),
+        ),
+        throwsA(isA<DioException>()),
+      );
+      expect(server.requests, hasLength(2));
+    });
+
+    test('사진을 그대로 두면 다시 올리지 않고, 지웠을 때만 지운다', () async {
+      serveWithPhoto('https://storage/a.jpg?sign=1');
+      final profile = await repo.fetchProfile();
+      await repo.saveProfile(profile);
+      expect(server.request.method, 'PATCH');
+      await repo.saveProfile(profile.copyWith(photo: () => null));
+      expect(server.request.method, 'DELETE');
+      expect(server.request.uri.path, '/api/v1/members/me/profile-image');
+      await repo.saveProfile(profile.copyWith(photo: () => null));
+      expect(server.request.method, 'PATCH', reason: '지울 사진이 없다');
+      expect(storage.requests, isEmpty);
+    });
+
+    test('같은 사진이면 받은 주소를 그대로 쓰고, 바뀌면 새 주소를 쓴다', () async {
+      Future<String?> photoUrl() async =>
+          ((await repo.fetchProfile()).photo as SavedStorePhoto?)?.url;
+      serveWithPhoto('https://storage/a.jpg?sign=1');
+      expect(await photoUrl(), endsWith('a.jpg?sign=1'));
+      serveWithPhoto('https://storage/a.jpg?sign=2');
+      expect(await photoUrl(), endsWith('a.jpg?sign=1'));
+      serveWithPhoto('https://storage/b.jpg?sign=3');
+      expect(await photoUrl(), endsWith('b.jpg?sign=3'));
+      serveWithPhoto(null);
+      expect(await photoUrl(), isNull);
     });
   });
 

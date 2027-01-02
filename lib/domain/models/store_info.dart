@@ -63,6 +63,25 @@ const _commonApps = {
   ReviewApp.etc,
 };
 
+/// 직접 올린 가게 사진.
+sealed class StorePhoto {
+  const StorePhoto();
+}
+
+/// 서버에 저장된 사진. 주소는 잠시 동안만 쓸 수 있다.
+class SavedStorePhoto extends StorePhoto {
+  const SavedStorePhoto(this.url);
+
+  final String url;
+}
+
+/// 기기에서 골랐고 아직 저장하지 않은 사진.
+class PickedStorePhoto extends StorePhoto {
+  const PickedStorePhoto(this.bytes);
+
+  final Uint8List bytes;
+}
+
 @immutable
 class StoreProfile {
   const StoreProfile({
@@ -77,13 +96,13 @@ class StoreProfile {
   final Set<ReviewApp> apps;
 
   /// 직접 올린 사진. 없으면 업종 아이콘을 보여 준다.
-  final Uint8List? photo;
+  final StorePhoto? photo;
 
   StoreProfile copyWith({
     String? name,
     StoreCategory? category,
     Set<ReviewApp>? apps,
-    Uint8List? Function()? photo,
+    StorePhoto? Function()? photo,
   }) => StoreProfile(
     name: name ?? this.name,
     category: category ?? this.category,

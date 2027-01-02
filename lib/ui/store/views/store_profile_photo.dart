@@ -23,21 +23,23 @@ class StoreProfilePhoto extends StatelessWidget {
 
   final double size;
   final StoreCategory? category;
-  final Uint8List? photo;
+  final StorePhoto? photo;
 
   @override
   Widget build(BuildContext context) {
-    final photo = this.photo;
-    final category = this.category;
-    // 업종을 불러오기 전이나 아직 고르지 않았을 때는 앱 로고를 보여 준다.
-    if (photo == null && category == null) {
-      return Image.asset(
-        'assets/ui/my_profile_avatar.png',
-        width: size,
-        height: size,
+    // 업종을 불러오기 전이나 아직 고르지 않았을 때는 앱 로고를 보여 준다 (2218:22158).
+    final icon = Padding(
+      padding: EdgeInsets.all(size / 12),
+      child: Image.asset(
+        'assets/ui/store_${category?.name ?? 'reply'}.png',
         excludeFromSemantics: true,
-      );
-    }
+      ),
+    );
+    final ImageProvider? image = switch (photo) {
+      null => null,
+      SavedStorePhoto(:final url) => NetworkImage(url),
+      PickedStorePhoto(:final bytes) => MemoryImage(bytes),
+    };
     return Container(
       width: size,
       height: size,
@@ -48,21 +50,20 @@ class StoreProfilePhoto extends StatelessWidget {
       ),
       foregroundDecoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: ReplyColors.gray200),
+        border: Border.all(
+          color: image == null && category == null
+              ? ReplyColors.gray200
+              : ReplyColors.gray100,
+        ),
       ),
-      child: photo != null
-          ? Image.memory(
-              photo,
+      child: image == null
+          ? icon
+          : Image(
+              image: image,
               fit: BoxFit.cover,
               gaplessPlayback: true,
               excludeFromSemantics: true,
-            )
-          : Padding(
-              padding: EdgeInsets.all(size / 12),
-              child: Image.asset(
-                'assets/ui/store_${category!.name}.png',
-                excludeFromSemantics: true,
-              ),
+              errorBuilder: (_, _, _) => icon,
             ),
     );
   }
@@ -134,7 +135,7 @@ class _StoreProfilePhotoFieldState
             ReplyButton.pill(
               label: '지우기',
               type: ReplyPillType.gray,
-              onPressed: photo == null ? null : () => widget.onChanged(null),
+              onPressed: () => widget.onChanged(null),
             ),
           ],
         ),
