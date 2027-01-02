@@ -17,19 +17,18 @@ const onboardingGradient = BoxDecoration(
   ),
 );
 
-/// A104 키보드 전환 안내. Reply 키보드로 바뀌면 준비 완료 모달을 띄운다.
-/// 처음부터 Reply 키보드가 올라오면 글자를 입력했을 때 띄운다.
+/// A104 키보드 전환 안내. [다음]을 누르면 준비 완료 모달을 띄운다.
 class KeyboardSwitchScreen extends StatefulWidget {
   const KeyboardSwitchScreen({
     super.key,
     required this.onBack,
-    required this.onSkip,
     required this.onDone,
   });
 
   final VoidCallback onBack;
-  final VoidCallback onSkip;
-  final VoidCallback onDone;
+
+  /// Reply 키보드로 바꿨으면 true를 받는다.
+  final ValueChanged<bool> onDone;
 
   @override
   State<KeyboardSwitchScreen> createState() => _KeyboardSwitchScreenState();
@@ -40,8 +39,8 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
 
   final _focus = FocusNode();
   var _shown = false; // 다른 키보드가 올라온 적이 있다.
-  var _startedWithReply = false;
-  var _completed = false;
+  var _isReply = false;
+  var _switched = false; // Reply 키보드가 한 번이라도 올라왔다.
 
   @override
   void initState() {
@@ -57,48 +56,29 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
   }
 
   void _onKeyboard({required bool isReply, required bool shown}) {
-    if (!mounted || _completed || !_focus.hasFocus) return;
+    if (!mounted || !_focus.hasFocus) return;
     if (isReply) {
-      if (_shown) {
-        _complete();
-      } else {
-        // iOS는 마지막에 쓴 키보드를 기억해 처음부터 Reply가 올라올 수 있다.
-        setState(() => _startedWithReply = true);
-      }
-    } else if (shown || _startedWithReply) {
-      setState(() {
-        _shown = true;
-        _startedWithReply = false;
-      });
-    } else if (_shown) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    } else if (!shown && _shown && !_isReply) {
       // 짧게 누르면 목록 없이 다음 키보드로 넘어간다.
-      showOnboardingToast(context, '조금 더 길게 눌러 주세요', bottom: 64);
+      showOnboardingToast(context, '조금 더 길게 눌러 주세요', bottom: 132);
     }
+    setState(() {
+      _shown |= !isReply && (shown || _isReply);
+      _isReply = isReply;
+      _switched |= isReply;
+    });
   }
 
-  void _onTyped(String text) {
-    if (_startedWithReply && !_completed && text.isNotEmpty) _complete();
-  }
-
-  Future<void> _complete() async {
-    _completed = true;
-    _shown = false;
+  Future<void> _next() async {
+    _focus.unfocus();
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    final next = await showDialog<bool>(
+    final start = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => const _ReadyDialog(),
     );
-    if (!mounted) return;
-    _completed = false;
-    if (next != true) return;
-    _focus.unfocus();
-    widget.onDone();
-  }
-
-  void _skip() {
-    _focus.unfocus();
-    widget.onSkip();
+    if (mounted && start == true) widget.onDone(_switched);
   }
 
   @override
@@ -111,6 +91,7 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
       body: DecoratedBox(
         decoration: onboardingGradient,
         child: SafeArea(
+          minimum: EdgeInsets.only(bottom: keyboardVisible ? 0 : 30),
           child: Column(
             children: [
               ReplyTopBar(title: '키보드 교체', onBack: widget.onBack),
@@ -143,7 +124,6 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
                       const SizedBox(height: ReplySpacing.s28),
                       TextField(
                         focusNode: _focus,
-                        onChanged: _onTyped,
                         style: ReplyTextStyles.bodyM,
                         decoration: const InputDecoration(
                           filled: true,
@@ -155,28 +135,30 @@ class _KeyboardSwitchScreenState extends State<KeyboardSwitchScreen> {
                   ),
                 ),
               ),
-              // 앱은 시스템 키보드 위에 그릴 수 없어 지구본 바로 위쪽에서 가리킨다.
               Padding(
-                padding: const EdgeInsets.only(left: 12, right: 12, bottom: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: keyboardVisible
-                          ? Align(
-                              alignment: Alignment.centerLeft,
-                              child: OnboardingTip(
-                                message: _startedWithReply
-                                    ? 'Reply 키보드예요. 글자를 입력해 보세요'
-                                    : '지구본을 길게 눌러 Reply를 골라 주세요',
-                                arrow: 24,
-                              ),
-                            )
-                          : const SizedBox(),
-                    ),
-                    ReplyButton.simple(label: '건너뛰기', onPressed: _skip),
-                  ],
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  0,
+                  16,
+                  keyboardVisible ? ReplySpacing.s12 : 0,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ReplyButton.purple(label: '다음', onPressed: _next),
                 ),
               ),
+              // 앱은 시스템 키보드 위에 그릴 수 없어 지구본 바로 위쪽에서 가리킨다.
+              if (keyboardVisible && !_isReply)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 0, 12, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OnboardingTip(
+                      message: '지구본을 길게 눌러 Reply를 골라 주세요',
+                      arrow: 24,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

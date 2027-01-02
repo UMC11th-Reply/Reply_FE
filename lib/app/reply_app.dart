@@ -184,7 +184,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
       builder: (context, state) => KeyboardGuideScreen(
         location: state.matchedLocation,
         resumed: state.uri.queryParameters.containsKey('resumed'),
-        onSkip: () => _popOrGo(context, '/'),
+        onBack: () => _popOrGo(context, '/'),
         onEnabled: () => _popOrGo(context, '/'),
       ),
     ),
@@ -268,6 +268,7 @@ GoRouter _createRouter(String initialLocation) => GoRouter(
           builder: (context, state) => KeyboardGuideScreen(
             location: state.matchedLocation,
             resumed: state.uri.queryParameters.containsKey('resumed'),
+            onBack: () => _popOrGo(context, '/my/settings'),
             onSkip: () => _popOrGo(context, '/my/settings'),
             onEnabled: () => _popOrGo(context, '/my/settings'),
           ),
@@ -331,6 +332,7 @@ final _onboardingRoutes = [
         builder: (context, state) => KeyboardGuideScreen(
           location: state.matchedLocation,
           resumed: state.uri.queryParameters.containsKey('resumed'),
+          onBack: () => _popOrGo(context, '/onboarding'),
           onSkip: () => context.push('/onboarding/login'),
           onEnabled: () => context.push(_keyboardSwitch),
         ),
@@ -339,8 +341,8 @@ final _onboardingRoutes = [
             path: 'switch',
             builder: (context, state) => KeyboardSwitchScreen(
               onBack: () => _popOrGo(context, '/onboarding/keyboard'),
-              onSkip: () => context.push('/onboarding/login?done=1'),
-              onDone: () => context.push('/onboarding/login?done=2'),
+              onDone: (switched) =>
+                  context.push('/onboarding/login?done=${switched ? 2 : 1}'),
             ),
           ),
         ],
