@@ -1,19 +1,20 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../data/repositories/mock_reply_repository.dart';
 import '../../../data/repositories/mock_report_repository.dart';
 import '../../../data/repositories/report_repository.dart';
 import '../../../data/repositories/sample_replies_provider.dart';
 import '../../../data/services/report_arrival_store.dart';
 import '../../../domain/models/monthly_report.dart';
+import '../../core/app_resume.dart';
 import '../../history/reply_history_view_model.dart';
 
 final reportRepositoryProvider = Provider<ReportRepository>((ref) {
   final samples = ref.watch(sampleRepliesProvider);
   return MockReportRepository(
-    replies: ref.watch(replyRepositoryProvider),
+    replies: MockReplyRepository(records: samples.records),
     entries: samples.entries,
     texts: samples.texts,
     now: ref.watch(clockProvider),
@@ -29,22 +30,10 @@ final reportArrivalStoreProvider = Provider<ReportArrivalStore>(
   (ref) => LocalReportArrivalStore(),
 );
 
-/// 앱으로 돌아올 때마다 바뀐다.
-final _resumeProvider = NotifierProvider<_Resume, int>(_Resume.new);
-
-class _Resume extends Notifier<int> {
-  @override
-  int build() {
-    final lifecycle = AppLifecycleListener(onResume: () => state++);
-    ref.onDispose(lifecycle.dispose);
-    return 0;
-  }
-}
-
 /// [deadline]이 되거나 앱으로 돌아오면 [ref]의 값을 다시 계산한다.
 /// 백그라운드에서는 타이머가 멈출 수 있어 복귀할 때도 확인한다.
 void _recheckAt(Ref ref, DateTime deadline) {
-  ref.watch(_resumeProvider);
+  ref.watch(appResumeProvider);
   final timer = Timer(
     deadline.difference(ref.read(clockProvider)()),
     ref.invalidateSelf,

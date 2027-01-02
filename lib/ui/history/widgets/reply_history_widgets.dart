@@ -29,15 +29,17 @@ String recentTime(DateTime date, DateTime now) {
 }
 
 class SituationTag extends StatelessWidget {
-  const SituationTag(this.type, {super.key});
-  final ReplyFilter type;
+  const SituationTag(ReviewSituation this.situation, {super.key});
+  const SituationTag.urgent({super.key}) : situation = null;
+
+  /// null이면 긴급 표시다.
+  final ReviewSituation? situation;
 
   @override
   Widget build(BuildContext context) {
-    final (background, color) = switch (type) {
-      ReplyFilter.praise ||
-      ReplyFilter.taste => (ReplyColors.main50, ReplyColors.main500),
-      ReplyFilter.request => (ReplyColors.gray100, ReplyColors.gray800),
+    final (background, color) = switch (situation) {
+      ReviewSituation.praise => (ReplyColors.main50, ReplyColors.main500),
+      ReviewSituation.request => (ReplyColors.gray100, ReplyColors.gray800),
       _ => (ReplyColors.errorLight, ReplyColors.error),
     };
     return Container(
@@ -50,7 +52,7 @@ class SituationTag extends StatelessWidget {
         vertical: ReplySpacing.s2,
       ),
       child: Text(
-        type.label,
+        situation?.label ?? '긴급',
         style: ReplyTextStyles.captionBold.copyWith(color: color),
       ),
     );
@@ -70,12 +72,15 @@ class RecordRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ReplyHistoryRow(
-    review: record.review,
+    review: record.review ?? '',
     reply: record.reply,
     time: time,
     urgent: record.urgent,
     showDivider: divider,
-    situationTag: SituationTag(record.situation),
+    situationTag: switch (record.situation) {
+      final situation? => SituationTag(situation),
+      null => null,
+    },
     onTap: () {
       if (ModalRoute.isCurrentOf(context) == true) {
         context.push('/replies/${Uri.encodeComponent(record.id)}');
@@ -193,7 +198,11 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showReplyToast(
   );
 }
 
-Future<bool> confirmDeletion(BuildContext context, {int? count}) async {
+Future<bool> confirmDeletion(
+  BuildContext context, {
+  String title = '이 답글 기록을 삭제할까요?',
+  String description = '삭제하면 되돌릴 수 없고\n월별 리포트 집계에서도 빠져요.',
+}) async {
   FocusScope.of(context).unfocus();
   final result = await showDialog<bool>(
     context: context,
@@ -211,10 +220,8 @@ Future<bool> confirmDeletion(BuildContext context, {int? count}) async {
       return SafeArea(
         minimum: EdgeInsets.symmetric(vertical: inset),
         child: ReplyDialog(
-          title: count == null
-              ? '이 답글 기록을 삭제할까요?'
-              : '답글 기록 $count개를\n모두 삭제할까요?',
-          description: '삭제하면 되돌릴 수 없고\n월별 리포트 집계에서도 빠져요.',
+          title: title,
+          description: description,
           confirmLabel: '삭제하기',
           cancelLabel: '취소',
           onConfirm: () => finish(true),

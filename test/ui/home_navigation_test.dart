@@ -73,7 +73,7 @@ void main() {
         final before = tester.getRect(tabs);
         final last = empty
             ? find.text('키보드 사용법 보기')
-            : find.text((await repo.fetchReplies(limit: 3)).last.reply);
+            : find.text(repo.records[2].reply);
         await tester.scrollUntilVisible(last, 120);
         await tester.drag(find.byType(ListView), const Offset(0, -300));
         await tester.pumpAndSettle();

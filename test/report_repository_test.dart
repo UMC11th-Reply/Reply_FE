@@ -23,8 +23,9 @@ MockReportEntry entry(
   ReplyRecord(
     id: id,
     createdAt: createdAt,
-    situation: issues.isEmpty ? ReplyFilter.praise : ReplyFilter.complaint,
-    category: '맛',
+    situation: issues.isEmpty
+        ? ReviewSituation.praise
+        : ReviewSituation.complaint,
     review: '$id 리뷰',
     reply: '$id 답글',
   ),
@@ -185,7 +186,7 @@ void main() {
       ]) {
         expect(
           entry.goodMenus.contains(menu),
-          entry.record.review.contains(word),
+          entry.record.review!.contains(word),
           reason: '${entry.record.review} $menu',
         );
       }
